@@ -1,0 +1,193 @@
+import { clearAttachments } from '../src/attachments';
+import { useState } from 'react';
+import { useRouter } from 'expo-router';
+import { Platform } from 'react-native';
+import { useActions } from '../src/actions';
+import { criteria, currencies, parseBackup, pillarIds, pillars, profileSchema, programmeSchema, reminderRoutes, reminderSchema, todayKey, uid, unitScale, type State } from '../src/domain';
+import { exportFile, importFile } from '../src/files';
+import { choose, Form, input, Run, useDialog } from '../src/forms';
+import { unlockDevice } from '../src/lock';
+import { requestReminderPermission, snooze } from '../src/notify';
+import { freshWorkspace } from '../src/seed';
+import { inQuietHours } from '../src/reminder-plan';
+import { useStore } from '../src/store';
+import { Badge, Button, Card, Row, Screen, Section, Txt, useTheme } from '../src/ui';
+
+export default function More() {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  const { show } = useDialog();
+  const router = useRouter();
+  const actions = useActions();
+  const { c } = useTheme();
+  const day = todayKey(data.profile.zone);
+  return <Screen title="More" subtitle="Profile, programme and device settings">
+    <Card>
+      <Row title={data.profile.name} body={data.profile.location + ' · ' + data.profile.zone} icon="person-outline" onPress={() => show('Profile and preferences', <ProfileEditor />)} />
+      <Row title="Programmes" body={data.programmes.find(row => row.id === data.active)?.title} icon="layers-outline" onPress={() => show('Programmes', <ProgrammePicker />)} />
+      <Row title="Scoring rules" body={data.scoreAudit.length + ' previous score revisions retained'} icon="options-outline" onPress={() => show('Scoring weights', <WeightsEditor />)} />
+    </Card>
+    <Section title="Executive accountability" />
+    <Card>
+      <Row title="Executive Coach" body="Free on-device review prompts" icon="sparkles-outline" onPress={() => show('WEALTH OS Executive Coach', <Coach />)} />
+      {(['Weekly review', 'Monthly review', 'Quarterly review', 'Annual review'] as const).map(kind => <Row key={kind} title={kind} icon="clipboard-outline" onPress={() => actions.checkIn(day, kind)} />)}
+      <Row title="Notifications and quiet hours" body={data.reminderPermission ? 'Local reminders enabled' : 'Local reminders disabled'}
+        icon="notifications-outline" onPress={() => show('Notifications', <NotificationsList />)} />
+    </Card>
+    <Section title="Pillar hubs" />
+    <Card>{pillarIds.map(pillar => <Row key={pillar} title={pillars[pillar].name} icon={pillars[pillar].icon}
+      onPress={() => router.navigate({ pathname: '/track', params: { pillar } })} />)}</Card>
+    <Section title="Privacy & data" />
+    <Card>
+      <Row title="Programme baseline" body="Review assumptions and personal records" icon="document-text-outline" onPress={() => show('Programme baseline', <Baseline />)} />
+      <Row title="App lock" body={data.profile.lock ? 'Device authentication enabled' : 'Off'} icon="lock-closed-outline" onPress={() => show('App lock',
+        <><Txt variant="small" color={c.sub}>Use the biometric or device authentication enrolled on your phone. Your device controls the authentication options.</Txt>
+          <Run label={data.profile.lock ? 'Disable app lock' : 'Enable app lock'} run={async () => {
+            if (!await unlockDevice()) throw new Error('Authentication was cancelled.');
+            await save(state => ({ ...state, profile: { ...state.profile, lock: !state.profile.lock } }));
+          }} /></>)} />
+      <Row title="Backup and restore" body="Export or import a local JSON file" icon="archive-outline" onPress={() => show('Backup and restore', <Backup />)} />
+      <Row title="Delete local data" icon="trash-outline" color={c.bad} onPress={() => show('Delete local data', <DeleteData />)} />
+    </Card>
+    <Txt variant="small" color={c.sub}>Build Discipline. Build Value. Build Wealth.</Txt>
+  </Screen>;
+}
+export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  return <Form fields={[input('name', 'Name'), input('age', 'Age at commencement', { numeric: true }), input('location', 'Location'), input('country', 'Country'),
+    input('zone', 'IANA time zone'), choose('theme', ['Dark', 'Light', 'System'], 'Theme'), choose('currency', currencies, 'Currency')]}
+    values={{ name: data.profile.name, age: String(data.profile.age), location: data.profile.location, country: data.profile.country, zone: data.profile.zone, theme: data.profile.theme, currency: data.currency }} footer={onboarding ? 'Open dashboard' : 'Save profile'}
+    done={values => save(state => {
+      const currency = values.currency as State['currency'];
+      if (unitScale(currency) !== unitScale(state.currency)) throw new Error('Changing currency precision requires a new workspace.');
+      return { ...state, currency, profile: profileSchema.parse({ ...state.profile, ...values, age: Number(values.age), onboarded: true }) };
+    })} />;
+}
+function ProgrammePicker() {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  const { show, close } = useDialog();
+  return <>
+    <Card>{data.programmes.map(item => <Row key={item.id} title={item.title} body={item.start + ' to ' + item.end} icon="calendar-outline"
+      onPress={() => show('Edit programme', <ProgrammeEditor existing={item} />)}
+      end={item.id === data.active ? <Badge label="ACTIVE" /> : undefined}
+      endAction={item.id !== data.active ? <Button label="Activate" mode="secondary" onPress={() => {
+        void save(state => ({ ...state, active: item.id })).then(close).catch(error => show('Programme error', <Txt>{String(error)}</Txt>));
+      }} /> : undefined} />)}</Card>
+    <Button label="New programme" icon="add" onPress={() => show('New programme', <ProgrammeEditor />)} />
+  </>;
+}
+function ProgrammeEditor({ existing }: { existing?: State['programmes'][number] }) {
+  const save = useStore(state => state.save);
+  return <Form fields={[input('title', 'Programme title'), input('start', 'Start date (YYYY-MM-DD)'), input('end', 'End date (YYYY-MM-DD)'),
+    input('target', 'Performance target (%)', { numeric: true })]}
+    values={{ ...existing, target: String(existing?.target ?? 90) }}
+    done={values => save(state => {
+      const row = programmeSchema.parse({ ...values, id: existing?.id ?? uid(), target: Number(values.target) });
+      if (existing && state.scores.some(score => score.programme === row.id && (score.day < row.start || score.day > row.end))) throw new Error('This date change would exclude recorded scores. Create a new programme to retain the existing history.');
+      return { ...state, programmes: [...state.programmes.filter(item => item.id !== row.id), row] };
+    })} />;
+}
+function WeightsEditor() {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  const { c } = useTheme();
+  return <Form fields={criteria.map(item => input(item.id, pillars[item.pillar].short + ' · ' + item.label, { numeric: true }))}
+    values={Object.fromEntries(criteria.map(row => [row.id, String(data.weights[row.id])]))}
+    done={values => save(state => ({ ...state, rule: uid(), weights: Object.fromEntries(criteria.map(row => [row.id, Number(values[row.id])])) }))}>
+    <Txt variant="small" color={c.sub}>Weights must add up to 100. Recorded scores keep the weights used when they were first saved.</Txt>
+  </Form>;
+}
+function NotificationsList() {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  const { show } = useDialog();
+  const { c } = useTheme();
+  return <>
+    {Platform.OS === 'web' ? <Txt color={c.sub}>Local reminders run on Android and iOS. You can edit reminder schedules here.</Txt> :
+      <Run label={data.reminderPermission ? 'Turn off notifications' : 'Grant notification permission'} run={async () => {
+        const enabled = data.reminderPermission ? false : await requestReminderPermission();
+        if (!enabled && !data.reminderPermission) throw new Error('Notification permission was declined.');
+        await save(state => ({ ...state, reminderPermission: enabled }));
+      }} />}
+    <Button label="Quiet hours" mode="secondary" onPress={() => show('Quiet hours', <Form fields={[input('start', 'Start (HH:mm)'), input('end', 'End (HH:mm)')]}
+      values={{ start: data.quietStart, end: data.quietEnd }} done={values => save(state => ({ ...state, quietStart: values.start, quietEnd: values.end }))} />)} />
+    <Card>{data.reminders.map(row => <Row key={row.id} title={row.title} body={row.time + ' · ' + row.repeat + ' · ' + (row.enabled ? 'On' : 'Off')}
+      icon="notifications-outline" onPress={() => show('Edit reminder', <ReminderEditor existing={row} />)} />)}</Card>
+    <Button label="New reminder" icon="add" onPress={() => show('New reminder', <ReminderEditor />)} />
+  </>;
+}
+function ReminderEditor({ existing }: { existing?: State['reminders'][number] }) {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  return <Form fields={[input('title', 'Reminder title'), input('time', 'Time (HH:mm)'), choose('repeat', ['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once'], 'Repeat'),
+    input('weekday', 'Weekly day (0 Sun through 6 Sat)', { numeric: true }), input('day', 'One-off date (YYYY-MM-DD)'),
+    choose('route', reminderRoutes, 'Open screen'), choose('enabled', ['Yes', 'No'], 'Enabled')]}
+    values={{ ...existing, day: existing?.day ?? todayKey(data.profile.zone), time: existing?.time ?? '09:00', weekday: String(existing?.weekday ?? 0), enabled: existing?.enabled === false ? 'No' : 'Yes' }}
+    done={values => save(state => {
+      const row = reminderSchema.parse({ ...values, id: existing?.id ?? uid(), weekday: Number(values.weekday), enabled: values.enabled === 'Yes' });
+      return { ...state, reminders: [...state.reminders.filter(item => item.id !== row.id), row] };
+    })}
+    remove={existing ? () => save(state => ({ ...state, reminders: state.reminders.filter(row => row.id !== existing.id) })) : undefined}>
+    {existing && data.reminderPermission && Platform.OS !== 'web' &&
+      <Run label="Remind me in 10 minutes" run={async () => { const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: data.profile.zone })
+        .format(new Date(Date.now() + 600000));
+      if (inQuietHours(time, data.quietStart, data.quietEnd)) throw new Error('The snooze would fall during quiet hours.');
+      await snooze(existing.id, existing.title, existing.route); }} />}
+  </Form>;
+}
+function Backup() {
+  const [source, setSource] = useState('');
+  const save = useStore(state => state.save);
+  const { c } = useTheme();
+  return <>
+    <Txt variant="small" color={c.sub}>A backup contains your personal data in readable JSON. Keep it in a private location. Restoring replaces the current workspace after confirmation.</Txt>
+    <Run label="Export local backup" run={() => exportFile('wealth-os-backup.json', JSON.stringify(shareableData(useStore.getState().data), null, 2), 'application/json')} />
+    <Run label="Choose backup file" run={async () => { const raw = await importFile(); if (raw !== null) { parseBackup(raw); setSource(raw); } }} />
+    {!!source && <Form fields={[input('confirm', 'Type RESTORE to replace local data')]} footer="Restore backup" done={async values => {
+      if (values.confirm !== 'RESTORE') throw new Error('Type RESTORE to continue.');
+      const backup = parseBackup(source);
+      await save(() => ({ ...shareableData(backup), reminderPermission: false, profile: { ...backup.profile, lock: false } }));
+      clearAttachments();
+    }} />}
+  </>;
+}
+function shareableData(state: State): State {
+  return { ...state, transactions: state.transactions.map(({ attachment, ...row }) => row),
+    records: state.records.map(row => ({ ...row, fields: Object.fromEntries(Object.entries(row.fields).filter(([key]) => key !== 'Local photo')) })) };
+}
+function DeleteData() {
+  const save = useStore(state => state.save);
+  return <Form fields={[input('confirm', 'Type DELETE to erase local data')]} footer="Erase local data" done={async values => {
+    if (values.confirm !== 'DELETE') throw new Error('Type DELETE to continue.');
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    await save(() => freshWorkspace(todayKey(zone), zone));
+    clearAttachments();
+  }} />;
+}
+function Baseline() {
+  const data = useStore(state => state.data);
+  const actions = useActions();
+  const rows = data.records.filter(item => item.kind === 'baseline' && item.programme === data.active);
+  return <><Card>{rows.map(row => <Row key={row.id} title={row.title} body={row.fields.Details} onPress={() => actions.record('baseline', row)} />)}</Card>
+    <Button label="Add baseline record" icon="add" onPress={() => actions.record('baseline')} /></>;
+}
+function Coach() {
+  const state = useStore(value => value.data);
+  const actions = useActions();
+  const day = todayKey(state.profile.zone);
+  const { c } = useTheme();
+  const missed = state.scores.filter(row => row.programme === state.active).flatMap(row => row.components).filter(item => item.status === 'Missed').length;
+  const priorities = state.tasks.filter(row => row.programme === state.active && row.day === day && row.status === 'Planned');
+  return <>
+    <Badge label="MANUAL MODE" />
+    <Txt variant="small" color={c.sub}>{priorities.length} planned tasks today. {missed} scored criteria have been reported missed in this programme.</Txt>
+    <Card>
+      <Row title="Prepare the day" body="Pick up to three priorities and attach a realistic time to each." icon="sunny-outline" onPress={() => actions.checkIn(day, 'Morning briefing')} />
+      <Row title="Review and adjust" body="Look at delays, energy and upcoming commitments before rescheduling." icon="time-outline" onPress={() => actions.checkIn(day, 'Afternoon checkpoint')} />
+      <Row title="Close the day" body="Record actual outcomes and write tomorrow’s next actions." icon="moon-outline" onPress={() => actions.checkIn(day, 'Nightly debrief')} />
+      <Row title="Build a seven-day recovery plan" body="Use if performance drops consistently. Reduce load when illness, injury or burnout is involved." icon="calendar-outline" onPress={() => actions.checkIn(day, 'Weekly review')} />
+    </Card>
+  </>;
+}

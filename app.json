@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "WEALTH OS",
+    "slug": "wealth-os",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "app.wealthos.tracker",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive.png",
+        "backgroundColor": "#0B0F14"
+      },
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 92,
+          "backgroundColor": "#0B0F14"
+        }
+      ],
+      "expo-router",
+      "expo-sqlite",
+      "expo-notifications",
+      "expo-secure-store"
+    ],
+    "scheme": "wealthos"
+  }
+}

@@ -1,0 +1,134 @@
+"""Run against a local web export using Python Playwright and Chromium."""
+
+import json
+from pathlib import Path
+import shutil
+import sys
+
+from playwright.sync_api import sync_playwright, expect
+
+base = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:3000"
+screenshots = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+
+with sync_playwright() as pw:
+    chrome = shutil.which("chromium")
+    browser = pw.chromium.launch(
+        executable_path=chrome, args=["--no-sandbox", "--disable-dev-shm-usage"]
+    )
+    page = browser.new_page(
+        viewport={"width": 390, "height": 844},
+        device_scale_factor=1,
+        is_mobile=True,
+        has_touch=True,
+    )
+    page.set_default_timeout(12000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def press(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    def value(label, text):
+        page.get_by_role("textbox", name=label, exact=True).fill(text)
+
+    def tab(label):
+        page.get_by_role("tab", name=label, exact=True).click()
+
+    page.goto(base)
+    expect(page.get_by_text("Command centre", exact=True)).to_be_visible()
+    if screenshots:
+        screenshots.mkdir(parents=True, exist_ok=True)
+        page.wait_for_timeout(500)
+        page.screenshot(path=screenshots / "wealth-os-mobile.png")
+
+    press("Quick add")
+    press("Task")
+    value("Task title", "Offline verification task")
+    press("Save")
+    expect(page.get_by_role("button", name="Offline verification task")).to_be_visible()
+
+    tab("Plan")
+    expect(page.get_by_text("Scheduled tasks", exact=True)).to_be_visible()
+    press("Offline verification task")
+    press("Completed")
+    press("Save")
+    expect(page.get_by_text("Career · Completed", exact=True)).to_be_visible()
+    page.reload()
+    expect(page.get_by_text("Career · Completed", exact=True)).to_be_visible()
+
+    page.context.set_offline(True)
+    press("Quick add")
+    press("Expense")
+    value("Merchant or description", "Test supplies")
+    value("Amount (INR)", "123.45")
+    press("Save")
+    expect(page.get_by_role("button", name="Quick add", exact=True)).to_be_visible()
+    page.context.set_offline(False)
+
+    tab("Track")
+    expect(page.get_by_text("Your five transformation pillars", exact=True)).to_be_visible()
+    press("Finance")
+    press("Activity")
+    expect(page.get_by_role("button", name="Test supplies")).to_be_visible()
+    press("Import statement CSV")
+    value("Statement CSV", "date,title,type,amount,from,to,category,reference\n2027-01-08,Train fare,Expense,110.25,Bank account,,Travel,train-1")
+    press("Import transactions")
+    expect(page.get_by_text("1 imported · 0 duplicates skipped", exact=True)).to_be_visible()
+    press("Import transactions")
+    expect(page.get_by_text("0 imported · 1 duplicates skipped", exact=True)).to_be_visible()
+    press("Close dialog")
+
+    tab("Insights")
+    expect(page.get_by_text("Results and reporting coverage", exact=True)).to_be_visible()
+    press("Export")
+    with page.expect_download() as report:
+        press("Finance CSV")
+    assert report.value.suggested_filename == "wealth-os-finance.csv"
+    assert report.value.failure() is None
+    press("Close dialog")
+
+    tab("More")
+    press("My programme")
+    press("Light")
+    press("Save profile")
+    page.reload()
+    expect(page.get_by_role("button", name="My programme", exact=True)).to_be_visible()
+    press("Backup and restore")
+    with page.expect_download() as backup:
+        press("Export local backup")
+    file = backup.value.path()
+    state = json.loads(file.read_text())
+    assert state["profile"]["theme"] == "Light"
+    assert any(row["title"] == "Test supplies" for row in state["transactions"])
+    assert sum(row["title"] == "Train fare" for row in state["transactions"]) == 1
+    with page.expect_file_chooser() as picker:
+        press("Choose backup file")
+    picker.value.set_files({"name": "wealth-os-backup.json", "mimeType": "application/json", "buffer": file.read_bytes()})
+    value("Type RESTORE to replace local data", "RESTORE")
+    press("Restore backup")
+    expect(page.get_by_role("button", name="Backup and restore", exact=True)).to_be_visible()
+
+    press("Programmes")
+    press("365-Day Transformation")
+    programme_day = page.evaluate("new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date())")
+    value("Start date (YYYY-MM-DD)", programme_day)
+    current_end = page.get_by_role("textbox", name="End date (YYYY-MM-DD)").input_value()
+    if programme_day > current_end:
+        value("End date (YYYY-MM-DD)", programme_day)
+    press("Save")
+    tab("Home")
+    press("Record today’s score")
+    page.get_by_role("button", name="Complete", exact=True).first.click()
+    press("Business")
+    page.get_by_role("button", name="Rest", exact=True).first.click()
+    press("Save")
+    expect(page.get_by_text("16.7%", exact=True).first).to_be_visible()
+    assert not errors, errors
+    if screenshots:
+        page = browser.new_page(viewport={"width": 1260, "height": 970}, device_scale_factor=1)
+        page.goto(base)
+        expect(page.get_by_text("Command centre", exact=True)).to_be_visible()
+        page.wait_for_timeout(500)
+        page.screenshot(path=screenshots / "wealth-os-desktop.png")
+    print("Browser smoke passed: navigation, persisted task, offline expense, CSV deduplication, theme, backup restore and daily scoring.")
+    browser.close()

@@ -1,0 +1,327 @@
+import { z } from 'zod';
+
+export const pillarIds = ['career', 'finance', 'fitness', 'business', 'discipline'] as const;
+export const pillars = {
+  career: { name: 'Career Growth', short: 'Career', icon: 'briefcase-outline', color: '#82AFFF', points: [15, 10, 5], criteria: ['Planned learning', 'DSA or technical practice', 'Documentation or project progress'] },
+  finance: { name: 'Financial Freedom', short: 'Finance', icon: 'wallet-outline', color: '#61D8A3', points: [5, 10, 5], criteria: ['Expense tracking', 'Spending discipline', 'Scheduled financial review'] },
+  fitness: { name: 'Fitness & Health', short: 'Fitness', icon: 'barbell-outline', color: '#FFA969', points: [10, 5, 5], criteria: ['Planned workout or recovery', 'Nutrition adherence', 'Activity and recovery'] },
+  business: { name: 'Entrepreneurship', short: 'Business', icon: 'rocket-outline', color: '#C3A2F4', points: [10, 5, 5], criteria: ['Scheduled business work', 'Business milestone or outreach', 'Documentation and review'] },
+  discipline: { name: 'Discipline & Productivity', short: 'Discipline', icon: 'flame-outline', color: '#E9C867', points: [4, 3, 3], criteria: ['Wake-up and sleep routine', 'Screen-time discipline', 'Accountability check-ins'] },
+} as const;
+export type Pillar = typeof pillarIds[number];
+export const criteria = pillarIds.flatMap(pillar => pillars[pillar].criteria.map((label, i) => ({
+  id: pillar + i, pillar, label, points: pillars[pillar].points[i],
+})));
+export const checkInKinds = ['Morning briefing', 'Afternoon checkpoint', 'Nightly debrief', 'Weekly review', 'Monthly review', 'Quarterly review', 'Annual review'] as const;
+export type CheckInKind = typeof checkInKinds[number];
+export const currencies = ['INR', 'USD', 'EUR', 'GBP', 'JPY'] as const;
+export const statuses = ['Planned', 'In progress', 'Completed', 'Partially completed', 'Deferred', 'Missed', 'Excused', 'Cancelled'] as const;
+export const results = ['Unreported', 'Complete', 'Partial', 'Missed', 'Rest', 'Excused'] as const;
+export const transactionTypes = ['Expense', 'Income', 'Transfer', 'Card purchase', 'Card repayment', 'Debt repayment', 'Loan interest', 'Investment contribution', 'Value gain', 'Value loss'] as const;
+export const accountTypes = ['Bank', 'Cash', 'Credit card', 'Loan', 'Investment', 'EPF', 'Savings', 'Emergency fund', 'Business', 'Other asset', 'Other liability'] as const;
+export const liabilityTypes: readonly string[] = ['Credit card', 'Loan', 'Other liability'];
+export const expenseCategories = ['Rent', 'Food', 'Lunch', 'Groceries', 'Fitness', 'Supplements', 'Travel', 'Entertainment', 'Shopping', 'Family support', 'Healthcare', 'Education', 'Business', 'Miscellaneous'];
+const id = z.string().min(1).max(100);
+const name = z.string().trim().min(1).max(120);
+const note = z.string().max(10_000);
+const uint = z.number().int().min(0).max(1e12);
+export const daySchema = z.string().refine(validDay, 'Enter a valid date as YYYY-MM-DD.');
+export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time as HH:mm.');
+const currency = z.enum(currencies);
+const zone = z.string().refine(value => {
+  try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; }
+}, 'Enter an IANA time zone, e.g. Asia/Kolkata.');
+export const profileSchema = z.object({
+  name, age: z.number().int().min(1).max(130), location: name, country: name, zone,
+  theme: z.enum(['Dark', 'Light', 'System']), lock: z.boolean(), onboarded: z.boolean(),
+});
+export const programmeSchema = z.object({ id, title: name, start: daySchema, end: daySchema, target: z.number().min(0).max(100) })
+  .refine(programme => programme.end >= programme.start && diffDays(programme.start, programme.end) <= 1095, 'Choose an end date within three years of the start.');
+export const taskSchema = z.object({
+  id, programme: id, title: name, notes: note, pillar: z.enum(pillarIds), day: daySchema, time: z.union([z.literal(''), timeSchema]),
+  end: z.union([z.literal(''), timeSchema]), priority: z.enum(['High', 'Medium', 'Low']), status: z.enum(statuses),
+  repeat: z.enum(['Once', 'Daily', 'Weekdays', 'Weekly']), minutes: z.number().int().min(0).max(1440),
+  actual: z.number().int().min(0).max(1440), eligibility: z.boolean(), goal: z.string(), dependency: z.string(),
+}).refine(row => !row.end || (!!row.time && row.end > row.time), 'End time must be after start time.');
+export const habitSchema = z.object({
+  id, programme: id, title: name, pillar: z.enum(pillarIds), weekdays: z.array(z.number().int().min(0).max(6)).min(1), start: daySchema,
+});
+export const habitLogSchema = z.object({ id, habit: id, day: daySchema, status: z.enum(['Complete', 'Missed', 'Rest', 'Excused']), reason: note });
+const scoreStatus = z.enum(results);
+export const scoreSchema = z.object({
+  id, programme: id, day: daySchema, components: z.array(z.object({
+    id, pillar: z.enum(pillarIds), label: name, points: z.number().min(0).max(100), status: scoreStatus, fraction: z.number().min(0).max(1),
+  })).length(criteria.length), note, savedAt: z.string(), rule: id,
+}).refine(row => new Set(row.components.map(item => item.id)).size === criteria.length, 'Each score criterion must appear once.');
+export const checkInSchema = z.object({
+  id, programme: id, day: daySchema, kind: z.enum(checkInKinds), wins: note, obstacles: note, next: note, savedAt: z.string(),
+});
+export const accountSchema = z.object({
+  id, name, type: z.enum(accountTypes), opening: z.number().int().min(-1e12).max(1e12), provisional: z.boolean(), notes: note,
+}).refine(row => !liabilityTypes.includes(row.type) || row.opening <= 0, 'Enter liability openings as a negative balance.');
+export const txSchema = z.object({
+  id, day: daySchema, type: z.enum(transactionTypes), amount: uint.positive(), from: z.string(), to: z.string(),
+  title: name, category: name, subcategory: z.string().max(120), essential: z.boolean(), recurring: z.boolean(),
+  notes: note, payment: z.string().max(120), source: z.string().max(600), attachment: z.string().max(100).optional(),
+});
+export const budgetSchema = z.object({ id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), category: name, amount: uint });
+export const goalSchema = z.object({
+  id, programme: id, title: name, pillar: z.enum(pillarIds), target: z.number().positive().max(1e12),
+  current: z.number().min(0).max(1e12), monthly: z.number().min(0).max(1e12), date: daySchema, unit: z.string().max(30), notes: note,
+});
+export const recordSchema = z.object({
+  id, programme: id, kind: name, day: daySchema, title: name, fields: z.record(z.string().max(80), z.string().max(10000)), updated: z.string(),
+});
+export const reminderRoutes = ['/', '/plan', '/track', '/track?pillar=career', '/track?pillar=finance', '/track?pillar=fitness', '/track?pillar=business', '/track?pillar=discipline', '/insights', '/more'] as const;
+export const reminderSchema = z.object({
+  id, title: name, time: timeSchema, repeat: z.enum(['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once']), weekday: z.number().int().min(0).max(6),
+  day: daySchema, enabled: z.boolean(), route: z.enum(reminderRoutes),
+});
+const weightsSchema = z.record(z.string(), z.number().min(0).max(100)).refine(weights => criteria.every(item => Object.hasOwn(weights, item.id)) &&
+  Math.abs(criteria.reduce((sum, item) => sum + weights[item.id], 0) - 100) < 0.0001, 'Score weights must total 100.');
+export const businessDefaults = { capital: 0, lossLimit: 0, weeklyMinutes: 600, weights: [20, 20, 15, 15, 10, 10, 5, 5] };
+const businessPlanSchema = z.object({
+  capital: uint, lossLimit: uint, weeklyMinutes: z.number().int().min(1).max(10080),
+  weights: z.array(z.number().min(0).max(100)).length(8).refine(weights => Math.abs(weights.reduce((sum, value) => sum + value, 0) - 100) < 0.0001, 'Opportunity weights must total 100.'),
+});
+export const stateSchema = z.object({
+  version: z.literal(1), profile: profileSchema, currency, active: id, programmes: z.array(programmeSchema).min(1),
+  tasks: z.array(taskSchema), taskLogs: z.record(z.string(), z.enum(statuses)), habits: z.array(habitSchema), habitLogs: z.array(habitLogSchema),
+  scores: z.array(scoreSchema), scoreAudit: z.array(scoreSchema), rule: id, weights: weightsSchema, checkIns: z.array(checkInSchema),
+  accounts: z.array(accountSchema), transactions: z.array(txSchema), budgets: z.array(budgetSchema), reserve: uint,
+  goals: z.array(goalSchema), records: z.array(recordSchema), reminders: z.array(reminderSchema),
+  quietStart: timeSchema, quietEnd: timeSchema, reminderPermission: z.boolean(),
+  businessPlan: businessPlanSchema.default(businessDefaults),
+  financePlan: z.object({ salary: uint, living: uint, sip: uint, reserveMonths: z.number().int().min(1).max(36), monthlyRepayment: uint,
+    allocation: z.array(z.number().min(0).max(100)).length(4).refine(values => values.reduce((sum, value) => sum + value, 0) === 100, 'Allocations must total 100%.') }),
+});
+export type State = z.infer<typeof stateSchema>;
+export type Task = z.infer<typeof taskSchema>;
+export type Habit = z.infer<typeof habitSchema>;
+export type Score = z.infer<typeof scoreSchema>;
+export type Tx = z.infer<typeof txSchema>;
+export type Account = z.infer<typeof accountSchema>;
+export type Goal = z.infer<typeof goalSchema>;
+export type RecordItem = z.infer<typeof recordSchema>;
+export type Reminder = z.infer<typeof reminderSchema>;
+export type Currency = z.infer<typeof currency>;
+
+export function validDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const value = new Date(day + 'T00:00:00Z');
+  return !Number.isNaN(+value) && value.toISOString().slice(0, 10) === day;
+}
+export function todayKey(zone: string, now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en', {
+    timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now).map(part => [part.type, part.value]));
+  return [parts.year, parts.month, parts.day].join('-');
+}
+export const addDays = (day: string, days: number) => new Date(Date.parse(day + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+export const diffDays = (start: string, end: string) => (Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000;
+export const weekday = (day: string) => new Date(day + 'T00:00:00Z').getUTCDay();
+export const labelDate = (day: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
+  new Date(day + 'T00:00:00Z').toLocaleDateString('en-IN', { ...options, timeZone: 'UTC' });
+export const uid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+export const unitScale = (code: Currency) => code === 'JPY' ? 1 : 100;
+export function amountMinor(input: string, code: Currency) {
+  const value = input.trim();
+  if (!(code === 'JPY' ? /^-?\d+$/ : /^-?\d+(\.\d{1,2})?$/).test(value)) throw new Error('Enter a number with valid currency precision.');
+  const [whole, decimals = ''] = value.replace('-', '').split('.');
+  const amount = (Number(whole) * unitScale(code) + Number(decimals.padEnd(code === 'JPY' ? 0 : 2, '0'))) * (value.startsWith('-') ? -1 : 1);
+  if (!Number.isSafeInteger(amount) || Math.abs(amount) > 1e12) throw new Error('Enter a smaller amount.');
+  return amount;
+}
+export const formatMoney = (value: number, code: Currency) => new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en', {
+  style: 'currency', currency: code, minimumFractionDigits: value % unitScale(code) ? 2 : 0,
+}).format(value / unitScale(code));
+export const scoreLabel = (value: number) => value >= 90 ? 'Exceptional' : value >= 80 ? 'Excellent' : value >= 70 ? 'Satisfactory' : value >= 60 ? 'Needs improvement' : 'Corrective action required';
+
+export function officialDay(programme: State['programmes'][number], day: string) {
+  return day >= programme.start && day <= programme.end;
+}
+export function scoreValue(score: Score, pillar?: Pillar) {
+  const applicable = score.components.filter(item => item.points > 0 && item.status !== 'Rest' && item.status !== 'Excused' && (!pillar || item.pillar === pillar));
+  const max = applicable.reduce((sum, item) => sum + item.points, 0);
+  const reported = applicable.filter(item => item.status !== 'Unreported');
+  const earned = reported.reduce((sum, item) => sum + (item.status === 'Complete' ? item.points : item.status === 'Partial' ? item.points * item.fraction : 0), 0);
+  return { percentage: max && reported.length ? Math.round(earned / max * 1000) / 10 : null, reported: reported.length, applicable: applicable.length };
+}
+export function scorePeriod(state: State, start: string, through: string, pillar?: Pillar) {
+  const programme = state.programmes.find(item => item.id === state.active)!;
+  const from = start > programme.start ? start : programme.start;
+  const end = through < programme.end ? through : programme.end;
+  const days = Math.max(0, diffDays(from, end) + 1);
+  const values = state.scores.filter(row => row.programme === state.active && row.day >= from && row.day <= end)
+    .map(row => scoreValue(row, pillar).percentage).filter((item): item is number => item !== null);
+  return { average: values.length ? Math.round(values.reduce((sum, item) => sum + item, 0) / values.length * 10) / 10 : null, count: values.length, days };
+}
+export function scoreStreaks(state: State, day: string) {
+  const rows = state.scores.filter(item => item.programme === state.active && item.day <= day)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  let last = '', count = 0, best = 0;
+  for (const row of rows) {
+    const counted = scoreValue(row).percentage !== null;
+    const rest = row.components.filter(item => item.points > 0).every(item => item.status === 'Rest' || item.status === 'Excused');
+    if (!counted && !rest) continue;
+    if (last && diffDays(last, row.day) !== 1) count = 0;
+    if (counted) count++;
+    best = Math.max(best, count);
+    last = row.day;
+  }
+  return { current: last && diffDays(last, day) <= 1 ? count : 0, best };
+}
+export function taskOccurs(row: Task, day: string) {
+  if (day < row.day) return false;
+  if (row.repeat === 'Once') return day === row.day;
+  if (row.repeat === 'Weekly') return weekday(day) === weekday(row.day);
+  if (row.repeat === 'Weekdays') return ![0, 6].includes(weekday(day));
+  return true;
+}
+export const taskStatus = (state: State, task: Task, day: string) => state.taskLogs[task.id + ':' + day] ?? task.status;
+export function findOverlap(state: State, task: Task) {
+  if (!task.time || !task.end || ['Cancelled', 'Deferred'].includes(task.status)) return;
+  const programme = state.programmes.find(item => item.id === task.programme)!;
+  return state.tasks.find(other => {
+    if (other.id === task.id || other.programme !== task.programme || !other.time || !other.end ||
+      ['Cancelled', 'Deferred'].includes(other.status) || other.end <= task.time || other.time >= task.end) return false;
+    if (task.repeat === 'Once') return taskOccurs(other, task.day);
+    if (other.repeat === 'Once') return other.day <= programme.end && taskOccurs(task, other.day);
+    const start = task.day > other.day ? task.day : other.day;
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i)).some(day => day <= programme.end && taskOccurs(task, day) && taskOccurs(other, day));
+  });
+}
+
+export const expenseTypes = ['Expense', 'Card purchase', 'Loan interest'] as const;
+export const isExpense = (type: Tx['type']) => (expenseTypes as readonly string[]).includes(type);
+export function postings(tx: Tx): [string, number][] {
+  if (tx.type === 'Income' || tx.type === 'Value gain') return [[tx.to, tx.amount]];
+  if (isExpense(tx.type) || tx.type === 'Value loss') return [[tx.from, -tx.amount]];
+  return [[tx.from, -tx.amount], [tx.to, tx.amount]];
+}
+export function balances(state: Pick<State, 'accounts' | 'transactions'>, day?: string) {
+  const result = Object.fromEntries(state.accounts.map(account => [account.id, account.opening]));
+  for (const tx of state.transactions) if (!day || tx.day <= day) for (const [account, amount] of postings(tx)) {
+    if (Object.hasOwn(result, account)) result[account] += amount;
+  }
+  return result;
+}
+export function netWorth(state: Pick<State, 'accounts' | 'transactions'>, day?: string) {
+  return Object.values(balances(state, day)).reduce((sum, value) => sum + value, 0);
+}
+export function cashFlow(state: Pick<State, 'transactions'>, start: string, end: string) {
+  const categories: Record<string, number> = Object.create(null);
+  let income = 0, expenses = 0, investments = 0, debtPaid = 0;
+  for (const tx of state.transactions) if (tx.day >= start && tx.day <= end) {
+    if (tx.type === 'Income') income += tx.amount;
+    if (isExpense(tx.type)) {
+      expenses += tx.amount;
+      categories[tx.category] = (categories[tx.category] ?? 0) + tx.amount;
+    }
+    if (tx.type === 'Investment contribution') investments += tx.amount;
+    if (tx.type === 'Debt repayment') debtPaid += tx.amount;
+  }
+  return { income, expenses, categories, investments, debtPaid, savingsRate: income ? (income - expenses) / income * 100 : null };
+}
+
+function assertTransactionAccounts(accounts: State['accounts'], tx: Tx) {
+  const from = accounts.find(account => account.id === tx.from);
+  const to = accounts.find(account => account.id === tx.to);
+  const funding = ['Bank', 'Cash', 'Savings', 'Emergency fund', 'Business', 'Other asset'];
+  const investment = ['Investment', 'EPF'];
+  const liquid = (account?: Account) => !!account && funding.includes(account.type);
+  const invest = (account?: Account) => !!account && investment.includes(account.type);
+  const legal = {
+    Expense: liquid(from) && !tx.to,
+    Income: liquid(to) && !tx.from,
+    Transfer: liquid(from) && liquid(to) && from?.id !== to?.id,
+    'Card purchase': from?.type === 'Credit card' && !tx.to,
+    'Card repayment': liquid(from) && to?.type === 'Credit card',
+    'Debt repayment': liquid(from) && (to?.type === 'Loan' || to?.type === 'Other liability'),
+    'Loan interest': (liquid(from) || from?.type === 'Loan') && !tx.to,
+    'Investment contribution': liquid(from) && invest(to),
+    'Value gain': invest(to) && !tx.from,
+    'Value loss': invest(from) && !tx.to,
+  }[tx.type];
+  if (!legal) throw new Error('Choose valid accounts for this transaction type.');
+}
+function assertRepayment(tx: Tx, before: Record<string, number>) {
+  if (tx.amount > -(before[tx.to] ?? 0)) throw new Error('Repayment exceeds the outstanding balance on that date.');
+  if (tx.amount > (before[tx.from] ?? 0)) throw new Error('The paying account has insufficient funds on that date.');
+}
+export function validateTransaction(state: Pick<State, 'accounts' | 'transactions' | 'reserve' | 'records'>, tx: Tx, enforceReserve = true) {
+  assertTransactionAccounts(state.accounts, tx);
+  if (tx.type === 'Debt repayment' || tx.type === 'Card repayment') {
+    const order = state.transactions.findIndex(row => row.id === tx.id);
+    const previous = state.transactions.filter((row, i) => row.day < tx.day || (row.day === tx.day && (order < 0 || i < order)));
+    const before = balances({ ...state, transactions: previous });
+    assertRepayment(tx, before);
+    if (tx.type === 'Debt repayment' && enforceReserve) {
+      const personalCash = state.accounts.reduce((sum, account) =>
+        ['Bank', 'Cash', 'Savings', 'Emergency fund'].includes(account.type) ? sum + (before[account.id] ?? 0) : sum, 0);
+      const beforeMonthEnd = addDays(tx.day.slice(0, 7) + '-01', 32).slice(0, 7) + '-01';
+      const upcoming = state.records.filter(row => row.kind === 'bills' && row.day >= tx.day && row.day < beforeMonthEnd &&
+        row.fields.State === 'Unpaid' && row.fields.Essential === 'Yes').reduce((sum, row) => sum + Math.max(0, Number(row.fields['Amount (minor units)']) || 0), 0);
+      if (personalCash - tx.amount < state.reserve + upcoming) throw new Error('This repayment would leave less than your protected reserve and upcoming essential bills.');
+    }
+  }
+}
+
+export function validateState(input: unknown) {
+  const value = stateSchema.parse(input);
+  for (const list of [value.programmes, value.tasks, value.habits, value.habitLogs, value.scores, value.accounts, value.transactions, value.budgets, value.goals, value.records, value.reminders, value.checkIns]) {
+    if (new Set(list.map(row => row.id)).size !== list.length) throw new Error('Duplicate record identifier.');
+  }
+  const programmeIds = new Set(value.programmes.map(row => row.id));
+  if (!programmeIds.has(value.active)) throw new Error('The active programme is missing.');
+  for (const row of [...value.tasks, ...value.habits, ...value.scores, ...value.scoreAudit, ...value.goals, ...value.records, ...value.checkIns]) {
+    if (!programmeIds.has(row.programme)) throw new Error('A record references a missing programme.');
+  }
+  const scoreKeys = new Set<string>();
+  for (const score of value.scores) {
+    const key = JSON.stringify([score.programme, score.day]);
+    const programme = value.programmes.find(row => row.id === score.programme)!;
+    if (scoreKeys.has(key)) throw new Error('A date has more than one official score.');
+    if (!officialDay(programme, score.day)) throw new Error('An official score falls outside its programme dates.');
+    scoreKeys.add(key);
+  }
+  const tasks = new Set(value.tasks.map(row => row.id));
+  for (const key of Object.keys(value.taskLogs)) {
+    const separator = key.lastIndexOf(':');
+    if (separator < 1 || !tasks.has(key.slice(0, separator)) || !validDay(key.slice(separator + 1))) throw new Error('A task occurrence is invalid.');
+  }
+  for (const link of value.habitLogs) if (!value.habits.some(habit => habit.id === link.habit)) throw new Error('A habit log references a missing habit.');
+  const running = Object.fromEntries(value.accounts.map(account => [account.id, account.opening]));
+  for (const tx of [...value.transactions].sort((a, b) => a.day.localeCompare(b.day))) {
+    const from = tx.from && !value.accounts.some(account => account.id === tx.from);
+    const to = tx.to && !value.accounts.some(account => account.id === tx.to);
+    if (from || to || (!tx.from && !tx.to)) throw new Error('A transaction references a missing account.');
+    assertTransactionAccounts(value.accounts, tx);
+    if (tx.type === 'Debt repayment' || tx.type === 'Card repayment') assertRepayment(tx, running);
+    for (const [account, amount] of postings(tx)) {
+      running[account] += amount;
+      if (!Number.isSafeInteger(running[account])) throw new Error('An account balance exceeds the supported range.');
+    }
+  }
+  return value;
+}
+
+export function parseBackup(raw: string) {
+  if (raw.length > 20_000_000) throw new Error('The backup file exceeds 20 MB.');
+  return validateState(JSON.parse(raw));
+}
+
+export function habitHistory(state: Pick<State, 'habitLogs'>, habit: Habit, end: string, days = 28) {
+  const logs = new Map(state.habitLogs.filter(row => row.habit === habit.id).map(row => [row.day, row.status]));
+  const history = Array.from({ length: days }, (_, i) => addDays(end, i - days + 1)).map(day => ({
+    day, status: logs.get(day) ?? (day >= habit.start && habit.weekdays.includes(weekday(day)) ? 'Unreported' : 'Rest'),
+  }));
+  let current = 0;
+  for (const row of [...history].reverse()) {
+    if (row.day === end && row.status === 'Unreported') continue;
+    if (row.status === 'Rest' || row.status === 'Excused') continue;
+    if (row.status !== 'Complete') break;
+    current++;
+  }
+  return { current, history };
+}

@@ -1,0 +1,190 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useActions } from './actions';
+import {
+  addDays, amountMinor, balances, budgetSchema, cashFlow, formatMoney, goalSchema, netWorth, pillars, todayKey,
+  txSchema, uid, unitScale, validateTransaction, type State,
+} from './domain';
+import { Button, Badge, Card, Empty, Field, Progress, Row, Section, Segments, Trend, Txt, styles, useTheme } from './ui';
+import { Form, Run, input, useDialog } from './forms';
+import { importFile } from './files';
+import { parseCsv } from './transfer';
+import { useStore } from './store';
+
+export function Finance() {
+  const data = useStore(state => state.data);
+  const [section, set] = useState('Overview');
+  const [month, setMonth] = useState(todayKey(data.profile.zone).slice(0, 7));
+  const [filter, setFilter] = useState('');
+  const actions = useActions();
+  const { show } = useDialog();
+  const { c } = useTheme();
+  const today = todayKey(data.profile.zone);
+  const selected = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : today.slice(0, 7);
+  const start = selected + '-01';
+  const end = addDays(addDays(start, 32).slice(0, 7) + '-01', -1);
+  const money = (value: number) => formatMoney(value, data.currency);
+  const balancesNow = balances(data, today);
+  const flow = cashFlow(data, start, end);
+  const plan = data.financePlan;
+  const periodBudget = data.budgets.filter(item => item.month === selected);
+  const budgetTotal = periodBudget.reduce((sum, row) => sum + row.amount, 0);
+  const planningBudget = (periodBudget.length ? periodBudget : data.budgets.filter(item => item.month === '2027-01')).reduce((sum, row) => sum + row.amount, 0);
+  const surplus = plan.salary - planningBudget;
+  const debt = data.accounts.filter(row => row.type === 'Loan').reduce((sum, row) => sum - Math.min(balancesNow[row.id], 0), 0);
+  const emergency = data.accounts.filter(row => row.type === 'Emergency fund').reduce((sum, row) => sum + balancesNow[row.id], 0);
+  const cash = data.accounts.filter(row => ['Bank', 'Cash', 'Savings', 'Emergency fund'].includes(row.type)).reduce((sum, row) => sum + balancesNow[row.id], 0);
+  const months = plan.monthlyRepayment > 0 ? Math.ceil(debt / plan.monthlyRepayment) : null;
+  const transactions = [...data.transactions].filter(item => (item.title + ' ' + item.category + ' ' + item.type).toLowerCase().includes(filter.toLowerCase())).sort((a, b) => b.day.localeCompare(a.day));
+  const goals = data.goals.filter(row => row.programme === data.active && row.pillar === 'finance');
+  return <>
+    <Segments options={['Overview', 'Activity', 'Accounts', 'Budget', 'Goals']} value={section} select={set} />
+    {section === 'Overview' && <>
+      <Card>
+        <View style={styles.between}><View><Txt variant="label" color={c.gold}>ESTIMATED NET WORTH</Txt><Txt variant="metric">{money(netWorth(data, today))}</Txt></View>
+          <Button label="Add entry" onPress={() => actions.transaction()} icon="add" /></View>
+        {data.accounts.some(row => row.provisional) && <Txt variant="small" color={c.sub}>Includes provisional opening balances. Verify them in Accounts.</Txt>}
+        {!!data.transactions.length && <Trend label="Net worth in the last 30 days" values={Array.from({ length: 30 }, (_, i) => netWorth(data, addDays(today, i - 29)))} />}
+      </Card>
+      <Card>
+        <Section title="Monthly cash flow" />
+        <Field label="Month (YYYY-MM)" value={month} onChangeText={setMonth} />
+        <Row title="Income" end={<Txt color={c.good}>{money(flow.income)}</Txt>} />
+        <Row title="Expenses" end={<Txt>{money(flow.expenses)}</Txt>} />
+        <Row title="Savings rate" end={<Txt>{flow.savingsRate === null ? '—' : flow.savingsRate.toFixed(1) + '%'}</Txt>} />
+        <Row title="Investment contributions" end={<Txt>{money(flow.investments)}</Txt>} />
+        <Row title="Debt principal paid" end={<Txt>{money(flow.debtPaid)}</Txt>} />
+        {Object.entries(flow.categories).sort((a, b) => b[1] - a[1]).map(([category, amount]) => <View key={category} style={{ gap: 4 }}>
+          <View style={styles.between}><Txt variant="small">{category}</Txt><Txt variant="small">{money(amount)}</Txt></View><Progress value={amount / flow.expenses} />
+        </View>)}
+      </Card>
+      <Card>
+        <Section title="Financial execution" action={<Button label="Edit targets" mode="text" onPress={() => show('Financial assumptions', <FinanceSettings />)} />} />
+        <Row title="Personal debt" body={months === null ? 'No repayment planned' : months + ' months at planned repayment, subject to available cash'} end={<Txt>{money(debt)}</Txt>} />
+        <Row title="Protected reserve" end={<Txt>{money(data.reserve)}</Txt>} />
+        <Row title="Emergency fund" body={money(plan.living * plan.reserveMonths) + ' target'} end={<Txt>{money(emergency)}</Txt>} />
+        <Progress value={plan.living ? emergency / (plan.living * plan.reserveMonths) : 0} />
+        <Row title="Cash runway" body="Liquid personal cash ÷ estimated living costs" end={<Txt>{plan.living ? (cash / plan.living).toFixed(1) + ' mo' : '—'}</Txt>} />
+        <Row title="Planned monthly surplus" body="Salary less budget, including existing SIPs" end={<Txt>{money(surplus)}</Txt>} />
+        {['Long-term investments', 'Business capital', 'Additional savings', 'House fund'].map((title, i) =>
+          <Row key={title} title={title} body={plan.allocation[i] + '% after debt and emergency fund'} end={<Txt>{money(Math.round(Math.max(0, surplus) * plan.allocation[i] / 100))}</Txt>} />)}
+      </Card>
+      <Section title="Upcoming bills" action={<Button label="Add bill" mode="text" onPress={() => actions.record('bills')} />} />
+      <Card>{data.records.filter(row => row.kind === 'bills' && row.fields.State !== 'Paid').sort((a, b) => a.day.localeCompare(b.day)).map(row =>
+        <Row key={row.id} title={row.title} body={row.day + ' · ' + (row.fields.Verification || 'Unverified')} icon="receipt-outline"
+          end={<Txt variant="small">{money(Number(row.fields['Amount (minor units)']) || 0)}</Txt>} onPress={() => actions.record('bills', row)} />)}</Card>
+    </>}
+    {section === 'Activity' && <>
+      <View style={styles.wrap}><Button label="New transaction" onPress={() => actions.transaction()} icon="add" />
+        <Button label="Import statement CSV" mode="secondary" onPress={() => show('Import statement', <StatementImport />)} /></View>
+      <Field label="Search transactions" value={filter} onChangeText={setFilter} placeholder="Merchant, category or type" />
+      {transactions.length ? <Card>{transactions.map(row => <Row key={row.id} title={row.title} body={row.day + ' · ' + row.type + ' · ' + row.category}
+        icon="receipt-outline" onPress={() => actions.transaction(undefined, row)} end={<Txt variant="small">{money(row.amount)}</Txt>} />)}</Card> :
+        <Empty title="No transactions found" body="Add an actual transaction or import a statement." icon="receipt-outline" />}
+    </>}
+    {section === 'Accounts' && <>
+      <Section title="Financial accounts" action={<Button label="New account" icon="add" onPress={() => actions.account()} />} />
+      <Card>{data.accounts.map(row => <Row key={row.id} title={row.name} body={row.type + (row.provisional ? ' · Provisional' : '')}
+        icon="wallet-outline" end={<Txt variant="small">{money(balancesNow[row.id])}</Txt>} onPress={() => actions.account(row.id)} />)}</Card>
+    </>}
+    {section === 'Budget' && <>
+      <Field label="Budget month (YYYY-MM)" value={month} onChangeText={setMonth} />
+      <Section title="Budget vs actual" action={<Button label="Add category" icon="add" onPress={() => show('Budget category', <BudgetEditor month={selected} />)} />} />
+      <Card><Row title="Monthly budget" end={<Txt>{money(budgetTotal)}</Txt>} /><Row title="Logged spending" end={<Txt>{money(flow.expenses)}</Txt>} /></Card>
+      {periodBudget.map(row => <Card key={row.id} onPress={() => show('Budget category', <BudgetEditor month={selected} existing={row} />)}>
+        <View style={styles.between}><Txt>{row.category}</Txt><Txt variant="small" color={c.sub}>{money(flow.categories[row.category] ?? 0)} / {money(row.amount)}</Txt></View>
+        <Progress value={row.amount ? (flow.categories[row.category] ?? 0) / row.amount : 0} />
+      </Card>)}
+      {!periodBudget.length && data.budgets.some(row => row.month === '2027-01') && <Button mode="secondary" label="Copy January budget" onPress={() => show('Copy January budget', <Run label="Copy editable categories" run={() => useStore.getState().save(state => {
+        if (state.budgets.some(row => row.month === selected)) throw new Error('A budget already exists for this month.');
+        return { ...state, budgets: [...state.budgets, ...state.budgets.filter(row => row.month === '2027-01').map(row => ({ ...row, id: uid(), month: selected }))] };
+      })} />)} />}
+    </>}
+    {section === 'Goals' && <><Section title="Financial goals" action={<Button label="Add goal" icon="add" onPress={() => actions.goal()} />} />
+      {goals.map(goal => <GoalCard key={goal.id} goal={goal} />)}
+    </>}
+  </>;
+}
+export function GoalCard({ goal }: { goal: State['goals'][number] }) {
+  const data = useStore(state => state.data);
+  const actions = useActions();
+  const { c } = useTheme();
+  const format = (amount: number) => goal.unit === 'money' ? formatMoney(amount, data.currency) : amount + (goal.unit ? ' ' + goal.unit : '');
+  const gap = Math.max(0, goal.target - goal.current);
+  const months = goal.monthly > 0 ? Math.ceil(gap / goal.monthly) : null;
+  return <Card onPress={() => actions.goal(goal)}>
+    <View style={styles.between}><Txt variant="heading" style={{ flex: 1 }}>{goal.title}</Txt><Badge label={pillars[goal.pillar].short} /></View>
+    <Progress value={goal.current / goal.target} />
+    <View style={styles.between}><Txt variant="small">{format(goal.current)} / {format(goal.target)}</Txt><Txt variant="small" color={c.sub}>{goal.date}</Txt></View>
+    <Txt variant="small" color={c.sub}>{format(gap)} remaining{months !== null ? ' · ' + months + ' months at planned contributions' : ''}</Txt>
+  </Card>;
+}
+function BudgetEditor({ month, existing }: { month: string; existing?: State['budgets'][number] }) {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  return <Form fields={[input('category', 'Category'), input('amount', 'Monthly limit', { numeric: true })]}
+    values={{ category: existing?.category ?? '', amount: existing ? String(existing.amount / unitScale(data.currency)) : '' }}
+    done={values => save(state => {
+      const row = budgetSchema.parse({ id: existing?.id ?? uid(), month, category: values.category, amount: amountMinor(values.amount, state.currency) });
+      if (state.budgets.some(other => other.month === month && other.category.toLowerCase() === row.category.toLowerCase() && other.id !== row.id)) throw new Error('This budget category already exists for the month.');
+      return { ...state, budgets: [...state.budgets.filter(other => other.id !== row.id), row] };
+    })}
+    remove={existing ? () => save(state => ({ ...state, budgets: state.budgets.filter(row => row.id !== existing.id) })) : undefined} />;
+}
+function FinanceSettings() {
+  const data = useStore(state => state.data);
+  const save = useStore(state => state.save);
+  const keys = ['salary', 'living', 'sip', 'monthlyRepayment'] as const;
+  const labels = ['Take-home salary', 'Estimated living expenses', 'Existing SIPs', 'Planned monthly debt repayment'];
+  const values = { ...Object.fromEntries(keys.map(key => [key, String(data.financePlan[key] / unitScale(data.currency))])),
+    reserve: String(data.reserve / unitScale(data.currency)), months: String(data.financePlan.reserveMonths), allocation: data.financePlan.allocation.join(',') };
+  return <Form fields={[...keys.map((key, i) => input(key, labels[i], { numeric: true })), input('reserve', 'Minimum protected cash reserve', { numeric: true }),
+    input('months', 'Emergency fund months', { numeric: true }), input('allocation', 'Investment, business, savings, house (%)')]} values={values}
+    done={values => save(state => {
+      const reserveMonths = Number(values.months);
+      const living = amountMinor(values.living, state.currency);
+      const goals = state.goals.map(row => row.id === 'goal-emergency' ? goalSchema.parse({ ...row, target: reserveMonths * living }) : row);
+      return { ...state, reserve: amountMinor(values.reserve, state.currency), goals, financePlan: { salary: amountMinor(values.salary, state.currency), living,
+        sip: amountMinor(values.sip, state.currency), monthlyRepayment: amountMinor(values.monthlyRepayment, state.currency),
+        reserveMonths, allocation: values.allocation.split(',').map(Number) } };
+    })} />;
+}
+function StatementImport() {
+  const data = useStore(state => state.data);
+  const [text, setText] = useState('');
+  const [status, setStatus] = useState('');
+  const { c } = useTheme();
+  return <>
+    <Txt variant="small" color={c.sub}>Headers: date, title, type, amount, from, to, category, reference. Use exact account names and transaction types, positive amounts, and YYYY-MM-DD dates. Reference is optional.</Txt>
+    <Run label="Choose CSV file" run={async () => { const raw = await importFile(); if (raw !== null) setText(raw); }} />
+    <Field label="Statement CSV" multiline value={text} onChangeText={setText} />
+    <Run label="Import transactions" run={async () => {
+      const rows = parseCsv(text).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      if (!rows.length) throw new Error('No CSV rows found.');
+      let imported = 0;
+      await useStore.getState().save(state => {
+        const transactions = [...state.transactions];
+        for (const item of rows) {
+          const lookup = (value: string) => {
+            if (!value) return '';
+            const matches = state.accounts.filter(row => row.name === value);
+            if (matches.length !== 1) throw new Error('Resolve the account name "' + value + '".');
+            return matches[0].id;
+          };
+          const tx = txSchema.parse({ id: uid(), day: item.date, title: item.title, type: item.type, amount: amountMinor(item.amount, data.currency),
+            from: lookup(item.from), to: lookup(item.to), category: item.category || 'Miscellaneous', subcategory: '', payment: '', notes: '',
+            recurring: false, essential: true, source: item.reference || '' });
+          const duplicate = transactions.some(row => tx.source && row.source ? tx.source === row.source && tx.from === row.from && tx.to === row.to :
+            tx.day === row.day && tx.type === row.type && tx.amount === row.amount && tx.from === row.from && tx.to === row.to && tx.title === row.title);
+          if (duplicate) continue;
+          validateTransaction({ ...state, transactions }, tx, false);
+          transactions.push(tx);
+          imported++;
+        }
+        return { ...state, transactions };
+      });
+      setStatus(imported + ' imported · ' + (rows.length - imported) + ' duplicates skipped');
+    }} />
+    {!!status && <Txt color={c.good}>{status}</Txt>}
+  </>;
+}
