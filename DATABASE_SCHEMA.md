@@ -8,7 +8,8 @@ The initial release uses equivalent entities within a versioned document. Zod en
 |---|---|
 | Profile and preferences | Singleton per installation |
 | Programmes | Unique ID. Profile chooses the active programme. |
-| Tasks and occurrence states | Task ID plus programme. Occurrence key combines task ID and local date. |
+| Tasks and occurrence states | Task ID plus programme. Occurrence key combines task ID and the original local date. An optional date override reschedules just that occurrence. |
+| Linked activity | A tracker record can link to the task ID and original occurrence date, with a snapshot of planned minutes. Its own date records when the work happened. One entry per linked task occurrence and log date. |
 | Habits and logs | Habit ID plus programme. Logs link back to a habit. |
 | Goals and records | Record ID plus programme, including domain-specific type and approved fields. |
 | Scores and score audit | Daily score per programme/date, saved criterion weights and rule ID, and previous versions when corrected. |

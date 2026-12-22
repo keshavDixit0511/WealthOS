@@ -12,8 +12,8 @@ import * as Haptics from 'expo-haptics';
 import { useStore } from './store';
 
 const palettes = {
-  dark: { bg: '#0B0F14', panel: '#151B23', muted: '#19212C', line: '#293342', text: '#F5F7FA', sub: '#A0AAB9', gold: '#E4BF58', tint: '#392F1C', ink: '#14100A', good: '#62D99A', bad: '#FF9F9A', hero: '#201C16' },
-  light: { bg: '#F5F3EE', panel: '#FFFDFA', muted: '#EFEBE2', line: '#DDD6C8', text: '#171E29', sub: '#536071', gold: '#8A5D0F', tint: '#F0E5CB', ink: '#FFFFFF', good: '#127244', bad: '#A41F1D', hero: '#F4EAD8' },
+  dark: { bg: '#101A17', panel: '#192622', muted: '#21322B', line: '#384F45', text: '#EFF6F0', sub: '#B7CBBD', gold: '#A9D3B5', tint: '#304B3E', ink: '#11261B', good: '#9FD7AA', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
+  light: { bg: '#FAF8F3', panel: '#FFFDFA', muted: '#EAF0E9', line: '#D2DBD1', text: '#172823', sub: '#4D6259', gold: '#174638', tint: '#DCEADD', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#EAF0E9', warm: '#F6DFB1', warmText: '#6A400A' },
 };
 export type Palette = typeof palettes.dark;
 export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_600SemiBold', bold: 'Manrope_700Bold', heavy: 'Manrope_800ExtraBold', title: 'Fraunces_500Medium' };
@@ -59,7 +59,7 @@ export function Txt({ children, variant = 'body', color, style, lines }: {
   return <Text numberOfLines={lines} style={[{ color: color ?? c.text }, text[variant], style]}>{children}</Text>;
 }
 const text = StyleSheet.create({
-  body: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 23 },
+  body: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24 },
   small: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 20 },
   label: { fontFamily: fonts.heavy, fontSize: 10, letterSpacing: 1.55, lineHeight: 16 },
   title: { fontFamily: fonts.title, fontSize: 40, letterSpacing: -1.65, lineHeight: 46 },
@@ -86,7 +86,7 @@ export function Button({ label, onPress, icon, mode = 'gold', disabled = false }
 export function IconButton({ name, label, onPress, color }: { name: IconName; label: string; onPress: () => void; color?: string }) {
   const { c } = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { pulse(); onPress(); }}
-    style={({ pressed }) => ({ width: 44, height: 44, opacity: pressed ? 0.65 : 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, borderRadius: 14 })}>
+    style={({ pressed }) => ({ width: 48, height: 48, opacity: pressed ? 0.65 : 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, borderRadius: 14 })}>
     <Icon name={name} color={color ?? c.text} size={18} />
   </Pressable>;
 }
@@ -100,9 +100,9 @@ export function Card({ children, style, onPress, label }: { children: ReactNode;
 }
 export function Hero({ children }: { children: ReactNode }) {
   const { c, dark } = useTheme();
-  return <LinearGradient colors={dark ? ['#252016', '#171A20', '#131A24'] : ['#F8EED7', '#FDF9F0', '#FCFAF4']}
+  return <LinearGradient colors={dark ? ['#263C31', '#1B2B24', c.panel] : ['#EAF0E9', '#F5F7F1', c.panel]}
     start={{ x: 0.08, y: 0 }} end={{ x: 0.9, y: 1 }}
-    style={[styles.card, { padding: 20, borderColor: dark ? '#5A4930' : '#D7C29A', overflow: 'hidden', borderRadius: 22 }]}>
+    style={[styles.card, { padding: 20, borderColor: c.line, overflow: 'hidden', borderRadius: 22 }]}>
     <View pointerEvents="none" style={{ position: 'absolute', height: 282, width: 282, borderRadius: 141, borderWidth: 1, borderColor: c.gold + '22', right: -86, top: -108 }} />
     <View pointerEvents="none" style={{ position: 'absolute', height: 235, width: 235, borderRadius: 118, borderWidth: 1, borderColor: c.gold + '18', right: -58, top: -82 }} />
     {children}
@@ -120,7 +120,7 @@ export function Screen({ title, subtitle, action, children, compactTitle }: { ti
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
   const { c } = useTheme();
-  return <ScrollView style={{ flex: 1, backgroundColor: c.bg, display: focused ? 'flex' : 'none' }} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top + 14, paddingBottom: 82 }}>
+  return <ScrollView style={{ flex: 1, backgroundColor: c.bg, display: focused ? 'flex' : 'none' }} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top + 14, paddingBottom: 152 }}>
     <View style={styles.container}>
       <View style={styles.between}>
         <View style={{ flex: 1 }}>
@@ -163,7 +163,7 @@ export function Segments({ options, value, select }: { options: readonly string[
     const active = value === item;
     return <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: active }} accessibilityLabel={item}
       onPress={() => { pulse(); select(item); }}
-      style={({ pressed }) => ({ borderRadius: 10, minHeight: 40, backgroundColor: active ? c.tint : c.muted,
+      style={({ pressed }) => ({ borderRadius: 10, minHeight: 48, backgroundColor: active ? c.tint : c.muted,
         borderWidth: 1, borderColor: active ? c.gold : c.line, paddingHorizontal: 12, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
       <Txt variant="small" color={active ? c.gold : c.sub} style={{ fontFamily: active ? fonts.heavy : fonts.medium }}>{item}</Txt>
     </Pressable>;
@@ -256,7 +256,7 @@ export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 49, gap: 11, paddingVertical: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   tileIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  button: { flexDirection: 'row', borderWidth: 1, paddingHorizontal: 13, minHeight: 44, alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 11 },
+  button: { flexDirection: 'row', borderWidth: 1, paddingHorizontal: 13, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 11 },
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontFamily: fonts.medium, fontSize: 15 },
   stack: { gap: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

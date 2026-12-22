@@ -1,5 +1,6 @@
 """Run against a local web export using Python Playwright and Chromium."""
 
+from datetime import datetime
 import json
 from pathlib import Path
 import shutil
@@ -34,40 +35,57 @@ with sync_playwright() as pw:
     def tab(label):
         page.get_by_role("tab", name=label, exact=True).click()
 
+    page.clock.set_fixed_time(datetime.fromisoformat("2027-01-06T07:00:00+00:00"))
     page.goto(base)
-    expect(page.get_by_text("Command centre", exact=True)).to_be_visible()
+    expect(page.get_by_text("Your day is open", exact=True)).to_be_visible()
     if screenshots:
         screenshots.mkdir(parents=True, exist_ok=True)
         page.wait_for_timeout(500)
         page.screenshot(path=screenshots / "wealth-os-mobile.png")
 
-    press("Quick add")
-    press("Task")
+    press("Add a task")
     value("Task title", "Offline verification task")
+    value("Start time (optional)", "20:30")
+    value("Planned minutes (optional)", "45")
     press("Save")
-    expect(page.get_by_role("button", name="Offline verification task")).to_be_visible()
-
+    expect(page.get_by_role("checkbox", name="Offline verification task")).to_be_visible()
+    page.context.set_offline(True)
+    press("Log time")
+    value("Time spent (minutes)", "35")
+    expect(page.get_by_text("Task status: Partially completed")).to_be_visible()
+    press("Save progress")
+    expect(page.get_by_text("35 min logged · Partially completed")).to_be_visible()
+    page.context.set_offline(False)
     tab("Plan")
-    expect(page.get_by_text("Scheduled tasks", exact=True)).to_be_visible()
-    press("Offline verification task")
-    press("Completed")
-    press("Save")
-    expect(page.get_by_text("Career · Completed", exact=True)).to_be_visible()
+    press("Move task")
+    press("Tomorrow")
+    expect(page.get_by_text("Moved to tomorrow", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Offline verification task")).to_have_count(0)
+    press("Undo")
+    expect(page.get_by_role("button", name="Offline verification task")).to_be_visible()
+    tab("Progress")
+    expect(page.get_by_text("35 of 45 min for this task")).to_be_visible()
+    for name in ("More", "Home", "Plan", "Progress"):
+        tab(name)
+        press("Log activity")
+        expect(page.get_by_text("Log something", exact=True)).to_be_visible()
+        press("Close dialog")
+    page.context.set_offline(False)
     page.reload()
-    expect(page.get_by_text("Career · Completed", exact=True)).to_be_visible()
+    expect(page.get_by_text("35 of 45 min for this task")).to_be_visible()
 
     page.context.set_offline(True)
-    press("Quick add")
+    press("Log activity")
     press("Expense")
     value("Merchant or description", "Test supplies")
     value("Amount (INR)", "123.45")
     press("Save")
-    expect(page.get_by_role("button", name="Quick add", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Log activity", exact=True)).to_be_visible()
     page.context.set_offline(False)
 
-    tab("Track")
-    expect(page.get_by_text("Your five transformation pillars", exact=True)).to_be_visible()
+    tab("More")
     press("Finance")
+    expect(page.get_by_text("Your five transformation pillars", exact=True)).to_be_visible()
     press("Activity")
     expect(page.get_by_role("button", name="Test supplies")).to_be_visible()
     press("Import statement CSV")
@@ -78,8 +96,9 @@ with sync_playwright() as pw:
     expect(page.get_by_text("0 imported · 1 duplicates skipped", exact=True)).to_be_visible()
     press("Close dialog")
 
-    tab("Insights")
-    expect(page.get_by_text("Results and reporting coverage", exact=True)).to_be_visible()
+    tab("Progress")
+    press("Programme")
+    expect(page.get_by_text("Performance and reporting", exact=True)).to_be_visible()
     press("Export")
     with page.expect_download() as report:
         press("Finance CSV")
@@ -88,10 +107,12 @@ with sync_playwright() as pw:
     press("Close dialog")
 
     tab("More")
+    press("Settings")
     press("My programme")
     press("Light")
     press("Save profile")
     page.reload()
+    press("Settings")
     expect(page.get_by_role("button", name="My programme", exact=True)).to_be_visible()
     press("Backup and restore")
     with page.expect_download() as backup:
@@ -106,6 +127,7 @@ with sync_playwright() as pw:
     picker.value.set_files({"name": "wealth-os-backup.json", "mimeType": "application/json", "buffer": file.read_bytes()})
     value("Type RESTORE to replace local data", "RESTORE")
     press("Restore backup")
+    press("Settings")
     expect(page.get_by_role("button", name="Backup and restore", exact=True)).to_be_visible()
 
     press("Programmes")
@@ -116,19 +138,22 @@ with sync_playwright() as pw:
     if programme_day > current_end:
         value("End date (YYYY-MM-DD)", programme_day)
     press("Save")
-    tab("Home")
-    press("Record today’s score")
+    tab("Plan")
+    press("Goals & routines")
+    press("Daily performance")
     page.get_by_role("button", name="Complete", exact=True).first.click()
     press("Business")
     page.get_by_role("button", name="Rest", exact=True).first.click()
     press("Save")
+    tab("Progress")
+    press("Programme")
     expect(page.get_by_text("16.7%", exact=True).first).to_be_visible()
     assert not errors, errors
     if screenshots:
         page = browser.new_page(viewport={"width": 1260, "height": 970}, device_scale_factor=1)
         page.goto(base)
-        expect(page.get_by_text("Command centre", exact=True)).to_be_visible()
+        expect(page.get_by_role("tab", name="Home")).to_be_visible()
         page.wait_for_timeout(500)
         page.screenshot(path=screenshots / "wealth-os-desktop.png")
-    print("Browser smoke passed: navigation, persisted task, offline expense, CSV deduplication, theme, backup restore and daily scoring.")
+    print("Browser smoke passed: global Log, offline linked progress, move/undo, persistence, expenses, CSV deduplication, theme, backups and scores.")
     browser.close()

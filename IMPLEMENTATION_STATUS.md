@@ -3,7 +3,7 @@
 | Phase | Status |
 |---|---|
 | Foundation | Expo Router tab shell, strict TypeScript, dark/light/system theme, reduced-motion-aware progress, validated SQLite persistence and editable 2027 programme. |
-| Command centre | Programme-day and preparation states, calendar/task status by occurrence, habit check-ins, score snapshots, audits and coverage. |
+| Daily planner | Ivory and green Home, Plan, Progress and More tabs. Linked activity updates task progress and pillar history, quick move and Undo work by occurrence, and + Log opens on every tab. Wider calendar, goals, habits, score snapshots and reports remain available. |
 | Finance | Signed ledger with accounts, expenses, transfers, credit cards, investments, debt and net worth. Budget comparisons, reserve check, goal calculators and statement import. |
 | Career | Editable baseline and skill matrix, study/DSA/course/project/certification/experience/application registers, and course CSV import. |
 | Fitness | Exercise library, workout, food, measurements, recovery and supplement registers, plus private native photo data path. |
@@ -14,7 +14,7 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
-## Verified for the personal Android build
+## v1.0.0 personal build history
 
 - Gradle `:app:assembleRelease` completed with Android release lint enabled. The APK includes an embedded app bundle and ARM64 and x86-64 libraries.
 - Android Build Tools verified the v2 APK signature and package metadata for `app.wealthos.tracker` version 1.0.0. The build uses the local development certificate for direct personal installation.

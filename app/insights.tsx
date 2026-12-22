@@ -1,13 +1,72 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { addDays, cashFlow, diffDays, formatMoney, labelDate, netWorth, pillarIds, pillars, scoreLabel, scorePeriod, scoreValue, todayKey, type Pillar } from '../src/domain';
+import { useActions } from '../src/actions';
+import { modules } from '../src/catalog';
+import { addDays, activityKinds, linkedActivities, loggedMinutes, taskStatus, weekday, cashFlow, diffDays, formatMoney, labelDate, netWorth, pillarIds, pillars, scoreLabel, scorePeriod, scoreValue, todayKey, type Pillar } from '../src/domain';
 import { exportFile } from '../src/files';
 import { Run, useDialog } from '../src/forms';
 import { useStore } from '../src/store';
 import { csv, escapeHtml } from '../src/transfer';
-import { Badge, Button, Card, Progress, Row, Screen, Section, Segments, Trend, Txt, styles, useTheme } from '../src/ui';
+import { Badge, Button, Card, IconButton, Progress, Row, Screen, Section, Segments, Trend, Txt, styles, useTheme } from '../src/ui';
 
 export default function Insights() {
+  const [advanced, setAdvanced] = useState(false);
+  const data = useStore(state => state.data);
+  const { c } = useTheme();
+  const actions = useActions();
+  const day = todayKey(data.profile.zone);
+  const start = addDays(day, -((weekday(day) + 6) % 7));
+  const thisWeek = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(start, i);
+    const records = data.records.filter(row => row.programme === data.active && row.kind === 'study' && row.day === date);
+    return { date, minutes: records.length ? records.reduce((sum, row) => sum + (Number(row.fields.Minutes) || 0), 0) : null };
+  });
+  const max = Math.max(1, ...thisWeek.map(row => row.minutes ?? 0));
+  const recent = data.records.filter(row => row.programme === data.active && row.day <= day && Object.values(activityKinds).some(kind => kind === row.kind))
+    .sort((a, b) => b.day.localeCompare(a.day) || b.updated.localeCompare(a.updated)).slice(0, 3);
+  if (advanced) return <ProgrammeReports close={() => setAdvanced(false)} />;
+  return <Screen title="Progress">
+    <Card style={{ backgroundColor: c.muted }}>
+      <Section title="Study time" />
+      <Txt variant="small" color={c.sub}>This week · {thisWeek.reduce((sum, row) => sum + (row.minutes ?? 0), 0)} min logged</Txt>
+      <View style={{ flexDirection: 'row', gap: 4, paddingTop: 5 }}>
+        {thisWeek.map(({ date, minutes }) => <View key={date} accessible accessibilityLabel={labelDate(date) + ', ' + (minutes === null ? 'no study logged' : minutes + ' minutes')}
+          style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+          <View style={{ height: 62, width: '72%', justifyContent: 'flex-end' }}>
+            <View style={{ height: Math.max(2, Math.round(62 * ((minutes ?? 0) / max))), backgroundColor: minutes ? c.gold : c.line, borderRadius: 5 }} />
+          </View>
+          <Txt variant="small" color={c.sub}>{labelDate(date, { weekday: 'narrow' })}</Txt>
+          <Txt variant="small">{minutes === null ? '–' : minutes}</Txt>
+        </View>)}
+      </View>
+    </Card>
+    <Card><Section title="Recent activity" />
+      {!recent.length && <Txt variant="small" color={c.sub}>Study, workout and other time logs will appear here.</Txt>}
+      {recent.map(row => {
+        const plan = row.plan;
+        const task = plan && data.tasks.find(task => task.id === plan.task);
+        const status = plan && task ? taskStatus(data, task, plan.occurrence) : undefined;
+        const minutes = Number(row.fields.Minutes) || 0;
+        const total = plan ? loggedMinutes(linkedActivities(data, plan.task, plan.occurrence)) : minutes;
+        const kind = Object.values(activityKinds).find(kind => kind === row.kind)!;
+        return <View key={row.id} style={{ paddingBottom: 8 }}>
+          <Row title={row.title} body={minutes + ' min logged · ' + labelDate(row.day)}
+            icon={kind === 'study' ? 'book-outline' : kind === 'workoutSessions' ? 'barbell-outline' : 'time-outline'}
+            end={status && <Badge label={status === 'Partially completed' ? 'Partial' : status} />}
+            onPress={() => actions.record(kind, row)} />
+          {!!plan?.target && <>
+            <Txt variant="small" color={c.sub}>{total} of {plan.target} min for this task</Txt>
+            <Progress value={total / plan.target} height={7} />
+          </>}
+          {!plan && <Txt variant="small" color={c.sub}>{modules[kind].name}</Txt>}
+        </View>;
+      })}
+    </Card>
+    <Card><Row title="Programme" icon="analytics-outline" onPress={() => setAdvanced(true)} /></Card>
+  </Screen>;
+}
+
+function ProgrammeReports({ close }: { close: () => void }) {
   const data = useStore(state => state.data);
   const today = todayKey(data.profile.zone);
   const programme = data.programmes.find(row => row.id === data.active)!;
@@ -35,14 +94,16 @@ export default function Insights() {
   const summary = [
     ['Career learning', sum('study', 'Minutes') + ' min'],
     ['DSA solved', records('dsa').filter(row => row.fields.Status === 'Solved').length + ' problems'],
-    ['Workout logs', records('workouts').length + ' entries'],
+    ['Workout sessions', records('workoutSessions').length + ' sessions'],
+    ['Workout set logs', records('workouts').length + ' entries'],
     ['Protein logged', sum('meals', 'Protein (g)') + ' g'],
     ['Leads added', records('leads').length + ' leads'],
-    ['Business experiment time', sum('experiments', 'Minutes') + ' min'],
+    ['Business activity time', (sum('experiments', 'Minutes') + sum('businessSessions', 'Minutes')) + ' min'],
     ['Recreational screen time', sum('screen', 'Recreational minutes') + ' min'],
     ['Deep work', sum('focus', 'Minutes') + ' min'],
   ];
-  return <Screen title="Insights" subtitle="Results and reporting coverage" action={<Button label="Export" icon="download-outline" mode="secondary" onPress={() =>
+  return <Screen title="Programme" subtitle="Performance and reporting" action={<IconButton label="Back to progress" name="arrow-back" onPress={close} />}>
+    <Button label="Export" icon="download-outline" mode="secondary" onPress={() =>
     show('Export report', <>
       <Run label="Performance CSV" run={() => exportFile('wealth-os-performance.csv', csv([['Date', 'Score (%)', 'Reported criteria', 'Applicable criteria'],
         ...scores.map(row => { const result = scoreValue(row, pillar || undefined); return [row.day, result.percentage, result.reported, result.applicable]; })]), 'text/csv')} />
@@ -52,7 +113,7 @@ export default function Insights() {
         escapeHtml(programme.title + ' · ' + start + ' to ' + today) + '</p><h2>Performance</h2><p>' + (period.average ?? 'Unreported') + ' · ' + period.count + '/' + period.days + ' reported days</p><h2>Activity</h2><dl>' +
         summary.map(([label, value]) => '<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value) + '</dd>').join('') + '</dl><h2>Finance</h2><p>Income ' +
         escapeHtml(money(flow.income)) + ' · Expenses ' + escapeHtml(money(flow.expenses)) + '</p></html>', 'text/html')} />
-    </>)} />}>
+    </>)} />
     <Segments options={['7 days', '30 days', '90 days', 'Programme']} value={range} select={setRange} />
     <Segments options={['All pillars', ...pillarIds.map(id => pillars[id].short)]} value={pillar ? pillars[pillar].short : 'All pillars'}
       select={value => setPillar(pillarIds.find(id => pillars[id].short === value) ?? '')} />

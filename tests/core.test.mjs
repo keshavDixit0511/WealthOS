@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  addDays, amountMinor, balances, cashFlow, criteria, findOverlap, netWorth, officialDay,
+  addDays, amountMinor, balances, cashFlow, criteria, findOverlap, linkedActivities, loggedMinutes, movePlannedTask, netWorth, officialDay, planOccurrences, savePlannedActivity, taskStatus,
   parseBackup, scorePeriod, scoreStreaks, scoreValue, taskOccurs, validateTransaction, validDay,
 } from '../src/domain.ts';
 import { freshWorkspace, initialState } from '../src/seed.ts';
@@ -162,4 +162,39 @@ test('reporting streaks bridge logged rest days without counting them as scored 
   assert.deepEqual(scoreStreaks(state, '2027-01-03'), { current: 2, best: 2 });
   assert.equal(scorePeriod(state, '2027-01-01', '2027-01-03').count, 2);
   assert.equal(scoreStreaks(state, '2027-01-05').current, 0);
+});
+
+test('linked logs update an occurrence once per day and retain actual dates after a move', () => {
+  const state = initialState();
+  const task = { ...state.tasks[2], day: '2027-01-06', minutes: 45 };
+  state.tasks = [task];
+  const first = savePlannedActivity(state, task.id, task.day, 35, task.day);
+  assert.equal(taskStatus(first, task, task.day), 'Partially completed');
+  const edit = savePlannedActivity(first, task.id, task.day, 30, task.day);
+  assert.equal(linkedActivities(edit, task.id, task.day).length, 1);
+  assert.equal(linkedActivities(edit, task.id, task.day)[0].kind, 'study');
+  assert.equal(loggedMinutes(linkedActivities(edit, task.id, task.day)), 30);
+  const tomorrow = '2027-01-07';
+  const moved = movePlannedTask(edit, task.id, task.day, task.day, tomorrow);
+  const next = savePlannedActivity(moved, task.id, task.day, 15, tomorrow);
+  const restored = parseBackup(JSON.stringify(next));
+  assert.equal(taskStatus(restored, task, task.day), 'Completed');
+  assert.deepEqual(linkedActivities(restored, task.id, task.day).map(row => row.day).sort(), [task.day, tomorrow]);
+  assert.throws(() => savePlannedActivity(first, task.id, task.day, 3.5, task.day), /whole minutes/);
+});
+
+test('quick move and undo preserve recurring instances and check active overlaps', () => {
+  const state = initialState();
+  const task = { ...state.tasks[2], day: '2027-01-06', repeat: 'Weekly', minutes: 45 };
+  const clash = { ...task, id: 'clash', title: 'A meeting', repeat: 'Once', day: '2027-01-07', time: '20:45' };
+  state.tasks = [task, clash];
+  assert.throws(() => movePlannedTask(state, task.id, task.day, task.day, clash.day), /A meeting/);
+  const moved = movePlannedTask(state, task.id, task.day, task.day, '2027-01-08');
+  assert.equal(planOccurrences(moved, '2027-01-06').length, 0);
+  assert.equal(planOccurrences(moved, '2027-01-08')[0].original, task.day);
+  assert.equal(planOccurrences(moved, '2027-01-13')[0].original, '2027-01-13');
+  const undone = movePlannedTask(moved, task.id, task.day, '2027-01-08', task.day, true);
+  assert.equal(planOccurrences(undone, '2027-01-06')[0].task.id, task.id);
+  assert.equal(planOccurrences(undone, '2027-01-08').length, 0);
+  assert.throws(() => movePlannedTask(undone, task.id, task.day, '2027-01-08', task.day, true), /schedule changed/);
 });

@@ -14,14 +14,23 @@ import { useStore } from '../src/store';
 import { Badge, Button, Card, Row, Screen, Section, Txt, useTheme } from '../src/ui';
 
 export default function More() {
+  const { show } = useDialog();
+  const router = useRouter();
+  return <Screen title="More">
+    <Section title="Tools" />
+    <Card>{pillarIds.map(pillar => <Row key={pillar} title={pillars[pillar].short} icon={pillars[pillar].icon}
+      onPress={() => router.navigate({ pathname: '/track', params: { pillar } })} />)}</Card>
+    <Card><Row title="Settings" icon="settings-outline" onPress={() => show('Settings', <Settings />)} /></Card>
+  </Screen>;
+}
+function Settings() {
   const data = useStore(state => state.data);
   const save = useStore(state => state.save);
   const { show } = useDialog();
-  const router = useRouter();
   const actions = useActions();
   const { c } = useTheme();
   const day = todayKey(data.profile.zone);
-  return <Screen title="More" subtitle="Profile, programme and device settings">
+  return <>
     <Card>
       <Row title={data.profile.name} body={data.profile.location + ' · ' + data.profile.zone} icon="person-outline" onPress={() => show('Profile and preferences', <ProfileEditor />)} />
       <Row title="Programmes" body={data.programmes.find(row => row.id === data.active)?.title} icon="layers-outline" onPress={() => show('Programmes', <ProgrammePicker />)} />
@@ -34,9 +43,6 @@ export default function More() {
       <Row title="Notifications and quiet hours" body={data.reminderPermission ? 'Local reminders enabled' : 'Local reminders disabled'}
         icon="notifications-outline" onPress={() => show('Notifications', <NotificationsList />)} />
     </Card>
-    <Section title="Pillar hubs" />
-    <Card>{pillarIds.map(pillar => <Row key={pillar} title={pillars[pillar].name} icon={pillars[pillar].icon}
-      onPress={() => router.navigate({ pathname: '/track', params: { pillar } })} />)}</Card>
     <Section title="Privacy & data" />
     <Card>
       <Row title="Programme baseline" body="Review assumptions and personal records" icon="document-text-outline" onPress={() => show('Programme baseline', <Baseline />)} />
@@ -49,8 +55,7 @@ export default function More() {
       <Row title="Backup and restore" body="Export or import a local JSON file" icon="archive-outline" onPress={() => show('Backup and restore', <Backup />)} />
       <Row title="Delete local data" icon="trash-outline" color={c.bad} onPress={() => show('Delete local data', <DeleteData />)} />
     </Card>
-    <Txt variant="small" color={c.sub}>Build Discipline. Build Value. Build Wealth.</Txt>
-  </Screen>;
+  </>;
 }
 export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) {
   const data = useStore(state => state.data);

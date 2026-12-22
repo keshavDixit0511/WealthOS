@@ -25,7 +25,11 @@ export const useStore = create<Store>((set, get) => ({
     loading ??= (async () => {
       try {
         const raw = await readData();
-        const data = raw ? parseBackup(raw) : initial();
+        let data = raw ? parseBackup(raw) : initial();
+        if (raw && !data.profile.design) {
+          data = { ...data, profile: { ...data.profile, theme: data.profile.theme === 'Dark' ? 'Light' : data.profile.theme, design: 2 } };
+          await writeData(JSON.stringify(data));
+        }
         set({ data, ready: true, error: '' });
       } catch (error) {
         set({ error: error instanceof Error ? error.message : 'Unable to open storage.' });

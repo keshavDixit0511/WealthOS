@@ -33,7 +33,7 @@ const zone = z.string().refine(value => {
 }, 'Enter an IANA time zone, e.g. Asia/Kolkata.');
 export const profileSchema = z.object({
   name, age: z.number().int().min(1).max(130), location: name, country: name, zone,
-  theme: z.enum(['Dark', 'Light', 'System']), lock: z.boolean(), onboarded: z.boolean(),
+  theme: z.enum(['Dark', 'Light', 'System']), design: z.literal(2).optional(), lock: z.boolean(), onboarded: z.boolean(),
 });
 export const programmeSchema = z.object({ id, title: name, start: daySchema, end: daySchema, target: z.number().min(0).max(100) })
   .refine(programme => programme.end >= programme.start && diffDays(programme.start, programme.end) <= 1095, 'Choose an end date within three years of the start.');
@@ -41,7 +41,7 @@ export const taskSchema = z.object({
   id, programme: id, title: name, notes: note, pillar: z.enum(pillarIds), day: daySchema, time: z.union([z.literal(''), timeSchema]),
   end: z.union([z.literal(''), timeSchema]), priority: z.enum(['High', 'Medium', 'Low']), status: z.enum(statuses),
   repeat: z.enum(['Once', 'Daily', 'Weekdays', 'Weekly']), minutes: z.number().int().min(0).max(1440),
-  actual: z.number().int().min(0).max(1440), eligibility: z.boolean(), goal: z.string(), dependency: z.string(),
+  actual: z.number().int().min(0).max(1440), moves: z.record(daySchema, daySchema).optional(), eligibility: z.boolean(), goal: z.string(), dependency: z.string(),
 }).refine(row => !row.end || (!!row.time && row.end > row.time), 'End time must be after start time.');
 export const habitSchema = z.object({
   id, programme: id, title: name, pillar: z.enum(pillarIds), weekdays: z.array(z.number().int().min(0).max(6)).min(1), start: daySchema,
@@ -71,6 +71,7 @@ export const goalSchema = z.object({
 });
 export const recordSchema = z.object({
   id, programme: id, kind: name, day: daySchema, title: name, fields: z.record(z.string().max(80), z.string().max(10000)), updated: z.string(),
+  plan: z.object({ task: id, occurrence: daySchema, target: z.number().int().min(0).max(1440) }).optional(),
 });
 export const reminderRoutes = ['/', '/plan', '/track', '/track?pillar=career', '/track?pillar=finance', '/track?pillar=fitness', '/track?pillar=business', '/track?pillar=discipline', '/insights', '/more'] as const;
 export const reminderSchema = z.object({
@@ -178,17 +179,107 @@ export function taskOccurs(row: Task, day: string) {
   if (row.repeat === 'Weekdays') return ![0, 6].includes(weekday(day));
   return true;
 }
-export const taskStatus = (state: State, task: Task, day: string) => state.taskLogs[task.id + ':' + day] ?? task.status;
+export type TaskOccurrence = { task: Task; original: string; date: string };
+export const occurrenceKey = (task: string, original: string) => task + ':' + original;
+export const scheduledDate = (task: Task, original: string) => task.moves?.[original] ?? original;
+
+function occurrencesFor(task: Task, date: string, end: string): TaskOccurrence[] {
+  const originals = Object.entries(task.moves ?? {}).filter(([, destination]) => destination === date).map(([original]) => original);
+  if (taskOccurs(task, date) && (task.repeat === 'Once' || date <= end) && scheduledDate(task, date) === date) originals.push(date);
+  return originals.map(original => ({ task, original, date }));
+}
+export function planOccurrences(state: State, date: string, programmeId = state.active) {
+  const end = state.programmes.find(row => row.id === programmeId)?.end;
+  if (!end) return [];
+  return state.tasks.filter(row => row.programme === programmeId)
+    .flatMap(task => occurrencesFor(task, date, end))
+    .sort((a, b) => (a.task.time || '24:00').localeCompare(b.task.time || '24:00') || a.task.title.localeCompare(b.task.title));
+}
+export function linkedActivities(state: State, task: string, original: string) {
+  return state.records.filter(row => row.plan?.task === task && row.plan.occurrence === original);
+}
+export function loggedMinutes(records: RecordItem[]) {
+  return records.reduce((total, row) => total + (Number(row.fields.Minutes) || 0), 0);
+}
+export const activityStatus = (minutes: number, target: number): Task['status'] => minutes < target ? 'Partially completed' : 'Completed';
+export function taskStatus(state: State, task: Task, original: string): Task['status'] {
+  const manual = state.taskLogs[occurrenceKey(task.id, original)];
+  if (manual) return manual;
+  const activities = linkedActivities(state, task.id, original);
+  return activities[0]?.plan ? activityStatus(loggedMinutes(activities), activities[0].plan.target) : task.status;
+}
+export const actionableTask = (status: Task['status']) => !['Completed', 'Cancelled', 'Excused'].includes(status);
+export const activityKinds = { career: 'study', finance: 'financeSessions', fitness: 'workoutSessions', business: 'businessSessions', discipline: 'focus' } as const;
+
+export function savePlannedActivity(state: State, taskId: string, original: string, minutes: number, loggedDay: string) {
+  const task = state.tasks.find(row => row.id === taskId && row.programme === state.active);
+  if (!task || !validDay(original) || (!taskOccurs(task, original) && !task.moves?.[original])) throw new Error('This planned task is no longer available.');
+  const key = occurrenceKey(taskId, original);
+  const activities = linkedActivities(state, taskId, original);
+  const previous = activities.find(row => row.day === loggedDay);
+  const status = taskStatus(state, task, original);
+  if (status === 'Cancelled' || status === 'Excused') throw new Error('Reopen the task before logging time.');
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Enter 1 to 1,440 whole minutes.');
+  const activity = recordSchema.parse({
+    ...previous, id: previous?.id ?? uid(), programme: task.programme, kind: activities[0]?.kind ?? activityKinds[task.pillar],
+    title: previous?.title ?? task.title, day: previous?.day ?? loggedDay, fields: { ...previous?.fields, Minutes: String(minutes) },
+    updated: new Date().toISOString(), plan: { task: taskId, occurrence: original, target: activities[0]?.plan?.target ?? task.minutes },
+  });
+  const taskLogs = { ...state.taskLogs };
+  delete taskLogs[key];
+  return { ...state, taskLogs, records: previous ? state.records.map(row => row.id === previous.id ? activity : row) : [activity, ...state.records] };
+}
+
+function minuteIndex(time: string) {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+function overlaps(a: Task, b: Task) {
+  if (!a.time || !b.time) return false;
+  const startA = minuteIndex(a.time), startB = minuteIndex(b.time);
+  const endA = a.end ? minuteIndex(a.end) : startA + Math.max(1, a.minutes);
+  const endB = b.end ? minuteIndex(b.end) : startB + Math.max(1, b.minutes);
+  return startA < endB && startB < endA;
+}
+const occupiesTime = (status: Task['status']) => !['Cancelled', 'Deferred', 'Excused'].includes(status);
+
+export function movePlannedTask(state: State, taskId: string, original: string, expected: string, destination: string, undo = false) {
+  const task = state.tasks.find(row => row.id === taskId && row.programme === state.active);
+  if (!task || scheduledDate(task, original) !== expected || (!taskOccurs(task, original) && !task.moves?.[original])) throw new Error('The schedule changed. Open the task again.');
+  if (!actionableTask(taskStatus(state, task, original)) && !undo) throw new Error('Only unfinished tasks can be moved.');
+  if (!validDay(destination) || destination === expected) throw new Error('Choose a different date.');
+  const clash = planOccurrences(state, destination, task.programme).find(row =>
+    !(row.task.id === taskId && row.original === original) && occupiesTime(taskStatus(state, row.task, row.original)) && overlaps(task, row.task));
+  if (clash) throw new Error('This time overlaps with ' + clash.task.title + '. Choose another date.');
+  const moves = { ...task.moves };
+  if (destination === original) delete moves[original];
+  else moves[original] = destination;
+  return { ...state, tasks: state.tasks.map(row => row.id === taskId ? { ...row, moves } : row) };
+}
+
 export function findOverlap(state: State, task: Task) {
-  if (!task.time || !task.end || ['Cancelled', 'Deferred'].includes(task.status)) return;
-  const programme = state.programmes.find(item => item.id === task.programme)!;
+  if (!task.time || !occupiesTime(task.status)) return;
+  const end = state.programmes.find(row => row.id === task.programme)!.end;
+  const candidateDates = (row: Task) => [
+    ...Object.values(row.moves ?? {}), ...(row.repeat === 'Once' ? [scheduledDate(row, row.day)] : []),
+  ];
   return state.tasks.find(other => {
-    if (other.id === task.id || other.programme !== task.programme || !other.time || !other.end ||
-      ['Cancelled', 'Deferred'].includes(other.status) || other.end <= task.time || other.time >= task.end) return false;
-    if (task.repeat === 'Once') return taskOccurs(other, task.day);
-    if (other.repeat === 'Once') return other.day <= programme.end && taskOccurs(task, other.day);
+    if (other.id === task.id || other.programme !== task.programme || !overlaps(task, other)) return false;
+    const hasConflict = (date: string) =>
+      occurrencesFor(task, date, end).some(row => occupiesTime(taskStatus(state, task, row.original))) &&
+      occurrencesFor(other, date, end).some(row => occupiesTime(taskStatus(state, other, row.original)));
+    if ([...candidateDates(task), ...candidateDates(other)].some(hasConflict)) return true;
+    if (task.repeat === 'Once' || other.repeat === 'Once') return false;
     const start = task.day > other.day ? task.day : other.day;
-    return Array.from({ length: 7 }, (_, i) => addDays(start, i)).some(day => day <= programme.end && taskOccurs(task, day) && taskOccurs(other, day));
+    const exceptions = Object.keys(task.moves ?? {}).length + Object.keys(other.moves ?? {}).length +
+      Object.keys(state.taskLogs).filter(key => key.startsWith(task.id + ':') || key.startsWith(other.id + ':')).length;
+    const weeks = exceptions + 1;
+    for (let offset = 0; offset < 7 * weeks; offset++) {
+      const date = addDays(start, offset);
+      if (date > end) break;
+      if (hasConflict(date)) return true;
+    }
+    return false;
   });
 }
 
@@ -289,6 +380,20 @@ export function validateState(input: unknown) {
   for (const key of Object.keys(value.taskLogs)) {
     const separator = key.lastIndexOf(':');
     if (separator < 1 || !tasks.has(key.slice(0, separator)) || !validDay(key.slice(separator + 1))) throw new Error('A task occurrence is invalid.');
+  }
+  const activityKeys = new Set<string>();
+  const targets = new Map<string, number>();
+  for (const record of value.records) {
+    if (!record.plan) continue;
+    const occurrence = occurrenceKey(record.plan.task, record.plan.occurrence);
+    const key = occurrence + ':' + record.day;
+    const minutes = Number(record.fields.Minutes);
+    if (activityKeys.has(key) || (targets.has(occurrence) && targets.get(occurrence) !== record.plan.target) || !value.tasks.some(row => row.id === record.plan?.task && row.programme === record.programme) ||
+      !Object.values(activityKinds).some(kind => kind === record.kind) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+      throw new Error('A linked activity is invalid or duplicated.');
+    }
+    activityKeys.add(key);
+    targets.set(occurrence, record.plan.target);
   }
   for (const link of value.habitLogs) if (!value.habits.some(habit => habit.id === link.habit)) throw new Error('A habit log references a missing habit.');
   const running = Object.fromEntries(value.accounts.map(account => [account.id, account.opening]));

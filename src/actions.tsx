@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import {
   accountSchema, addDays, cashFlow, checkInKinds, checkInSchema, criteria, expenseCategories, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
-  officialDay, pillarIds, pillars, recordSchema, results, scorePeriod, scoreSchema, scoreValue, statuses, taskOccurs, taskSchema, taskStatus, todayKey, transactionTypes, txSchema, uid,
+  officialDay, pillarIds, pillars, recordSchema, results, scorePeriod, scoreSchema, scoreValue, statuses, planOccurrences, taskSchema, taskStatus, actionableTask, todayKey, transactionTypes, txSchema, uid,
   unitScale, amountMinor, validateTransaction, type CheckInKind, type Goal, type Habit, type RecordItem, type Score, type Task, type Tx,
 } from './domain';
 import { modules, validateFields, type Field as ModuleField, type ModuleKey } from './catalog';
 import { choose, Form, input, useDialog, type FormField } from './forms';
 import { useStore } from './store';
+import { displayTime, usePlanner } from './planner';
 import { Badge, Button, Card, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
 
 const note = (key = 'notes', label = 'Notes') => input(key, label, { multiline: true });
@@ -35,46 +36,60 @@ export function useActions() {
     score: (day: string) => show('Daily performance', <ScoreEditor day={day} />),
     checkIn: (day: string, kind: CheckInKind) => show(kind, <CheckInEditor day={day} kind={kind} />),
     record: (kind: ModuleKey, existing?: RecordItem, prefill?: Record<string, string>) => show(existing ? 'Edit ' + existing.title : modules[kind].name, <RecordEditor kind={kind} existing={existing} prefill={prefill} />),
-    quick: () => show('Quick add', <QuickAdd />),
+    quick: () => show('Log something', <QuickAdd />),
   };
 }
 
 function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
-  const data = useStore(state => state.data);
   const save = useStore(state => state.save);
-  return <Form fields={[input('title', 'Task title'), selectPillar, date(), hms('time', 'Start time (optional)'), hms('end', 'End time (optional)'),
+  const [advanced, setAdvanced] = useState(false);
+  const values: Record<string, string> = existing ? {
+    title: existing.title, pillar: existing.pillar, day: existing.day, time: existing.time,
+    end: existing.end, priority: existing.priority, status: existing.status, repeat: existing.repeat,
+    minutes: String(existing.minutes), actual: String(existing.actual), eligibility: existing.eligibility ? 'Yes' : 'No',
+    goal: existing.goal, dependency: existing.dependency, notes: existing.notes,
+  } : { day, priority: 'Medium' };
+  return <Form fields={[input('title', 'Task title'), selectPillar, date(), hms('time', 'Start time (optional)'), num('minutes', 'Planned minutes (optional)'), hms('end', 'End time (optional)'),
     choose('priority', ['High', 'Medium', 'Low'], 'Priority'), choose('status', statuses, 'Status'), choose('repeat', ['Once', 'Daily', 'Weekdays', 'Weekly'], 'Repeat'),
-    num('minutes', 'Estimated minutes'), num('actual', 'Actual minutes'), choose('eligibility', yesNo, 'Eligible for score'), input('goal', 'Associated goal'), input('dependency', 'Dependency'), note()]}
-    values={existing ? { ...existing, minutes: String(existing.minutes), actual: String(existing.actual), eligibility: existing.eligibility ? 'Yes' : 'No' } : { day, priority: 'Medium' }}
+    num('actual', 'Actual minutes'), choose('eligibility', yesNo, 'Eligible for score'), input('goal', 'Associated goal'), input('dependency', 'Dependency'), note()]}
+    visible={field => advanced || ['title', 'pillar', 'day', 'time', 'minutes'].includes(field.key)}
+    values={values}
     done={values => save(state => {
-      const row = taskSchema.parse({ ...values, id: existing?.id ?? uid(), programme: existing?.programme ?? data.active,
-        actual: Number(values.actual), minutes: Number(values.minutes), eligibility: values.eligibility === 'Yes' });
+      const row = taskSchema.parse({ ...values, id: existing?.id ?? uid(), programme: existing?.programme ?? state.active,
+        moves: state.tasks.find(task => task.id === existing?.id)?.moves, actual: Number(values.actual), minutes: Number(values.minutes), eligibility: values.eligibility === 'Yes' });
       const collision = findOverlap(state, row);
       if (collision) throw new Error('Schedule overlaps with ' + collision.title + '.');
       return { ...state, tasks: replace(state.tasks, row) };
     })}
     remove={existing ? () => save(state => ({ ...state, tasks: state.tasks.filter(row => row.id !== existing.id),
-      taskLogs: Object.fromEntries(Object.entries(state.taskLogs).filter(([key]) => !key.startsWith(existing.id + ':'))) })) : undefined} />;
+      taskLogs: Object.fromEntries(Object.entries(state.taskLogs).filter(([key]) => !key.startsWith(existing.id + ':'))),
+      records: state.records.map(row => row.plan?.task === existing.id ? { ...row, plan: undefined } : row),
+    })) : undefined}>
+    <Button label={advanced ? 'Fewer options' : 'More options'} mode="text" onPress={() => setAdvanced(!advanced)} />
+  </Form>;
 }
 
-function TransactionEditor({ initialType, existing }: { initialType?: Tx['type']; existing?: Tx }) {
+function TransactionEditor({ initialType, existing, quick = false }: { initialType?: Tx['type']; existing?: Tx; quick?: boolean }) {
   const data = useStore(state => state.data);
   const save = useStore(state => state.save);
   const aliases = data.accounts.map((row, i) => row.name + ' · ' + (i + 1));
   const byAlias = (label: string) => data.accounts[aliases.indexOf(label)]?.id ?? '';
   const alias = (id?: string) => aliases[data.accounts.findIndex(row => row.id === id)] ?? 'None';
+  const [expanded, setExpanded] = useState(false);
   const [kind, setKind] = useState<Tx['type']>(existing?.type ?? initialType ?? 'Expense');
   const noFrom = kind === 'Income' || kind === 'Value gain';
   const noTo = ['Expense', 'Card purchase', 'Loan interest', 'Value loss'].includes(kind);
   const { c } = useTheme();
   return <>
-    <TypeSelect kind={kind} set={setKind} />
+    {(!quick || expanded) && <TypeSelect kind={kind} set={setKind} />}
+    {quick && <Button label={expanded ? 'Fewer details' : 'More details'} mode="text" onPress={() => setExpanded(!expanded)} />}
     {existing && <TransactionAttachment id={existing.id} />}
     <Form fields={[input('title', 'Merchant or description'), num('amount', 'Amount (' + data.currency + ')'), date(),
       ...(!noFrom ? [choose('from', ['None', ...aliases], 'From account')] : []),
       ...(!noTo ? [choose('to', ['None', ...aliases], 'To account')] : []),
       input('category', 'Category', { placeholder: expenseCategories.slice(0, 4).join(', ') }), input('subcategory', 'Subcategory'), input('payment', 'Payment method'),
       choose('essential', yesNo, 'Essential'), choose('recurring', ['No', 'Yes'], 'Recurring'), note()]}
+      visible={field => !quick || expanded || ['title', 'amount', 'from', 'to', 'category'].includes(field.key)}
       values={{ ...existing, from: existing ? alias(existing.from) : aliases[0] ?? 'None', to: existing ? alias(existing.to) : 'None',
         day: existing?.day ?? todayKey(data.profile.zone), category: existing?.category ?? 'Miscellaneous',
         amount: existing ? String(existing.amount / unitScale(data.currency)) : '', essential: existing?.essential === false ? 'No' : 'Yes', recurring: existing?.recurring ? 'Yes' : 'No' }}
@@ -202,9 +217,9 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
   const programme = data.programmes.find(row => row.id === data.active)!;
   const annual = scorePeriod(data, programme.start, day);
   const yesterday = data.scores.find(row => row.day === addDays(day, -1) && row.programme === data.active);
-  const tasks = data.tasks.filter(row => row.programme === data.active && taskOccurs(row, day)).sort((a, b) => a.time.localeCompare(b.time));
+  const tasks = planOccurrences(data, day);
   const flow = cashFlow(data, day.slice(0, 7) + '-01', day);
-  const completed = tasks.filter(task => taskStatus(data, task, day) === 'Completed');
+  const completed = tasks.filter(({ task, original }) => taskStatus(data, task, original) === 'Completed');
   const avg = kind === 'Weekly review' ? week : kind === 'Monthly review' ? month : kind === 'Quarterly review' ?
     scorePeriod(data, day.slice(0, 4) + '-' + String(Math.floor((Number(day.slice(5, 7)) - 1) / 3) * 3 + 1).padStart(2, '0') + '-01', day) : annual;
   const labels = {
@@ -222,7 +237,7 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
     {kind === 'Morning briefing' ? <Card>
       <Txt variant="small" color={c.sub}>Yesterday’s score · {yesterday ? (scoreValue(yesterday).percentage ?? 'Unreported') : 'Unreported'}</Txt>
       <Txt variant="small" color={c.sub}>Month-to-date expenses · {formatMoney(flow.expenses, data.currency)}</Txt>
-      {tasks.slice(0, 5).map(task => <Row key={task.id} title={task.title} body={[task.time, pillars[task.pillar].short].filter(Boolean).join(' · ')} />)}
+      {tasks.slice(0, 5).map(({ task, original }) => <Row key={task.id + original} title={task.title} body={[task.time, pillars[task.pillar].short].filter(Boolean).join(' · ')} />)}
       {!tasks.length && <Txt variant="small" color={c.sub}>No tasks are scheduled for this day.</Txt>}
     </Card> : kind === 'Afternoon checkpoint' || kind === 'Nightly debrief' ? <Card>
       <Txt variant="small" color={c.sub}>{completed.length} of {tasks.length} scheduled tasks marked completed.</Txt>
@@ -234,22 +249,25 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
     </Card>}
   </Form>;
 }
-function RecordEditor({ kind, existing, prefill }: { kind: ModuleKey; existing?: RecordItem; prefill?: Record<string, string> }) {
+function RecordEditor({ kind, existing, prefill, quick = false }: { kind: ModuleKey; existing?: RecordItem; prefill?: Record<string, string>; quick?: boolean }) {
   const data = useStore(state => state.data);
   const save = useStore(state => state.save);
+  const [expanded, setExpanded] = useState(false);
   const fields = (modules[kind].fields as ModuleField[]).map((item, i): FormField => {
     const key = 'f' + i;
     if (typeof item === 'string') return input(key, item, { multiline: /notes|evidence|details|lessons|impact|entry|content|milestones/i.test(item) });
     return item.options ? choose(key, ['Unspecified', ...item.options], item.name) : num(key, item.name);
   });
   return <Form fields={[input('title', 'Title'), date(), ...fields]}
+    visible={field => !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
     values={{ title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
       ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])) }}
     done={values => save(state => {
       const raw = Object.fromEntries(fields.map(field => [field.label!, values[field.key] === 'Unspecified' ? '' : values[field.key]]));
       validateFields(kind, raw);
+      if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
       const record = recordSchema.parse({ id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
-        title: values.title, day: values.day, fields: { ...raw, ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
+        title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...raw, ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
       return { ...state, records: replace(state.records, record) };
     })}
     remove={existing ? async () => {
@@ -257,6 +275,7 @@ function RecordEditor({ kind, existing, prefill }: { kind: ModuleKey; existing?:
       await save(state => ({ ...state, records: state.records.filter(row => row.id !== existing.id) }));
       if (photo) deleteAttachment(photo);
     } : undefined}>
+    {quick && <Button label={expanded ? 'Fewer details' : 'More details'} mode="text" onPress={() => setExpanded(!expanded)} />}
     {kind === 'measurements' && existing && <MeasurementAttachment id={existing.id} />}
   </Form>;
 }
@@ -272,12 +291,15 @@ function QuickAdd() {
   const actions = useActions();
   const { show } = useDialog();
   const day = todayKey(data.profile.zone);
+  const planner = usePlanner();
+  const [all, setAll] = useState(false);
+  const tasks = planOccurrences(data, day).filter(({ task, original }) => actionableTask(taskStatus(data, task, original)));
   const rows: { title: string; icon: IconName; callback: () => void }[] = [
-    { title: 'Expense', icon: 'arrow-up-outline', callback: () => actions.transaction('Expense') },
+    { title: 'Expense', icon: 'arrow-up-outline', callback: () => show('Log expense', <TransactionEditor initialType="Expense" quick />) },
+    { title: 'Study session', icon: 'book-outline', callback: () => show('Log study', <RecordEditor kind="study" quick />) },
+    { title: 'Workout', icon: 'barbell-outline', callback: () => show('Log workout', <RecordEditor kind="workoutSessions" quick />) },
     { title: 'Income', icon: 'arrow-down-outline', callback: () => actions.transaction('Income') },
     { title: 'Task', icon: 'calendar-outline', callback: () => actions.task(day) },
-    { title: 'Study session', icon: 'book-outline', callback: () => actions.record('study') },
-    { title: 'Workout', icon: 'barbell-outline', callback: () => actions.record('workouts') },
     { title: 'Meal', icon: 'nutrition-outline', callback: () => actions.record('meals') },
     { title: 'Business activity', icon: 'rocket-outline', callback: () => actions.record('experiments') },
     { title: 'Habit completion', icon: 'checkbox-outline', callback: () => show('Log habit', <View style={styles.stack}>
@@ -286,6 +308,13 @@ function QuickAdd() {
       {!data.habits.some(item => item.programme === data.active) && <Button label="Create habit" onPress={() => actions.habit(day)} />}</View>) },
     { title: 'Journal entry', icon: 'create-outline', callback: () => actions.record('journal') },
   ];
-  return <Card>{rows.map(row => <Row key={row.title} title={row.title} icon={row.icon} onPress={row.callback} />)}</Card>;
+  return <>
+    <Card>{(all ? rows : rows.slice(0, 3)).map(row => <Row key={row.title} title={row.title} icon={row.icon} onPress={row.callback} />)}</Card>
+    {!all && <Button label="All log types" mode="text" onPress={() => setAll(true)} />}
+    {!!tasks.length && <Button label="Log a planned task" mode="secondary" onPress={() => show('Log a planned task', <Card>
+      {tasks.map(row => <Row key={row.task.id + row.original} title={row.task.title} body={displayTime(row.task.time)}
+        icon="link-outline" onPress={() => planner.log(row)} />)}
+    </Card>)} />}
+  </>;
 }
 export { checkInKinds };

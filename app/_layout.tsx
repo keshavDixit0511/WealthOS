@@ -12,14 +12,14 @@ import { DialogProvider, Run, useDialog } from '../src/forms';
 import { unlockDevice } from '../src/lock';
 import { onReminderOpen, refreshReminders, requestReminderPermission } from '../src/notify';
 import { useStore } from '../src/store';
+import { PlannerNotice, PlannerProvider } from '../src/planner';
 import { Badge, Button, Card, Icon, Row, Txt, fonts, styles, useTheme, type IconName } from '../src/ui';
 import { ProfileEditor } from './more';
 
 const tabNames = [
-  { name: 'index', label: 'Home', icon: 'grid-outline', active: 'grid' },
+  { name: 'index', label: 'Home', icon: 'home-outline', active: 'home' },
   { name: 'plan', label: 'Plan', icon: 'calendar-outline', active: 'calendar' },
-  { name: 'track', label: 'Track', icon: 'layers-outline', active: 'layers' },
-  { name: 'insights', label: 'Insights', icon: 'stats-chart-outline', active: 'stats-chart' },
+  { name: 'insights', label: 'Progress', icon: 'stats-chart-outline', active: 'stats-chart' },
   { name: 'more', label: 'More', icon: 'ellipsis-horizontal', active: 'ellipsis-horizontal' },
 ] as const;
 const routes: readonly string[] = reminderRoutes;
@@ -46,7 +46,7 @@ export default function Layout() {
     {error ? <><Txt variant="heading">Storage could not open</Txt><Txt variant="small">{error}</Txt><Button label="Retry storage" onPress={() => void initialize()} /></> :
       <><ActivityIndicator color={c.gold} /><Txt variant="small" color={c.sub} style={{ textAlign: 'center' }}>Opening WEALTH OS</Txt></>}
   </Stage>;
-  return <DialogProvider><Workspace /></DialogProvider>;
+  return <PlannerProvider><DialogProvider><Workspace /></DialogProvider></PlannerProvider>;
 }
 function Workspace() {
   const data = useStore(state => state.data);
@@ -96,9 +96,10 @@ function Workspace() {
         <View style={{ maxWidth: 600, width: '100%', flexDirection: 'row', paddingHorizontal: 8, paddingTop: 7 }}>
           {state.routes.filter(route => tabNames.some(tab => tab.name === route.name)).map(route => {
             const tab = tabNames.find(tab => tab.name === route.name)!;
-            const selected = state.routes[state.index]?.key === route.key;
+            const current = state.routes[state.index];
+            const selected = current?.key === route.key || (current?.name === 'track' && route.name === 'more');
             return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
-              onPress={() => { if (!selected) router.navigate((route.name === 'index' ? '/' : '/' + route.name) as Href); }}
+              onPress={() => { if (current?.key !== route.key) router.navigate((route.name === 'index' ? '/' : '/' + route.name) as Href); }}
               style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 2, opacity: pressed ? 0.65 : 1, minHeight: 48 })}>
               <View style={{ backgroundColor: selected ? c.tint : 'transparent', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 4 }}>
                 <Icon name={(selected ? tab.active : tab.icon) as IconName} color={selected ? c.gold : c.sub} size={18} />
@@ -108,14 +109,17 @@ function Workspace() {
           })}
         </View>
       </View>}>
+      <Tabs.Screen name="track" options={{ href: null }} />
       {tabNames.map(tab => <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.label }} />)}
     </Tabs>
-    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 74 + insets.bottom, width: '100%', maxWidth: 1060, alignSelf: 'center', paddingHorizontal: 19, alignItems: 'flex-end' }}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Quick add" onPress={actions.quick}
-        style={({ pressed }) => ({ height: 52, width: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: c.gold,
-          borderWidth: 1, borderColor: c.gold, shadowColor: '#000000', shadowOpacity: 0.32, shadowRadius: 10, shadowOffset: { width: 0, height: 5 },
-          elevation: 5, transform: [{ scale: pressed ? 0.93 : 1 }] })}>
-        <Icon name="add" size={26} color={c.ink} />
+    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 61 + Math.max(insets.bottom, 7), width: '100%', maxWidth: 1060, alignSelf: 'center', paddingHorizontal: 19, alignItems: 'flex-end', gap: 9 }}>
+      <PlannerNotice />
+      <Pressable accessibilityRole="button" accessibilityLabel="Log activity" onPress={actions.quick}
+        style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 17, flexDirection: 'row', gap: 5, alignItems: 'center',
+          justifyContent: 'center', borderRadius: 27, backgroundColor: c.gold, opacity: pressed ? 0.8 : 1,
+          shadowColor: '#000000', shadowOpacity: 0.16, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 4 })}>
+        <Icon name="add" size={20} color={c.ink} />
+        <Txt color={c.ink} style={{ fontFamily: fonts.heavy }}>Log</Txt>
       </Pressable>
     </View>
     {Platform.OS !== 'web' && !data.profile.onboarded && <View style={styles.wrap}>

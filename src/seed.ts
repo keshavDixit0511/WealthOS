@@ -59,7 +59,7 @@ const starterRecords: RecordItem[] = [
 export function initialState(): State {
   return {
     version: 1,
-    profile: { name: 'My programme', age: 18, location: 'Unspecified', country: 'Unspecified', zone: 'Asia/Kolkata', theme: 'Dark', lock: false, onboarded: false },
+    profile: { name: 'My programme', age: 18, location: 'Unspecified', country: 'Unspecified', zone: 'Asia/Kolkata', theme: 'Light', design: 2, lock: false, onboarded: false },
     currency: 'INR', active: programme, programmes: [{ id: programme, title: '365-Day Transformation', start, end, target: 90 }],
     rule: 'initial', weights: Object.fromEntries(criteria.map(row => [row.id, row.points])), scores: [], scoreAudit: [], checkIns: [],
     tasks: [
