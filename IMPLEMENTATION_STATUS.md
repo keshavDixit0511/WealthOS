@@ -3,7 +3,7 @@
 | Phase | Status |
 |---|---|
 | Foundation | Expo Router tab shell, strict TypeScript, dark/light/system theme, reduced-motion-aware progress, validated SQLite persistence and editable 2027 programme. |
-| Daily planner | Ivory and green Home, Plan, Progress and More tabs. Linked activity updates task progress and pillar history, quick move and Undo work by occurrence, and + Log opens on every tab. Wider calendar, goals, habits, score snapshots and reports remain available. |
+| Daily planner | Ivory and green Home, Plan, Progress and More tabs. Linked activity updates task progress and pillar history, quick move and Undo work by occurrence, and + Log opens on every tab. Home includes a spotlight for the next commitment, a live priority ring and a tappable seven-day overview. Wider calendar, goals, habits, score snapshots and reports remain available. |
 | Finance | Signed ledger with accounts, expenses, transfers, credit cards, investments, debt and net worth. Budget comparisons, reserve check, goal calculators and statement import. |
 | Career | Editable baseline and skill matrix, study/DSA/course/project/certification/experience/application registers, and course CSV import. |
 | Fitness | Exercise library, workout, food, measurements, recovery and supplement registers, plus private native photo data path. |

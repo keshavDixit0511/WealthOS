@@ -207,7 +207,10 @@ export function Progress({ value, color, height = 5 }: { value: number; color?: 
   </View>;
 }
 const RingArc = Animated.createAnimatedComponent(Circle);
-export function Ring({ progress, center, label, size = 128 }: { progress: number; center: string; label: string; size?: number }) {
+export function Ring({ progress, center, label, size = 128, colors }: {
+  progress: number; center: string; label: string; size?: number;
+  colors?: { accent: string; track: string; text: string; label: string };
+}) {
   const { c } = useTheme();
   const reduce = useReduceMotion();
   const radius = size / 2 - 10;
@@ -222,13 +225,13 @@ export function Ring({ progress, center, label, size = 128 }: { progress: number
   }, [animated, progress, length, reduce]);
   return <View accessible accessibilityLabel={center + ' ' + label} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
     <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-      <Circle cx={size / 2} cy={size / 2} r={radius} stroke={c.gold + '2A'} strokeWidth={6} fill="none" />
-      <Circle cx={size / 2} cy={size / 2} r={radius - 12} stroke={c.gold + '20'} strokeDasharray="1,5" strokeWidth={2} fill="none" />
-      {progress > 0 && <RingArc cx={size / 2} cy={size / 2} r={radius} stroke={c.gold} strokeWidth={6} strokeLinecap="round" strokeDasharray={length}
+      <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors?.track ?? c.gold + '2A'} strokeWidth={6} fill="none" />
+      <Circle cx={size / 2} cy={size / 2} r={radius - 12} stroke={colors?.track ?? c.gold + '20'} strokeDasharray="1,5" strokeWidth={2} fill="none" />
+      {progress > 0 && <RingArc cx={size / 2} cy={size / 2} r={radius} stroke={colors?.accent ?? c.gold} strokeWidth={6} strokeLinecap="round" strokeDasharray={length}
         strokeDashoffset={animated as never} rotation={-90} originX={size / 2} originY={size / 2} fill="none" />}
-      <Circle cx={size / 2} cy={10} r={3} fill={c.gold} />
+      <Circle cx={size / 2} cy={10} r={3} fill={colors?.accent ?? c.gold} />
     </Svg>
-    <Txt variant="metric" style={{ fontSize: 30, lineHeight: 36 }}>{center}</Txt><Txt variant="label" color={c.sub} style={{ fontSize: 8, letterSpacing: 0.85 }}>{label}</Txt>
+    <Txt variant="metric" color={colors?.text} style={{ fontSize: size < 100 ? 20 : 30, lineHeight: size < 100 ? 24 : 36 }}>{center}</Txt><Txt variant="label" color={colors?.label ?? c.sub} style={{ fontSize: 8, letterSpacing: 0.85 }}>{label}</Txt>
   </View>;
 }
 export function Trend({ values, label, color }: { values: number[]; label: string; color?: string }) {
