@@ -1,10 +1,42 @@
-# WEALTH OS · 365-Day Transformation
+# WealthOS
 
-**Build Discipline. Build Value. Build Wealth.**
+**Plan your day, log what you actually did and review your week offline.**
 
-An Android-first React Native app for running a private, five-pillar transformation programme. The default programme runs from 1 January through 31 December 2027 in Asia/Kolkata. INR is the default currency.
+WealthOS is an Android-first planner for career, finance, fitness, business and discipline. It keeps your records on your device. You can track goals, schedule reminders and export reports without an account, subscription or API key.
 
-The app uses local SQLite on Android and iOS. Core tracking, reminders, exports and the manual Executive Coach have no service or subscription cost. No account, remote database or API key is required. The browser preview uses browser storage for evaluation.
+**React Native · Expo Router · TypeScript · Zustand · Zod · SQLite**
+
+## Try a study session
+
+1. Add a 30-minute Java study session in **Plan**.
+2. If you finish after 25 minutes, use **Log time** to record the actual duration. The linked entry updates the task and the tracker together.
+3. Open **Progress** to see those 25 minutes in your weekly study total.
+
+If you move tomorrow’s session, the rest of the recurring schedule stays in place.
+
+## How offline saves work
+
+The [Zustand store](./src/store.ts) queues edits so each change starts from the last saved state. It validates the next state with [Zod](./src/domain.ts), writes it to storage and only then updates the UI. If a write fails, the previous state stays visible and the next edit can still run.
+
+- [Native storage](./src/persistence.ts) uses SQLite on Android and iOS. The [web preview](./src/persistence.web.ts) uses browser storage.
+- [Core tests](./tests/core.test.mjs) and [storage tests](./tests/storage.test.mjs) cover application logic and persistence.
+
+## Data and privacy
+
+There is no automatic cloud sync or bank connection. Backups and reports are readable files, so keep them private. Backups exclude attachment files. The native database relies on the operating system’s sandbox without additional app-level encryption.
+
+## Quick start
+
+Use Node.js 24 LTS and npm to try the browser preview.
+
+```sh
+git clone https://github.com/keshavDixit0511/WealthOS.git
+cd WealthOS
+npm ci
+npm run web
+```
+
+The starter programme covers January through December 2027 and defaults to INR and Asia/Kolkata. Enter your opening balances in **Finance → Accounts** before relying on the totals. To restore a local backup, open **More → Backup and restore**.
 
 ## Run from source
 
@@ -35,10 +67,6 @@ cd android
 On Windows use `gradlew.bat`. The default output path is `android/app/build/outputs/apk/release/app-release.apk`. Install a verified local file with `adb install -r path/to/app-release.apk`, or open the APK on your phone and approve Android’s install prompt for the app that opened it. The local test signature is for personal testing. If you later distribute a public update, create your own release keystore with the free JDK `keytool`, set up Gradle release signing, and keep the key and passwords outside version control. Google Play enrollment has a separate registration fee. Direct installation uses no Play developer account.
 
 To run the browser version, use `npm run web`. To export static assets, use `npm run build:web`. The included `preview.py` can serve those assets locally.
-
-## Before using the figures
-
-Visit **Track → Finance → Accounts** to enter your opening balances. The starter programme has generic plans and zero opening balances. You can import a private backup locally through **More → Backup and restore**.
 
 ## Project guide
 
