@@ -1,17 +1,20 @@
-This Android build installs as **WEALTH OS 1.5** alongside the original WEALTH OS app. Keep the old app installed. The two apps have separate local storage and do not sync.
+# WEALTH OS Android downloads
 
-- Switch between light and dark themes, use the daily dashboard and log activity from any tab.
-- Browse paginated histories and search your records.
-- Save edits using indexed offline storage with recovery support.
+[Download v1.6.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v1.6.0-android.apk) · [Previous v1.5.0 release](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.5.0-preview.1)
 
-### Install and copy your data
+## Upgrade from WEALTH OS 1.5
 
-Download **WealthOS-v1.5.0-android.apk** and open it on a 64-bit ARM or x86 Android device running Android 7 or later. The build uses a separate application ID (`app.wealthos.tracker.preview`) and signing certificate. It cannot update the v1.2 app in place.
+Export a backup from **More → Settings → Backup and restore** before upgrading. Keep photos and receipts separately. Open the signed APK on your phone and choose **Update**. Keep v1.5 installed. If Android refuses to update, check the installed version and signing certificate before proceeding.
 
-To copy your data, use **More → Settings → Backup and restore → Export local backup** in the original app. Keep the JSON file private. In WEALTH OS 1.5, open **Backup and restore → Choose backup file**, select that file, type **RESTORE** and confirm. Do this before entering new records in v1.5 because the import replaces its workspace. Check your records before relying on the new copy.
+This build uses the same Android package and signing certificate as the v1.5 preview. The v1.2 app stays separate. Supports Android 7 and later on ARM64 and x86-64. The upgrade has not been tested on a physical phone.
 
-Photos and receipts stay in the original app. Set up your app lock and reminders separately. The APK has not been tested on a physical phone.
+## What's new
 
-[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/e45d474c89ea4f4c02d8aae6c6c801e846d92b2a)
+- Open **Track → Finance → Cash plan** to schedule paydays, bills and subscriptions, and review 30, 60 and 90-day forecasts. Confirm scheduled transactions after they post.
+- Check the cash available through payday, review budget warnings and set optional payment reminders.
+- Track card statements, compare debt payoff strategies and review investment returns using manual valuations.
+- Preview data and balances before restoring a backup.
 
-APK SHA-256 `585ffc9dfd6907aaf91fb30cf4983a14cf8d7ab739683efb1333cfb3bb63bbff`
+[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/dd8dac4ad8bc55fda81201507b609d4007c5e6bf)
+
+APK SHA-256 `8900e81a96d3d479badf61f8116ebd47701df6ec86efeb4ae61346e308f8e1c6`
