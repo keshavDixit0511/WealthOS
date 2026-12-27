@@ -1,28 +1,59 @@
 import * as SQLite from 'expo-sqlite';
-import { migrationOne, saveWorkspace, schemaVersion, selectWorkspace } from './migration';
+import { historyIds, commit, rawWorkspace, readRows, revision, upgrade } from './sql';
+import { type HistoryQuery, changes, decode, type WriteMode } from './rows';
+import type { State } from './domain';
 
 let connection: Promise<SQLite.SQLiteDatabase> | undefined;
-
 async function database() {
   connection ??= (async () => {
     const db = await SQLite.openDatabaseAsync('wealth-os.db');
-    const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if ((version?.user_version ?? 0) > schemaVersion) throw new Error('This app needs a newer database reader.');
-    await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
-    if (!version?.user_version) {
-      await db.withExclusiveTransactionAsync(async tx => {
-        await tx.execAsync(migrationOne);
-      });
-    }
+    await db.execAsync('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;');
     return db;
-  })().catch(error => { connection = undefined; throw error; });
+  })().catch((error) => {
+    connection = undefined;
+    throw error;
+  });
   return connection;
 }
-export async function readData() {
+
+let current: State | null = null;
+let generation = -1;
+export async function load() {
   const db = await database();
-  return (await db.getFirstAsync<{ document: string }>(selectWorkspace))?.document ?? null;
+  await db.withExclusiveTransactionAsync(upgrade);
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const data = decode(await readRows(tx));
+    generation = await revision(tx);
+    current = data;
+  });
+  return current;
 }
-export async function writeData(document: string) {
+
+export async function persist(next: State, mode: WriteMode = 'save') {
   const db = await database();
-  await db.runAsync(saveWorkspace, document, new Date().toISOString());
+  const patches = changes(current, next);
+  if (!patches.length && mode === 'save') return;
+  await db.withExclusiveTransactionAsync((tx) => commit(tx, generation, current, patches, mode));
+  current = next;
+  generation++;
+}
+
+export async function readData() {
+  return rawWorkspace(await database());
+}
+export async function listRecovery() {
+  return (await database()).getAllAsync<{ id: number; saved: string }>(
+    'SELECT id, saved FROM recovery ORDER BY id DESC',
+  );
+}
+export async function readRecovery(id: number) {
+  const row = await (
+    await database()
+  ).getFirstAsync<{ document: string }>('SELECT document FROM recovery WHERE id = ?', id);
+  if (!row) throw new Error('Recovery copy unavailable.');
+  return row.document;
+}
+
+export async function pageIds(query: HistoryQuery, page: number) {
+  return historyIds(await database(), query, page);
 }

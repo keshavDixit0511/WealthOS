@@ -1,13 +1,14 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import { Calendar, Emerald, symbols } from '../src/dashboard';
+import { NotificationsList } from './more';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useActions } from '../src/actions';
-import { actionableTask, addDays, labelDate, linkedActivities, loggedMinutes, planOccurrences, taskStatus, todayKey, weekday } from '../src/domain';
-import { readable } from '../src/forms';
+import { actionableTask, addDays, labelDate, linkedActivities, loggedMinutes, planOccurrences, taskStatus, todayKey, diffDays, scoreValue, scoreStreaks, officialDay } from '../src/domain';
+import { readable, useDialog } from '../src/forms';
 import { displayTime, usePlanner } from '../src/planner';
-import { useStore } from '../src/store';
-import { Button, Card, Icon, Motion, Ring, Screen, Section, Txt, fonts, styles, useTheme } from '../src/ui';
+import { useData } from '../src/store';
+import { Button, Card, Icon, Ring, Screen, Section, Txt, fonts, styles, useTheme } from '../src/ui';
 
 const priorityOrder = { High: 0, Medium: 1, Low: 2 };
 
@@ -15,124 +16,81 @@ export default function Home() {
   const router = useRouter();
   const actions = useActions();
   const planner = usePlanner();
-  const data = useStore(state => state.data);
+  const data = useData('active', 'profile', 'programmes', 'tasks', 'records', 'taskLogs', 'scores', 'reminderPermission');
   const { c } = useTheme();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  const today = todayKey(data.profile.zone);
-  const now = new Intl.DateTimeFormat('en-GB', { timeZone: data.profile.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  const [instant, tick] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => tick(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = todayKey(data.profile.zone,instant);
+  const now = new Intl.DateTimeFormat('en-GB', { timeZone: data.profile.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(instant);
   const agenda = planOccurrences(data, today);
   const priorities = agenda.filter(({ task, original }) => !['Cancelled', 'Excused', 'Deferred'].includes(taskStatus(data, task, original)))
     .sort((a, b) => priorityOrder[a.task.priority] - priorityOrder[b.task.priority]).slice(0, 3);
-  const completed = priorities.filter(({ task, original }) => taskStatus(data, task, original) === 'Completed').length;
+
   const upcoming = Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap(day => day === today ? agenda : planOccurrences(data, day))
     .filter(({ task, original }) => actionableTask(taskStatus(data, task, original)) && taskStatus(data, task, original) !== 'Deferred');
   const next = upcoming.find(({ task, date }) => !!task.time && (date !== today || task.time >= now));
   const focus = next ?? upcoming.find(row => row.date === today);
-  const startOfWeek = addDays(today, -((weekday(today) + 6) % 7));
-  const endOfWeek = addDays(startOfWeek, 6);
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(startOfWeek, i);
-    const rows = date === today ? agenda : planOccurrences(data, date);
-    const scheduled = rows.filter(({ task, original }) => !['Cancelled', 'Excused', 'Deferred'].includes(taskStatus(data, task, original)));
-    const done = scheduled.filter(({ task, original }) => taskStatus(data, task, original) === 'Completed').length;
-    return { date, scheduled: scheduled.length, done };
-  });
-  const openPlan = (day: string) => router.navigate({ pathname: '/plan', params: { day } });
-  const focusTime = focus && [
-    focus.date !== today && labelDate(focus.date, { weekday: 'short', month: 'short', day: 'numeric' }),
-    focus.task.time && displayTime(focus.task.time),
-    focus.task.minutes && focus.task.minutes + ' min planned',
-  ].filter(Boolean).join(' · ');
-  const hasPlan = priorities.length > 0;
-  const focusTitle = focus?.task.title || (hasPlan && completed === priorities.length ? 'Priorities complete' : 'Your day is open');
-  const focusAction = focus || hasPlan ? 'Open day plan' : 'Add a task';
-  const openFocus = () => focusAction === 'Open day plan' ? openPlan(focus?.date ?? today) : actions.task(today);
-
-  return <Screen title="Today" subtitle={labelDate(today, { weekday: 'long', month: 'long', day: 'numeric' })}>
-    <Motion>
-      <LinearGradient colors={['#12382E', '#205542']} start={{ x: 0.1, y: 0 }} end={{ x: 1, y: 1 }}
-        style={{ borderRadius: 24, padding: 18, gap: 15, overflow: 'hidden' }}>
-        <View pointerEvents="none" style={{ position: 'absolute', right: -40, top: -51, width: 230, height: 230,
-          borderRadius: 115, borderColor: '#D6EFDB26', borderWidth: 1 }} />
-        <View pointerEvents="none" style={{ position: 'absolute', right: -60, top: -71, width: 270, height: 270,
-          borderRadius: 135, borderColor: '#D6EFDB16', borderWidth: 1 }} />
-        <View style={styles.between}>
-          <View style={{ flex: 1, gap: 5 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Icon name={focus ? 'time-outline' : 'calendar-outline'} color="#F6DFB1" size={16} />
-              <Txt variant="small" color="#F6DFB1">{next ? 'Next up' : focus ? 'On today’s plan' : 'Today’s plan'}</Txt>
-            </View>
-            <Txt variant="heading" color="#FFFFFF" style={{ fontFamily: fonts.title, fontSize: 27, lineHeight: 32 }}>{focusTitle}</Txt>
-            <Txt variant="small" color="#D9EBDE">
-              {focus ? focusTime || 'Any time today' : hasPlan ? 'You’ve checked off today’s top priorities.' : 'Pick one thing you want to get done.'}
-            </Txt>
-          </View>
-          {hasPlan && <Ring size={84} progress={completed / priorities.length} center={completed + '/' + priorities.length} label="priorities"
-            colors={{ accent: '#D2EDCD', track: '#DCF0DE4D', text: '#FFFFFF', label: '#D9EBDE' }} />}
+  const { show } = useDialog();
+  const programme = data.programmes.find(row => row.id === data.active)!;
+  const score = data.scores.find(row => row.programme === data.active && row.day === today);
+  const percent = score && scoreValue(score).percentage;
+  const name = data.profile.name === 'My programme' ? '' : data.profile.name.split(' ')[0];
+  const greeting = now < '12:00' ? 'Good morning' : now < '17:00' ? 'Good afternoon' : 'Good evening';
+  const openPlan = (day: string) => router.navigate({pathname:'/plan',params:{day}});
+  return <Screen title="">
+    <View style={styles.between}>
+      <View style={[styles.wrap,{alignItems:'center'}]}><Icon name="leaf" color="#D6A337" size={27}/><Txt variant="heading" style={{fontSize:25,lineHeight:34}}>WealthOS</Txt></View>
+      <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Reminders" onPress={()=>show('Reminders',<NotificationsList/>)}><Icon name="notifications-outline" size={26}/></Pressable>
+    </View>
+    <View><Txt variant="title" style={{fontSize:35,lineHeight:40}}>{greeting}{name ? ',\n'+name : ''}</Txt>
+      <Txt color={c.sub} style={{marginTop:5}}>{labelDate(today,{weekday:'short',day:'numeric',month:'long'})}</Txt></View>
+    <Pressable accessibilityRole="button" accessibilityLabel="Daily score" onPress={()=>actions.score(today)}>
+      <Emerald><View style={styles.between}>
+        <View style={{flex:1,gap:8,borderRightWidth:1,borderColor:'#FFFFFF44'}}>
+          <Txt variant="heading" color="#FFF8E9">Daily score</Txt>
+          <Txt color="#FFF8E9">{officialDay(programme,today)?'Day '+(diffDays(programme.start,today)+1)+' of '+(diffDays(programme.start,programme.end)+1):today<programme.start?'Starts '+labelDate(programme.start):'Programme ended'}</Txt>
+          <Txt variant="small" color="#FFF8E9"><Icon name="flame" color="#FFCB51" size={16}/> {scoreStreaks(data,today).current}-day streak</Txt>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={focusAction} onPress={openFocus}
-          style={({ pressed }) => [styles.row, { alignSelf: 'flex-start', backgroundColor: '#E6F1E1', paddingHorizontal: 13,
-            paddingVertical: 4, borderRadius: 13, opacity: pressed ? 0.73 : 1 }]}>
-          <Txt variant="small" color="#143C30" style={{ fontFamily: fonts.heavy }}>{focusAction}</Txt>
-          <Icon name={focusAction === 'Open day plan' ? 'arrow-forward' : 'add'} color="#143C30" size={17} />
-        </Pressable>
-      </LinearGradient>
-    </Motion>
-    <Motion delay={45}>
-      <Card style={{ paddingHorizontal: 12, gap: 5 }}>
-        <View style={[styles.between, { paddingHorizontal: 3 }]}>
-          <Txt variant="heading" style={{ fontSize: 17 }}>This week</Txt>
-          <Txt variant="small" color={c.sub}>
-            {startOfWeek.slice(0, 7) === endOfWeek.slice(0, 7)
-              ? labelDate(startOfWeek, { month: 'long' })
-              : labelDate(startOfWeek, { month: 'short' }) + ' – ' + labelDate(endOfWeek, { month: 'short' })}
-          </Txt>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 2 }}>
-          {week.map(({ date, scheduled, done }) => {
-            const current = date === today;
-            const allDone = scheduled > 0 && done === scheduled;
-            return <Pressable key={date} accessibilityRole="button"
-              accessibilityLabel={labelDate(date, { weekday: 'long', month: 'long', day: 'numeric' }) + (current ? ', today' : '') +
-                (scheduled ? ', ' + done + ' of ' + scheduled + ' tasks done' : ', no planned tasks')}
-              onPress={() => openPlan(date)} style={({ pressed }) => ({
-                flex: 1, minHeight: 70, paddingVertical: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 12,
-                backgroundColor: current ? c.gold : pressed ? c.muted : 'transparent', opacity: pressed ? 0.76 : 1,
-              })}>
-              <Txt variant="small" color={current ? c.ink : c.sub}>{labelDate(date, { weekday: 'narrow' })}</Txt>
-              <Txt color={current ? c.ink : c.text} style={{ fontFamily: fonts.bold }}>{String(Number(date.slice(-2)))}</Txt>
-              {allDone ? <Icon name="checkmark" size={12} color={current ? c.ink : c.good} /> :
-                <View style={{ height: 12, justifyContent: 'center' }}><View style={{ width: 5, height: 5, borderRadius: 3,
-                  backgroundColor: scheduled ? (current ? c.ink : c.gold) : 'transparent' }} /></View>}
-            </Pressable>;
-          })}
-        </View>
-      </Card>
-    </Motion>
-    {priorities.length ? <Card style={{ backgroundColor: c.muted }}>
-      <View style={styles.between}><Txt variant="heading" style={{ flex: 1 }}>Today’s priorities</Txt>
-        <Txt variant="small" color={c.sub}>{completed} of {priorities.length} done</Txt></View>
+        <Ring progress={(percent??0)/100} center={percent==null?'—':percent+'%'} label="" size={124} colors={{accent:'#FFCB51',track:'#557541',text:'#FFF8E9',label:'#FFFFFF'}}/>
+      </View></Emerald>
+    </Pressable>
+    <Calendar day={today} select={openPlan}/>
+    <Card style={{backgroundColor:c.tint,padding:10,gap:6}}>
+      <Section title="Up next"/>
+      <View style={[styles.between,{backgroundColor:c.panel,borderRadius:12,padding:9}]}>
+        <Icon name={focus?symbols[focus.task.pillar]:'calendar-outline'} color={c.gold} size={24}/>
+        <View style={{flex:1}}><Txt style={{fontFamily:fonts.bold}}>{focus?.task.title??'Your day is open'}</Txt>
+          {focus&&<Txt variant="small">{[focus.date!==today?labelDate(focus.date):'',displayTime(focus.task.time),focus.task.minutes?focus.task.minutes+' min':''].filter(Boolean).join(' · ')}</Txt>}</View>
+        {focus?<Button label={focus.date===today?'Start':'View'} onPress={()=>focus.date===today?planner.log(focus):openPlan(focus.date)}/>:<Button label="Add a task" onPress={()=>actions.task(today)}/>}
+      </View>
+    </Card>
+    {priorities.length ? <Card style={{gap:2}}>
+      <Section title="Priorities"/>
       {priorities.map((row, i) => {
         const { task, original } = row;
         const status = taskStatus(data, task, original);
         const done = status === 'Completed';
         const activity = loggedMinutes(linkedActivities(data, task.id, original));
-        return <View key={task.id + original} style={[styles.between, { borderTopWidth: i ? 1 : 0, borderColor: c.line, minHeight: 54 }]}>
+        return <View key={task.id + original} style={[styles.between, { borderTopWidth: i ? 1 : 0, borderColor: c.line, minHeight: 46 }]}>
           <Pressable accessibilityRole="checkbox" accessibilityLabel={task.title} aria-checked={done} accessibilityState={{ disabled: pending }}
-            disabled={pending} style={[styles.row, { flex: 1 }]} onPress={() => {
+            disabled={pending} style={[styles.row, { width: 33 }]} onPress={() => {
               setPending(true); setError('');
               void planner.complete(row).catch(error => setError(readable(error))).finally(() => setPending(false));
             }}>
             <Icon name={done ? 'checkbox' : status === 'Partially completed' ? 'remove-circle-outline' : 'square-outline'}
-              color={c.gold} size={22} />
-            <View style={{ flex: 1 }}>
+              color={c.gold} size={24} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={done?'View '+task.title:activity?'Edit time':'Log time'}
+            onPress={()=>done?openPlan(today):planner.log(row)} style={{flex:1,minHeight:46,justifyContent:'center',paddingRight:38}}>
               <Txt style={{ fontFamily: fonts.bold }}>{task.title}</Txt>
               {!!activity && <Txt variant="small" color={c.sub}>{activity} min logged · {status}</Txt>}
-              {!activity && !!task.minutes && <Txt variant="small" color={c.sub}>{task.minutes} min planned</Txt>}
-            </View>
+
           </Pressable>
-          {!done && <Button label={activity ? 'Edit time' : 'Log time'} mode="text" onPress={() => planner.log(row)} />}
         </View>;
       })}
       {!!error && <Txt variant="small" color={c.bad}>{error}</Txt>}

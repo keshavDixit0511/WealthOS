@@ -198,3 +198,10 @@ test('quick move and undo preserve recurring instances and check active overlaps
   assert.equal(planOccurrences(undone, '2027-01-08').length, 0);
   assert.throws(() => movePlannedTask(undone, task.id, task.day, '2027-01-08', task.day, true), /schedule changed/);
 });
+
+test('statement imports quantify the same reserve gap that blocks manual repayment', () => {
+  const state = financialFixture();
+  const tx = makeTx('debt', 'Debt repayment', 100000, 'bank', 'loan');
+  assert.equal(validateTransaction(state, tx, false), 50000);
+  assert.throws(() => validateTransaction(state, { ...tx, amount: 700000 }, false), /outstanding/);
+});

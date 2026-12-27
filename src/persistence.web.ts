@@ -1,8 +1,192 @@
-const key = 'wealth-os.workspace.v1';
+import { readWorkspace, type State } from './domain.ts';
+import {
+  pageSize,
+  type HistoryQuery,
+  assemble,
+  changes,
+  decode,
+  stale,
+  tables,
+  verifyMigration,
+  type Row,
+  type Table,
+  type WriteMode,
+} from './rows.ts';
+
+const legacy = 'wealth-os.workspace.v1';
+const previous = legacy + '.previous';
+const stores = ['meta', ...tables];
+const request = <T>(req: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+let connection: Promise<IDBDatabase> | undefined;
+function database() {
+  if (!connection) {
+    const open = indexedDB.open('wealth-os', 1);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('meta');
+      for (const table of tables) {
+        const store = open.result.createObjectStore(table, { keyPath: 'id' });
+        store.createIndex('position', 'position');
+        if (table === 'transactions') store.createIndex('recent', ['day', 'reversePosition']);
+        if (table === 'records') store.createIndex('byKind', ['programme', 'kind', 'day', 'reversePosition']);
+      }
+    };
+    connection = request(open)
+      .then((db) => {
+        db.onversionchange = () => {
+          db.close();
+          connection = undefined;
+        };
+        return db;
+      })
+      .catch((error) => {
+        connection = undefined;
+        throw error;
+      });
+  }
+  return connection;
+}
+
+async function atomic<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>) {
+  const tx = (await database()).transaction(stores, mode);
+  const done = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Storage update cancelled.'));
+  });
+  try {
+    const result = await work(tx);
+    await done;
+    return result;
+  } catch (error) {
+    try {
+      tx.abort();
+    } catch {
+      /* already aborted */
+    }
+    await done.catch(() => {});
+    throw error;
+  }
+}
+
+async function readRows(tx: IDBTransaction) {
+  const result = {} as Record<Table, Row[]>;
+  await Promise.all(
+    tables.map(async (table) => {
+      const store = tx.objectStore(table);
+      const list: Row[] = [];
+      let range: IDBKeyRange | undefined;
+      for (;;) {
+        const batch: Row[] = await request(store.getAll(range, 256));
+        list.push(...batch);
+        if (batch.length < 256) break;
+        range = IDBKeyRange.lowerBound(batch[batch.length - 1].id, true);
+      }
+      result[table] = list.sort((a, b) => a.position - b.position);
+    }),
+  );
+  return result;
+}
+
+function apply(tx: IDBTransaction, before: State | null, next: State) {
+  for (const { table, put, remove } of changes(before, next)) {
+    const store = tx.objectStore(table);
+    for (const key of remove) store.delete(key);
+    for (const row of put) {
+      if (table === 'transactions' || table === 'records') {
+        const { day, programme, kind } = JSON.parse(row.payload);
+        store.put({ ...row, day, programme, kind, reversePosition: -row.position });
+      } else store.put(row);
+    }
+  }
+}
+
+let current: State | null = null;
+let generation = -1;
+export async function load() {
+  const { state, rev, source } = await atomic('readwrite', async (tx) => {
+    const meta = tx.objectStore('meta');
+    const rev = await request(meta.get('revision'));
+    if (rev !== undefined) return { state: decode(await readRows(tx)), rev, source: null };
+    const raw = localStorage.getItem(legacy);
+    const original = raw === null ? null : readWorkspace(raw);
+    const recovery = localStorage.getItem(previous);
+    if (recovery !== null) meta.put(recovery, 'previous');
+    if (original) apply(tx, null, original);
+    meta.put(0, 'revision');
+    const state = decode(await readRows(tx));
+    if (original) verifyMigration(original, state);
+    return { state, rev: 0, source: { raw, recovery } };
+  });
+  // Clean up only after a verified, durable commit.
+  if (source && localStorage.getItem(legacy) === source.raw && localStorage.getItem(previous) === source.recovery) {
+    localStorage.removeItem(legacy);
+    localStorage.removeItem(previous);
+  }
+  current = state;
+  generation = rev;
+  return state;
+}
+
+export async function persist(next: State, mode: WriteMode = 'save') {
+  await atomic('readwrite', async (tx) => {
+    const meta = tx.objectStore('meta');
+    if ((await request(meta.get('revision'))) !== generation) throw new Error(stale);
+    if (mode === 'erase') meta.delete('previous');
+    else if (mode !== 'save' && current) meta.put(JSON.stringify(current), 'previous');
+    apply(tx, current, next);
+    meta.put(generation + 1, 'revision');
+  });
+  current = next;
+  generation++;
+}
 
 export async function readData() {
-  return globalThis.localStorage.getItem(key);
+  const raw = localStorage.getItem(legacy);
+  if (raw !== null) return raw;
+  return atomic('readonly', async (tx) => {
+    const state = assemble(await readRows(tx));
+    return state && JSON.stringify(state);
+  });
 }
-export async function writeData(document: string) {
-  globalThis.localStorage.setItem(key, document);
+export async function listRecovery() {
+  const count = await atomic('readonly', (tx) => request(tx.objectStore('meta').count('previous')));
+  return count ? [{ id: 1, saved: 'Previous browser workspace' }] : [];
+}
+export async function readRecovery(_id: number): Promise<string> {
+  const raw = await atomic('readonly', (tx) => request(tx.objectStore('meta').get('previous')));
+  if (!raw) throw new Error('Recovery copy unavailable.');
+  return raw;
+}
+
+export async function pageIds(query: HistoryQuery, page: number) {
+  return atomic('readonly', async (tx) => {
+    if ((await request(tx.objectStore('meta').get('revision'))) !== generation) throw new Error(stale);
+    const store = tx.objectStore(query.table);
+    const index = store.index(query.table === 'records' ? 'byKind' : 'recent');
+    const range =
+      query.table === 'records'
+        ? IDBKeyRange.bound([query.programme, query.kind], [query.programme, query.kind, []])
+        : undefined;
+    return new Promise<string[]>((resolve, reject) => {
+      const ids: string[] = [];
+      const cursor = index.openKeyCursor(range, 'prev');
+      let skip = page * pageSize;
+      cursor.onerror = () => reject(cursor.error);
+      cursor.onsuccess = () => {
+        const item = cursor.result;
+        if (!item) return resolve(ids);
+        if (skip) {
+          item.advance(skip);
+          skip = 0;
+          return;
+        }
+        ids.push(String(item.primaryKey));
+        if (ids.length === pageSize) resolve(ids);
+        else item.continue();
+      };
+    });
+  });
 }

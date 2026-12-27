@@ -1,31 +1,36 @@
-import { useState } from 'react';
+import { Switch } from '../src/dashboard';
+import { LinearGradient } from 'expo-linear-gradient';
+import { worthHistory } from '../src/analytics';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useActions } from '../src/actions';
 import { modules } from '../src/catalog';
-import { addDays, activityKinds, linkedActivities, loggedMinutes, taskStatus, weekday, cashFlow, diffDays, formatMoney, labelDate, netWorth, pillarIds, pillars, scoreLabel, scorePeriod, scoreValue, todayKey, type Pillar } from '../src/domain';
+import { addDays, actionableTask, planOccurrences, activityKinds, linkedActivities, loggedMinutes, taskStatus, weekday, cashFlow, diffDays, formatMoney, labelDate, netWorth, pillarIds, pillars, scoreLabel, scorePeriod, scoreValue, todayKey, type Pillar } from '../src/domain';
 import { exportFile } from '../src/files';
 import { Run, useDialog } from '../src/forms';
-import { useStore } from '../src/store';
+import { useData } from '../src/store';
 import { csv, escapeHtml } from '../src/transfer';
-import { Badge, Button, Card, IconButton, Progress, Row, Screen, Section, Segments, Trend, Txt, styles, useTheme } from '../src/ui';
+import { Badge, Button, Card, Icon, IconButton, Progress, Row, Screen, Section, Segments, Trend, Txt, styles, useTheme } from '../src/ui';
 
 export default function Insights() {
   const [advanced, setAdvanced] = useState(false);
-  const data = useStore(state => state.data);
+  const data = useData('active', 'profile', 'tasks', 'taskLogs', 'records');
   const { c } = useTheme();
   const actions = useActions();
   const day = todayKey(data.profile.zone);
   const start = addDays(day, -((weekday(day) + 6) % 7));
-  const thisWeek = Array.from({ length: 7 }, (_, i) => {
+  const {records: entries,active} = data;
+  const thisWeek = useMemo(()=>Array.from({ length: 7 }, (_, i) => {
     const date = addDays(start, i);
-    const records = data.records.filter(row => row.programme === data.active && row.kind === 'study' && row.day === date);
+    const records = entries.filter(row => row.programme === active && row.kind === 'study' && row.day === date);
     return { date, minutes: records.length ? records.reduce((sum, row) => sum + (Number(row.fields.Minutes) || 0), 0) : null };
-  });
+  }),[active,entries,start]);
   const max = Math.max(1, ...thisWeek.map(row => row.minutes ?? 0));
-  const recent = data.records.filter(row => row.programme === data.active && row.day <= day && Object.values(activityKinds).some(kind => kind === row.kind))
-    .sort((a, b) => b.day.localeCompare(a.day) || b.updated.localeCompare(a.updated)).slice(0, 3);
+  const recent = useMemo(()=>entries.filter(row => row.programme === active && row.day <= day && Object.values(activityKinds).some(kind => kind === row.kind))
+    .sort((a, b) => b.day.localeCompare(a.day) || b.updated.localeCompare(a.updated)).slice(0, 3),[entries,active,day]);
   if (advanced) return <ProgrammeReports close={() => setAdvanced(false)} />;
-  return <Screen title="Progress">
+  return <Screen title="Insights">
+    <Overview today={day}/>
     <Card style={{ backgroundColor: c.muted }}>
       <Section title="Study time" />
       <Txt variant="small" color={c.sub}>This week · {thisWeek.reduce((sum, row) => sum + (row.minutes ?? 0), 0)} min logged</Txt>
@@ -67,7 +72,7 @@ export default function Insights() {
 }
 
 function ProgrammeReports({ close }: { close: () => void }) {
-  const data = useStore(state => state.data);
+  const data = useData('active', 'profile', 'programmes', 'scores', 'currency', 'transactions', 'records', 'accounts');
   const today = todayKey(data.profile.zone);
   const programme = data.programmes.find(row => row.id === data.active)!;
   const [range, setRange] = useState('30 days');
@@ -90,7 +95,7 @@ function ProgrammeReports({ close }: { close: () => void }) {
   const frequency = missed.reduce<Record<string, number>>((result, item) => ({ ...result, [item]: (result[item] ?? 0) + 1 }), {});
   const records = (kind: string) => data.records.filter(row => row.programme === data.active && row.kind === kind && row.day >= start && row.day <= today);
   const sum = (kind: string, field: string) => records(kind).reduce((current, row) => current + (Number(row.fields[field]) || 0), 0);
-  const snapshots = history.map(row => netWorth(data, row.day));
+  const snapshots = worthHistory(data,today,days);
   const summary = [
     ['Career learning', sum('study', 'Minutes') + ' min'],
     ['DSA solved', records('dsa').filter(row => row.fields.Status === 'Solved').length + ' problems'],
@@ -148,6 +153,7 @@ function ProgrammeReports({ close }: { close: () => void }) {
       <Row title="Income" end={<Txt color={c.good}>{money(flow.income)}</Txt>} />
       <Row title="Expenses" end={<Txt>{money(flow.expenses)}</Txt>} />
       <Row title="Net worth, including liabilities" end={<Txt>{money(netWorth(data, today))}</Txt>} />
+      <Txt variant="small" color={c.sub}>History assumes all opening balances applied throughout the chart.</Txt>
       <Trend values={data.transactions.length ? snapshots : []} label="Net worth trend" />
       <Txt variant="small" color={c.sub}>Opening estimates affect the series until you verify your accounts.</Txt>
     </Card>
@@ -161,4 +167,63 @@ function ProgrammeReports({ close }: { close: () => void }) {
       {missed.length > 0 && <Txt variant="small" color={c.sub}>Review what caused the misses and reschedule realistically around sleep, essential spending, and work.</Txt>}
     </Card>
   </Screen>;
+}
+
+function Overview({today}:{today:string}) {
+  const data=useData('active', 'programmes', 'scores', 'tasks', 'records', 'taskLogs');
+  const {c,dark}=useTheme();
+  const [range,setRange]=useState('7 days');
+  const year=range==='Year';
+  const start=year?today.slice(0,4)+'-01-01':addDays(today,range==='7 days'?-6:-29);
+  const period=scorePeriod(data,start,today);
+  const prior=scorePeriod(data,addDays(start,-diffDays(start,today)-1),addDays(start,-1));
+  const delta=prior.average===null||period.average===null?null:Math.round((period.average-prior.average)*10)/10;
+  const bars=Array.from({length:year?12:range==='7 days'?7:6},(_,i)=>{
+    const day=year?today.slice(0,5)+String(i+1).padStart(2,'0')+'-01':addDays(start,i*(range==='7 days'?1:5));
+    const end=year?addDays(addDays(day,32).slice(0,7)+'-01',-1):addDays(day,range==='7 days'?0:4);
+    return {day,value:scorePeriod(data,day,end>today?today:end).average,
+      label:labelDate(day,year?{month:'narrow'}:range==='7 days'?{weekday:'short'}:{day:'numeric'})};
+  });
+  const breakdown=pillarIds.map(id=>({id,average:scorePeriod(data,start,today,id).average}));
+  const low=breakdown.filter(p=>p.average!==null).sort((a,b)=>a.average!-b.average!)[0];
+  const studyLeft = planOccurrences(data, today).reduce((remaining, {task, original}) => {
+    if (task.pillar !== 'career' || !actionableTask(taskStatus(data, task, original))) return remaining;
+    const logs = linkedActivities(data, task.id, original);
+    return remaining + Math.max(0, (logs[0]?.plan?.target ?? task.minutes) - loggedMinutes(logs));
+  }, 0);
+  const actions=useActions();
+  return <>
+    <Switch options={['7 days','30 days','Year']} value={range} select={setRange}/>
+    <Card><Section title="Performance"/>
+      <View style={[styles.wrap,{alignItems:'center'}]}>
+        <Txt variant="metric" style={{fontSize:40,lineHeight:48}}>{period.average===null?'—':period.average+'%'}</Txt>
+        {delta!==null&&<Badge label={(delta>0?'+':'')+delta+' pp'}/>}
+        {!period.count&&<Txt variant="small" color={c.sub}>No scores reported</Txt>}
+      </View>
+      <View style={{height:158,marginBottom:25,marginTop:6}}>
+        {[100,80,60,40,20,0].map((tick,i)=><View key={tick} style={{position:'absolute',top:i*31-10,left:0,right:0,flexDirection:'row',alignItems:'center'}}>
+          <Txt variant="small" style={{width:44,fontSize:11}}>{tick}%</Txt><View style={{flex:1,height:1,backgroundColor:c.line}}/>
+        </View>)}
+        <View style={{flexDirection:'row',marginLeft:44}}>
+          {bars.map(({day,label,value},i)=><View key={day} accessible accessibilityLabel={day+' '+(value===null?'Unreported':value+'%')} style={{flex:1,alignItems:'center',gap:5}}>
+            <View style={{height:155,width:'73%',justifyContent:'flex-end'}}>
+              <LinearGradient colors={value===null?[c.line,c.line]:i===bars.length-1?['#F7CA64','#CA912D']:dark?['#BDE599','#617E50']:['#41854C','#064123']}
+                style={{height:value===null?2:Math.max(4,value*1.55),borderTopLeftRadius:4,borderTopRightRadius:4}}/>
+            </View><Txt variant="small" style={{fontSize:11}}>{label}</Txt>
+          </View>)}
+        </View>
+      </View>
+    </Card>
+    <Card><Section title="Five pillars"/>
+      {breakdown.map(({id,average})=><View key={id} style={styles.between}>
+        <View style={{backgroundColor:c.tint,borderRadius:8,padding:6}}><Icon name={pillars[id].icon} color={c.gold} size={19}/></View>
+        <Txt style={{width:84,fontSize:15}}>{pillars[id].short}</Txt>
+        <View style={{flex:1}}><Progress value={(average??0)/100} height={11} color={c.good}/></View>
+        <Txt variant="small" style={{width:50,textAlign:'right'}}>{average===null?'—':average+'%'}</Txt>
+      </View>)}
+    </Card>
+    <Card onPress={()=>actions.score(today)} label="Review daily score" style={{backgroundColor:c.tint}}>
+      <View style={[styles.row,{paddingRight:45}]}><Icon name="sparkles" color="#DAAA39"/><Txt style={{flex:1}}>{studyLeft?studyLeft+' min left in today’s study plan.':low?'Review '+pillars[low.id].short+' · '+period.count+' days scored in this period.':'Log your first daily score to see your trends.'}</Txt></View>
+    </Card>
+  </>;
 }

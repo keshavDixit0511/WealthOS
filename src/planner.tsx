@@ -5,7 +5,7 @@ import {
   taskStatus, todayKey, type TaskOccurrence,
 } from './domain';
 import { Form, input, readable, useDialog } from './forms';
-import { useStore } from './store';
+import { useData, useStore } from './store';
 import { Button, Card, Field, Icon, Row, Txt, styles, useTheme } from './ui';
 
 type Feedback = { title: string; detail?: string; undo?: () => Promise<void> };
@@ -85,7 +85,7 @@ export function usePlanner() {
 
 function LinkedLog({ row }: { row: TaskOccurrence }) {
   const { task, original } = row;
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'records');
   const today = todayKey(data.profile.zone);
   const activities = linkedActivities(data, task.id, original);
   const current = activities.find(activity => activity.day === today);

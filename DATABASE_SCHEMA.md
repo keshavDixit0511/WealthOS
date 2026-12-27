@@ -1,8 +1,28 @@
 # Database schema and migrations
 
-Android and iOS use native SQLite in the app’s private data directory. The initial migration is in `src/migration.ts`. It creates the singleton `workspace` table with an integer primary key, a valid JSON document and a UTC modification time, then sets `PRAGMA user_version = 1`. Migration runs in an exclusive transaction. Saves update the entire validated document with one bound SQL statement.
+## v1.5 storage
 
-The initial release uses equivalent entities within a versioned document. Zod enforces scalar constraints. Domain validation enforces unique IDs, active programme selection, references, eligible score dates and ledger integrity. A future migration can normalize high-volume entities without changing the public UI or data-entry rules.
+The native schema version is 2. Portable JSON retains version 1. The two versions evolve independently. SQLite runs on the device and IndexedDB backs the browser preview. Both use the same row mapping in `src/rows.ts`.
+
+The application stores one row per entity with an ID, a stable ordering position and a validated JSON payload. The following tables and corresponding browser object stores cover the working data.
+
+- `profiles` contains the local profile, active programme, currency, scoring weights, notification preferences and financial assumptions.
+- `programmes`, `tasks`, `task_occurrences`, `habits`, `habit_logs`, `goals`, `check_ins` and `reminders` hold planning and accountability data. Task occurrence overrides use the original date. Moves remain part of the task.
+- `scores` stores current results. `score_audit` uses the revision position as its key because several revisions can share the same score ID.
+- `accounts`, `transactions`, `budgets` and `records` contain financial data and the individual tracker entries. SQLite views `investments` and `attachments` expose investment accounts and file ownership without keeping two writable copies. Binaries stay in the private directory.
+- SQLite `revision` and `recovery` hold concurrency and restore state. IndexedDB uses `meta` for these values.
+
+## Upgrade and recovery
+
+1. Close older tabs before upgrading. Export an up-to-date JSON file if practical and retain original receipts and photos separately. The local upgrade needs temporary space for both representations.
+2. SQLite reads and validates the old workspace inside an exclusive transaction. It creates the new tables and indexes, batches inserts and reads the rows back. It checks all collections, order, balances and complete reconstructed state. Only after verification does it drop the old row and commit the new version. A failed migration rolls back. Newer schema versions are rejected.
+3. On the web, IndexedDB imports the old workspace and previous recovery file together. The original localStorage entries are removed only after successful verification and commit. Open the same origin and browser profile to access existing data.
+4. Startup validates the full workspace. A normal edit validates new rows and affected relationships. Mutation of audit history is blocked. An earlier ledger edit triggers chronological replay. A strictly appended batch can reuse validated ending balances. Every write checks the revision before committing.
+5. Use **More → Settings → Backup and restore** to replace data or recover a previous workspace. Restore retains the current device lock, disables reminders and saves the previous state atomically. Native recovery keeps attachment references on that installation. Browser recovery holds one previous workspace. Explicit erase clears these recovery copies.
+
+## Query paths
+
+Storage reads use batches of 256 rows. Transaction and record lists page through the matching date indexes in groups of 40, preserving original order within a date. Search and advanced reports use the validated in-memory snapshot. Cold start and restore still scale with total workspace size. SQLite expression indexes also support programme, account, habit, budget and linked-activity lookups.
 
 | Logical entity | Identity and link |
 |---|---|

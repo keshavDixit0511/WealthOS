@@ -5,11 +5,11 @@ import { View } from 'react-native';
 import {
   accountSchema, addDays, cashFlow, checkInKinds, checkInSchema, criteria, expenseCategories, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
   officialDay, pillarIds, pillars, recordSchema, results, scorePeriod, scoreSchema, scoreValue, statuses, planOccurrences, taskSchema, taskStatus, actionableTask, todayKey, transactionTypes, txSchema, uid,
-  unitScale, amountMinor, validateTransaction, type CheckInKind, type Goal, type Habit, type RecordItem, type Score, type Task, type Tx,
+  unitScale, amountMinor, validateRecordMoney, validateTransaction, type CheckInKind, type Goal, type Habit, type RecordItem, type Score, type Task, type Tx,
 } from './domain';
 import { modules, validateFields, type Field as ModuleField, type ModuleKey } from './catalog';
 import { choose, Form, input, useDialog, type FormField } from './forms';
-import { useStore } from './store';
+import { useData, useStore } from './store';
 import { displayTime, usePlanner } from './planner';
 import { Badge, Button, Card, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
 
@@ -70,7 +70,7 @@ function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
 }
 
 function TransactionEditor({ initialType, existing, quick = false }: { initialType?: Tx['type']; existing?: Tx; quick?: boolean }) {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'currency', 'accounts');
   const save = useStore(state => state.save);
   const aliases = data.accounts.map((row, i) => row.name + ' · ' + (i + 1));
   const byAlias = (label: string) => data.accounts[aliases.indexOf(label)]?.id ?? '';
@@ -124,7 +124,7 @@ function TypeSelect({ kind, set }: { kind: Tx['type']; set: (kind: Tx['type']) =
   </Card>;
 }
 function AccountEditor({ accountId }: { accountId?: string }) {
-  const data = useStore(state => state.data);
+  const data = useData('accounts', 'currency');
   const save = useStore(state => state.save);
   const existing = data.accounts.find(row => row.id === accountId);
   return <Form fields={[input('name', 'Account name'), choose('type', ['Bank', 'Cash', 'Credit card', 'Loan', 'Investment', 'EPF', 'Savings', 'Emergency fund', 'Business', 'Other asset', 'Other liability'], 'Account type'),
@@ -139,7 +139,7 @@ function AccountEditor({ accountId }: { accountId?: string }) {
     }) : undefined} />;
 }
 function GoalEditor({ existing }: { existing?: Goal }) {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'currency');
   const save = useStore(state => state.save);
   const today = todayKey(data.profile.zone);
   const convert = (value?: number) => value === undefined ? '' : String(value / (existing?.unit === 'money' ? unitScale(data.currency) : 1));
@@ -165,7 +165,7 @@ function HabitEditor({ day, existing }: { day: string; existing?: Habit }) {
 }
 function HabitLogEditor({ habit, day }: { habit: Habit; day: string }) {
   const id = habit.id + ':' + day;
-  const data = useStore(state => state.data);
+  const data = useData('habitLogs');
   const { c } = useTheme();
   const { current: streak, history } = habitHistory(data, habit, day);
   const current = useStore(state => state.data.habitLogs.find(row => row.id === id));
@@ -179,7 +179,7 @@ function HabitLogEditor({ habit, day }: { habit: Habit; day: string }) {
   </Form>;
 }
 function ScoreEditor({ day }: { day: string }) {
-  const data = useStore(state => state.data);
+  const data = useData('programmes', 'active', 'profile', 'scores', 'weights', 'rule');
   const save = useStore(state => state.save);
   const { c } = useTheme();
   const [pillar, setPillar] = useState('Career');
@@ -206,7 +206,7 @@ function ScoreEditor({ day }: { day: string }) {
   </Form>;
 }
 function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
-  const data = useStore(state => state.data);
+  const data = useData('active', 'checkIns', 'scores', 'programmes', 'tasks', 'taskLogs', 'records', 'currency', 'transactions');
   const actions = useActions();
   const { c } = useTheme();
   const id = data.active + ':' + day + ':' + kind;
@@ -250,7 +250,7 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
   </Form>;
 }
 function RecordEditor({ kind, existing, prefill, quick = false }: { kind: ModuleKey; existing?: RecordItem; prefill?: Record<string, string>; quick?: boolean }) {
-  const data = useStore(state => state.data);
+  const data = useData('profile');
   const save = useStore(state => state.save);
   const [expanded, setExpanded] = useState(false);
   const fields = (modules[kind].fields as ModuleField[]).map((item, i): FormField => {
@@ -265,6 +265,7 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
     done={values => save(state => {
       const raw = Object.fromEntries(fields.map(field => [field.label!, values[field.key] === 'Unspecified' ? '' : values[field.key]]));
       validateFields(kind, raw);
+      validateRecordMoney(kind, raw, state.currency);
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
       const record = recordSchema.parse({ id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
         title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...raw, ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
@@ -287,7 +288,7 @@ function MeasurementAttachment({ id }: { id: string }) {
   }))} />;
 }
 function QuickAdd() {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'active', 'tasks', 'taskLogs', 'records', 'programmes', 'habits');
   const actions = useActions();
   const { show } = useDialog();
   const day = todayKey(data.profile.zone);

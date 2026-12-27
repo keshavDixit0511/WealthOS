@@ -1,3 +1,4 @@
+import { modules, validateFields, type ModuleKey } from './catalog.ts';
 import { z } from 'zod';
 
 export const pillarIds = ['career', 'finance', 'fitness', 'business', 'discipline'] as const;
@@ -112,10 +113,13 @@ export function validDay(day: string) {
   const value = new Date(day + 'T00:00:00Z');
   return !Number.isNaN(+value) && value.toISOString().slice(0, 10) === day;
 }
+const dayFormats = new Map<string,Intl.DateTimeFormat>();
 export function todayKey(zone: string, now = new Date()) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en', {
+  const format = dayFormats.get(zone) ?? new Intl.DateTimeFormat('en', {
     timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(now).map(part => [part.type, part.value]));
+  });
+  dayFormats.set(zone,format);
+  const parts = Object.fromEntries(format.formatToParts(now).map(part => [part.type, part.value]));
   return [parts.year, parts.month, parts.day].join('-');
 }
 export const addDays = (day: string, days: number) => new Date(Date.parse(day + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
@@ -133,9 +137,17 @@ export function amountMinor(input: string, code: Currency) {
   if (!Number.isSafeInteger(amount) || Math.abs(amount) > 1e12) throw new Error('Enter a smaller amount.');
   return amount;
 }
-export const formatMoney = (value: number, code: Currency) => new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en', {
-  style: 'currency', currency: code, minimumFractionDigits: value % unitScale(code) ? 2 : 0,
-}).format(value / unitScale(code));
+const currencyFormats = new Map<string,Intl.NumberFormat>();
+export function formatMoney(value:number,code:Currency) {
+  const decimals = value % unitScale(code) ? 2 : 0;
+  const key = code + decimals;
+  let format = currencyFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(code==='INR'?'en-IN':'en',{style:'currency',currency:code,minimumFractionDigits:decimals});
+    currencyFormats.set(key,format);
+  }
+  return format.format(value/unitScale(code));
+}
 export const scoreLabel = (value: number) => value >= 90 ? 'Exceptional' : value >= 80 ? 'Excellent' : value >= 70 ? 'Satisfactory' : value >= 60 ? 'Needs improvement' : 'Corrective action required';
 
 export function officialDay(programme: State['programmes'][number], day: string) {
@@ -148,7 +160,7 @@ export function scoreValue(score: Score, pillar?: Pillar) {
   const earned = reported.reduce((sum, item) => sum + (item.status === 'Complete' ? item.points : item.status === 'Partial' ? item.points * item.fraction : 0), 0);
   return { percentage: max && reported.length ? Math.round(earned / max * 1000) / 10 : null, reported: reported.length, applicable: applicable.length };
 }
-export function scorePeriod(state: State, start: string, through: string, pillar?: Pillar) {
+export function scorePeriod(state: Pick<State, 'programmes' | 'active' | 'scores'>, start: string, through: string, pillar?: Pillar) {
   const programme = state.programmes.find(item => item.id === state.active)!;
   const from = start > programme.start ? start : programme.start;
   const end = through < programme.end ? through : programme.end;
@@ -157,7 +169,7 @@ export function scorePeriod(state: State, start: string, through: string, pillar
     .map(row => scoreValue(row, pillar).percentage).filter((item): item is number => item !== null);
   return { average: values.length ? Math.round(values.reduce((sum, item) => sum + item, 0) / values.length * 10) / 10 : null, count: values.length, days };
 }
-export function scoreStreaks(state: State, day: string) {
+export function scoreStreaks(state: Pick<State, 'active' | 'scores'>, day: string) {
   const rows = state.scores.filter(item => item.programme === state.active && item.day <= day)
     .sort((a, b) => a.day.localeCompare(b.day));
   let last = '', count = 0, best = 0;
@@ -188,21 +200,36 @@ function occurrencesFor(task: Task, date: string, end: string): TaskOccurrence[]
   if (taskOccurs(task, date) && (task.repeat === 'Once' || date <= end) && scheduledDate(task, date) === date) originals.push(date);
   return originals.map(original => ({ task, original, date }));
 }
-export function planOccurrences(state: State, date: string, programmeId = state.active) {
+export function planOccurrences(state: Pick<State, 'active' | 'programmes' | 'tasks'>, date: string, programmeId = state.active) {
   const end = state.programmes.find(row => row.id === programmeId)?.end;
   if (!end) return [];
   return state.tasks.filter(row => row.programme === programmeId)
     .flatMap(task => occurrencesFor(task, date, end))
     .sort((a, b) => (a.task.time || '24:00').localeCompare(b.task.time || '24:00') || a.task.title.localeCompare(b.task.title));
 }
-export function linkedActivities(state: State, task: string, original: string) {
-  return state.records.filter(row => row.plan?.task === task && row.plan.occurrence === original);
+const activityIndex = new WeakMap<RecordItem[], Map<string,RecordItem[]>>();
+export function linkedActivities(state: Pick<State, 'records'>, task: string, original: string) {
+  const rows = state.records;
+  if (!Object.isFrozen(rows)) return rows.filter(row => row.plan?.task === task && row.plan.occurrence === original);
+  let index = activityIndex.get(rows);
+  if (!index) {
+    index = new Map();
+    for (const row of rows) {
+      if (!row.plan) continue;
+      const key = occurrenceKey(row.plan.task,row.plan.occurrence);
+      const existing = index.get(key);
+      if (existing) existing.push(row);
+      else index.set(key,[row]);
+    }
+    activityIndex.set(rows,index);
+  }
+  return index.get(occurrenceKey(task,original)) ?? [];
 }
 export function loggedMinutes(records: RecordItem[]) {
   return records.reduce((total, row) => total + (Number(row.fields.Minutes) || 0), 0);
 }
 export const activityStatus = (minutes: number, target: number): Task['status'] => minutes < target ? 'Partially completed' : 'Completed';
-export function taskStatus(state: State, task: Task, original: string): Task['status'] {
+export function taskStatus(state: Pick<State, 'records' | 'taskLogs'>, task: Task, original: string): Task['status'] {
   const manual = state.taskLogs[occurrenceKey(task.id, original)];
   if (manual) return manual;
   const activities = linkedActivities(state, task.id, original);
@@ -315,9 +342,10 @@ export function cashFlow(state: Pick<State, 'transactions'>, start: string, end:
   return { income, expenses, categories, investments, debtPaid, savingsRate: income ? (income - expenses) / income * 100 : null };
 }
 
-function assertTransactionAccounts(accounts: State['accounts'], tx: Tx) {
-  const from = accounts.find(account => account.id === tx.from);
-  const to = accounts.find(account => account.id === tx.to);
+function assertTransactionAccounts(accounts: State['accounts'] | Map<string, Account>, tx: Tx) {
+  const lookup = (id: string) => accounts instanceof Map ? accounts.get(id) : accounts.find(account => account.id === id);
+  const from = lookup(tx.from);
+  const to = lookup(tx.to);
   const funding = ['Bank', 'Cash', 'Savings', 'Emergency fund', 'Business', 'Other asset'];
   const investment = ['Investment', 'EPF'];
   const liquid = (account?: Account) => !!account && funding.includes(account.type);
@@ -347,27 +375,80 @@ export function validateTransaction(state: Pick<State, 'accounts' | 'transaction
     const previous = state.transactions.filter((row, i) => row.day < tx.day || (row.day === tx.day && (order < 0 || i < order)));
     const before = balances({ ...state, transactions: previous });
     assertRepayment(tx, before);
-    if (tx.type === 'Debt repayment' && enforceReserve) {
+    if (tx.type === 'Debt repayment') {
       const personalCash = state.accounts.reduce((sum, account) =>
         ['Bank', 'Cash', 'Savings', 'Emergency fund'].includes(account.type) ? sum + (before[account.id] ?? 0) : sum, 0);
       const beforeMonthEnd = addDays(tx.day.slice(0, 7) + '-01', 32).slice(0, 7) + '-01';
       const upcoming = state.records.filter(row => row.kind === 'bills' && row.day >= tx.day && row.day < beforeMonthEnd &&
         row.fields.State === 'Unpaid' && row.fields.Essential === 'Yes').reduce((sum, row) => sum + Math.max(0, Number(row.fields['Amount (minor units)']) || 0), 0);
-      if (personalCash - tx.amount < state.reserve + upcoming) throw new Error('This repayment would leave less than your protected reserve and upcoming essential bills.');
+      const shortfall = state.reserve + upcoming - (personalCash - tx.amount);
+      if (shortfall > 0 && enforceReserve) throw new Error('This repayment would leave less than your protected reserve and upcoming essential bills.');
+      return Math.max(0, shortfall);
     }
   }
+  return 0;
 }
 
 export function validateState(input: unknown) {
-  const value = stateSchema.parse(input);
-  for (const list of [value.programmes, value.tasks, value.habits, value.habitLogs, value.scores, value.accounts, value.transactions, value.budgets, value.goals, value.records, value.reminders, value.checkIns]) {
-    if (new Set(list.map(row => row.id)).size !== list.length) throw new Error('Duplicate record identifier.');
+  return checkRelations(stateSchema.parse(input));
+}
+
+// Persisted state is immutable so a failed mutation cannot modify a cached row.
+export function immutable<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) immutable(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+// Called only with a previously validated, frozen snapshot. Parse new rows,
+// then recheck the relationships affected by the changed collections.
+export function validateUpdate(before: State, input: State) {
+  if (!Object.isFrozen(before)) throw new Error('Expected an immutable workspace.');
+  const next = { ...before };
+  for (const key of Object.keys(stateSchema.shape) as (keyof State)[]) {
+    const incoming = input[key];
+    if (before[key] === incoming) continue;
+    const schema = stateSchema.shape[key];
+    if (schema instanceof z.ZodArray && Array.isArray(incoming)) {
+      const old = new Set<object>(before[key] as object[]);
+      const rows = incoming.map(row => old.has(row) ? row : schema.element.parse(row));
+      if (key === 'scoreAudit' && before.scoreAudit.some((item,i) => rows[i] !== item)) {
+        throw new Error('Existing audit revisions are immutable.');
+      }
+      Object.assign(next, { [key]: rows });
+    } else Object.assign(next, { [key]: schema.parse(incoming) });
+  }
+  return immutable(checkRelations(next, before));
+}
+
+function checkRelations(value: State, before?: State) {
+  for (const key of ['programmes','tasks','habits','habitLogs','scores','accounts','transactions','budgets','goals','records','reminders','checkIns'] as const) {
+    const list = value[key];
+    if (list !== before?.[key] && new Set(list.map(row => row.id)).size !== list.length) throw new Error('Duplicate record identifier.');
   }
   const programmeIds = new Set(value.programmes.map(row => row.id));
   if (!programmeIds.has(value.active)) throw new Error('The active programme is missing.');
-  for (const row of [...value.tasks, ...value.habits, ...value.scores, ...value.scoreAudit, ...value.goals, ...value.records, ...value.checkIns]) {
-    if (!programmeIds.has(row.programme)) throw new Error('A record references a missing programme.');
+  for (const key of ['tasks','habits','scores','scoreAudit','goals','records','checkIns'] as const) {
+    if (value.programmes === before?.programmes && value[key] === before[key]) continue;
+    for (const row of value[key]) {
+      if (!programmeIds.has(row.programme)) throw new Error('A record references a missing programme.');
+    }
   }
+  if (value.scores !== before?.scores || value.programmes !== before.programmes) checkScores(value);
+  if (value.tasks !== before?.tasks || value.taskLogs !== before.taskLogs || value.records !== before.records) {
+    checkOccurrences(value, before);
+  }
+  if (value.habitLogs !== before?.habitLogs || value.habits !== before.habits) {
+    const ids = new Set(value.habits.map(h => h.id));
+    for (const link of value.habitLogs) if (!ids.has(link.habit)) throw new Error('A habit log references a missing habit.');
+  }
+  if (value.transactions !== before?.transactions || value.accounts !== before.accounts) checkLedger(value, before);
+  return value;
+}
+
+function checkScores(value: State) {
   const scoreKeys = new Set<string>();
   for (const score of value.scores) {
     const key = JSON.stringify([score.programme, score.day]);
@@ -376,11 +457,15 @@ export function validateState(input: unknown) {
     if (!officialDay(programme, score.day)) throw new Error('An official score falls outside its programme dates.');
     scoreKeys.add(key);
   }
-  const tasks = new Set(value.tasks.map(row => row.id));
+}
+
+function checkOccurrences(value: State, before?: State) {
+  const tasks = new Map(value.tasks.map(row => [row.id,row.programme]));
   for (const key of Object.keys(value.taskLogs)) {
     const separator = key.lastIndexOf(':');
     if (separator < 1 || !tasks.has(key.slice(0, separator)) || !validDay(key.slice(separator + 1))) throw new Error('A task occurrence is invalid.');
   }
+  if (value.records === before?.records && value.tasks === before.tasks) return;
   const activityKeys = new Set<string>();
   const targets = new Map<string, number>();
   for (const record of value.records) {
@@ -388,32 +473,69 @@ export function validateState(input: unknown) {
     const occurrence = occurrenceKey(record.plan.task, record.plan.occurrence);
     const key = occurrence + ':' + record.day;
     const minutes = Number(record.fields.Minutes);
-    if (activityKeys.has(key) || (targets.has(occurrence) && targets.get(occurrence) !== record.plan.target) || !value.tasks.some(row => row.id === record.plan?.task && row.programme === record.programme) ||
+    if (activityKeys.has(key) || (targets.has(occurrence) && targets.get(occurrence) !== record.plan.target) || tasks.get(record.plan.task) !== record.programme ||
       !Object.values(activityKinds).some(kind => kind === record.kind) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
       throw new Error('A linked activity is invalid or duplicated.');
     }
     activityKeys.add(key);
     targets.set(occurrence, record.plan.target);
   }
-  for (const link of value.habitLogs) if (!value.habits.some(habit => habit.id === link.habit)) throw new Error('A habit log references a missing habit.');
-  const running = Object.fromEntries(value.accounts.map(account => [account.id, account.opening]));
-  for (const tx of [...value.transactions].sort((a, b) => a.day.localeCompare(b.day))) {
-    const from = tx.from && !value.accounts.some(account => account.id === tx.from);
-    const to = tx.to && !value.accounts.some(account => account.id === tx.to);
+}
+
+type LedgerEnd = { accounts: Account[]; day: string; balances: Record<string,number> };
+const ledgerEnds = new WeakMap<Tx[], LedgerEnd>();
+
+function checkLedger(value: State, before?: State) {
+  const accounts = new Map(value.accounts.map(row => [row.id,row]));
+  const previous = before?.transactions;
+  const end = previous && ledgerEnds.get(previous);
+  // Only a chronological append can reuse prior validated balances. Replay
+  // historical edits, removals and changes to account openings in full.
+  const append = end && end.accounts === value.accounts && previous &&
+    previous.length < value.transactions.length &&
+    previous.every((row,i) => row === value.transactions[i]) &&
+    value.transactions.slice(previous.length).every(row => row.day >= end.day);
+  const running = append ? {...end.balances} : Object.fromEntries(value.accounts.map(account => [account.id, account.opening]));
+  const ordered = value.transactions.slice(append ? previous.length : 0).sort((a,b)=>a.day.localeCompare(b.day));
+  for (const tx of ordered) {
+    const from = tx.from && !accounts.has(tx.from);
+    const to = tx.to && !accounts.has(tx.to);
     if (from || to || (!tx.from && !tx.to)) throw new Error('A transaction references a missing account.');
-    assertTransactionAccounts(value.accounts, tx);
+    assertTransactionAccounts(accounts, tx);
     if (tx.type === 'Debt repayment' || tx.type === 'Card repayment') assertRepayment(tx, running);
     for (const [account, amount] of postings(tx)) {
       running[account] += amount;
       if (!Number.isSafeInteger(running[account])) throw new Error('An account balance exceeds the supported range.');
     }
   }
-  return value;
+  ledgerEnds.set(value.transactions, { accounts:value.accounts, day:ordered[ordered.length-1]?.day ?? '', balances:running });
+}
+
+// The external file limit must never prevent opening a committed workspace.
+export function readWorkspace(raw: string) {
+  return validateState(JSON.parse(raw));
+}
+
+export function validateRecordMoney(kind: string, fields: Record<string, string>, currency: Currency) {
+  if (kind === 'bills') {
+    const value = fields['Amount (minor units)'];
+    if (!value || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+      throw new Error('Enter a whole bill amount in minor units.');
+    }
+  }
+  const keys = kind === 'businessMoney' ? ['Amount'] : kind === 'experiments' ? ['Cost', 'Realised revenue'] : [];
+  for (const key of keys) if (fields[key]?.trim()) amountMinor(fields[key], currency);
 }
 
 export function parseBackup(raw: string) {
   if (raw.length > 20_000_000) throw new Error('The backup file exceeds 20 MB.');
-  return validateState(JSON.parse(raw));
+  const data = readWorkspace(raw);
+  for (const { kind, fields } of data.records) {
+    if (!Object.hasOwn(modules, kind)) throw new Error('Unknown record type ' + kind);
+    validateFields(kind as ModuleKey, fields);
+    validateRecordMoney(kind, fields, data.currency);
+  }
+  return data;
 }
 
 export function habitHistory(state: Pick<State, 'habitLogs'>, habit: Habit, end: string, days = 28) {

@@ -1,12 +1,14 @@
+import { Page } from '../src/history';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Calendar, Switch, symbols } from '../src/dashboard';
+import { Pressable, View } from 'react-native';
 import { useActions, checkInKinds } from '../src/actions';
 import { addDays, diffDays, labelDate, officialDay, pillars, scorePeriod, statuses, actionableTask, linkedActivities, loggedMinutes, occurrenceKey, planOccurrences, taskSchema, taskStatus, timeSchema, todayKey, uid, validDay, weekday, type Task, type TaskOccurrence } from '../src/domain';
 import { choose, Form, useDialog } from '../src/forms';
-import { useStore } from '../src/store';
+import { useData, useStore } from '../src/store';
 import { GoalCard } from '../src/finance';
-import { displayTime, usePlanner } from '../src/planner';
+import { usePlanner } from '../src/planner';
 import { Badge, Button, Card, Empty, Field, Icon, IconButton, Row, Screen, Section, Segments, Txt, styles, useTheme } from '../src/ui';
 
 export default function Plan() {
@@ -15,16 +17,16 @@ export default function Plan() {
 }
 
 function DailyPlan({ requestedDay }: { requestedDay?: string }) {
-  const data = useStore(state => state.data);
+  const data = useData('active', 'profile', 'programmes', 'tasks', 'records', 'taskLogs');
   const save = useStore(state => state.save);
   const today = todayKey(data.profile.zone);
   const [day, setDay] = useState(requestedDay && validDay(requestedDay) ? requestedDay : today);
-  const [period, setPeriod] = useState('Today');
+  const [period, setPeriod] = useState('Day');
   const [advanced, setAdvanced] = useState(false);
   const actions = useActions();
   const planner = usePlanner();
   const { show } = useDialog();
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
   const isWeek = period === 'Week';
   const weekStart = addDays(day, -((weekday(day) + 6) % 7));
   const dates = isWeek ? Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)) : [day];
@@ -39,41 +41,46 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
       {!!task.notes && <Txt>{task.notes}</Txt>}
       <View style={styles.wrap}>
         {!['Cancelled', 'Excused'].includes(taskStatus(data, task, original)) && <Button label="Log time" onPress={() => planner.log(row)} />}
-        <Button label="Edit task details" mode="secondary" onPress={() => actions.task(date, task)} />
+        {actionableTask(taskStatus(data,task,original)) && <Button label="Move task" mode="secondary" onPress={()=>planner.move(row)}/>}
+        <Button label="Edit task details"  mode="secondary" onPress={() => actions.task(date, task)} />
       </View>
     </Form>);
   };
   if (advanced) return <AdvancedPlan initialDay={day} close={() => setAdvanced(false)} />;
-  return <Screen title="Plan">
-    <Segments options={['Today', 'Week']} value={period} select={value => { setPeriod(value); if (value === 'Today') setDay(today); }} />
-    <View style={styles.between}>
-      <IconButton name="chevron-back" label="Previous period" onPress={() => setDay(addDays(day, isWeek ? -7 : -1))} />
-      <Txt variant="heading" style={{ flex: 1, textAlign: 'center' }}>{isWeek ? labelDate(weekStart) + ' – ' + labelDate(addDays(weekStart, 6)) :
-        labelDate(day, { weekday: 'short', day: 'numeric', month: 'short' })}</Txt>
-      <IconButton name="chevron-forward" label="Next period" onPress={() => setDay(addDays(day, isWeek ? 7 : 1))} />
+  const monthStart = day.slice(0,7)+'-01';
+  const shift = (delta:number) => setDay(period==='Month' ? addDays(monthStart,delta>0?32:-1).slice(0,7)+'-01' : addDays(day,delta*7));
+  return <Screen title="My plan">
+    <View style={[styles.between,{backgroundColor:c.muted,borderRadius:11}]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Previous period" onPress={()=>shift(-1)} style={{padding:12}}><Icon name="chevron-back"/></Pressable>
+      <Pressable accessibilityRole="button" onPress={()=>setPeriod(period==='Month'?'Day':'Month')}><Txt>{labelDate(day,{month:'long',year:'numeric'})} <Icon name="chevron-down" size={16}/></Txt></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Next period" onPress={()=>shift(1)} style={{padding:12}}><Icon name="chevron-forward"/></Pressable>
     </View>
-    {agenda.some(group => group.rows.length) ? <Card>
-      {agenda.filter(group => group.rows.length).map(group => <View key={group.date} style={{ gap: 4 }}>
-        {isWeek && <Txt variant="small" color={c.sub}>{labelDate(group.date, { weekday: 'long', day: 'numeric', month: 'short' })}</Txt>}
-        {group.rows.map((row, i) => {
-          const { task, original } = row;
-          const status = taskStatus(data, task, original);
-          const activity = loggedMinutes(linkedActivities(data, task.id, original));
-          return <View key={task.id + original} style={{ flexDirection: 'row', gap: 9, borderTopWidth: i ? 1 : 0, borderColor: c.line }}>
-            <Txt variant="small" color={c.sub} style={{ width: 62, paddingTop: 15 }}>{displayTime(task.time)}</Txt>
-            <View style={{ paddingTop: 16 }}><Icon name={status === 'Completed' ? 'checkmark-circle' : 'ellipse'} color={c.gold} size={10} /></View>
-            <View style={{ flex: 1 }}>
-              <Row title={task.title} body={activity ? activity + ' min logged · ' + status :
-                [task.minutes ? task.minutes + ' min' : '', status === 'Planned' ? '' : status].filter(Boolean).join(' · ')} onPress={() => openTask(row)} />
-              {actionableTask(status) && <View style={styles.wrap}>
-                <Button label="Move task" mode="text" onPress={() => planner.move(row)} />
-                <Button label={activity ? 'Edit time' : 'Log time'} mode="text" onPress={() => planner.log(row)} />
-              </View>}
-            </View>
-          </View>;
-        })}
-      </View>)}
-    </Card> : <Empty title="No tasks scheduled" body={isWeek ? 'Add something you want to get done this week.' : 'Add a task to start planning this day.'} icon="calendar-outline" />}
+    <Switch options={['Day','Week','Month']} value={period} select={setPeriod}/>
+    <Calendar day={day} month={period==='Month'} select={date=>{setDay(date);setPeriod('Day');}}/>
+    {!isWeek&&<Txt variant="heading" style={{fontSize:26,lineHeight:34}}>{labelDate(day,{weekday:'long',day:'numeric',month:'short'})}</Txt>}
+    {agenda.some(group=>group.rows.length)?agenda.filter(group=>group.rows.length).map(group=><View key={group.date}>
+      {isWeek&&<Txt variant="heading">{labelDate(group.date,{weekday:'long',day:'numeric',month:'short'})}</Txt>}
+      <Page rows={group.rows} render={row=>{
+        const { task, original }=row;
+        const status=taskStatus(data,task,original);
+        const activity=loggedMinutes(linkedActivities(data,task.id,original));
+        const index=status==='Completed'?0:task.pillar==='finance'?3:task.pillar==='discipline'?4:task.pillar==='fitness'?2:1;
+        const color=['#54A24C','#98B651','#DFAC36','#5BA6CD','#A787CF'][index];
+        const backgroundColor=(dark?['#223426','#303522','#382F1C','#20313A','#30293A']:['#E7EED7','#EEEEDB','#FCF0CF','#DFEDF2','#EFE6F6'])[index];
+        return <View key={task.id+original} style={{flexDirection:'row',alignItems:'center',gap:10}}>
+          <Txt style={{width:54,textAlign:'right'}}>{task.time||'Any'}</Txt>
+          <View style={{alignSelf:'stretch',justifyContent:'center',alignItems:'center',width:16}}>
+            <View style={{position:'absolute',width:2,top:0,bottom:0,backgroundColor:c.line}}/>
+            <View style={{width:15,height:15,borderRadius:8,backgroundColor:color}}/>
+          </View>
+          <View style={{flex:1,backgroundColor,borderRadius:13,marginVertical:11,minHeight:70,justifyContent:'center',paddingHorizontal:10}}>
+            <Row title={task.title} icon={/lunch|dinner|breakfast/i.test(task.title)?'restaurant-outline':symbols[task.pillar]} body={activity?activity+' min logged · '+status:status==='Completed'?'Completed ✓':[task.minutes?task.minutes+' min':'',status==='Planned'?'':status].filter(Boolean).join(' · ')}
+              onPress={()=>openTask(row)} end={<View/>}/>
+          </View>
+        </View>;
+      }}/>
+    </View>):<Empty title="No tasks scheduled" body="Add a task to start planning." icon="calendar-outline"/>}
+    {day!==today&&<Button label="Today" mode="secondary" onPress={()=>{setDay(today);setPeriod('Day');}}/>}
     <Button label="Add task" mode="text" icon="add" onPress={() => actions.task(day)} />
     <Card><Row title="Goals & routines" icon="flag-outline" onPress={() => setAdvanced(true)} /></Card>
   </Screen>;
@@ -81,7 +88,7 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
 
 const ranges = ['Day', 'Week', 'Month', 'Quarter', 'Year', 'Roadmap'];
 function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => void }) {
-  const data = useStore(state => state.data);
+  const data = useData('active', 'profile', 'programmes', 'tasks', 'records', 'taskLogs', 'scores', 'habits', 'habitLogs', 'goals');
   const save = useStore(state => state.save);
   const today = todayKey(data.profile.zone);
   const [date, setDate] = useState(initialDay);
@@ -103,6 +110,9 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
   const end = range === 'Week' ? addDays(week, 6) : range === 'Month' ? addDays(nextMonth, -1) : range === 'Quarter' ? quarterEnd : range === 'Year' ? programme.end : day;
   const days = Array.from({ length: ['Day', 'Week', 'Month'].includes(range) ? Math.max(0, diffDays(start, end) + 1) : 0 }, (_, i) => addDays(start, i));
   const actual = days.flatMap(date => planOccurrences(data, date).filter(({ task }) => task.title.toLowerCase().includes(search.toLowerCase())));
+  const perDay = new Map<string,number>();
+  for (const item of actual) perDay.set(item.date,(perDay.get(item.date)??0)+1);
+  const logs = new Map(data.habitLogs.filter(row=>row.day===day).map(row=>[row.habit,row]));
   const habits = data.habits.filter(item => item.programme === data.active && item.start <= day && item.weekdays.includes(weekday(day)));
   const roadmap = data.records.filter(row => row.programme === data.active && ['roadmap', 'schedule'].includes(row.kind) &&
     (range === 'Roadmap' || row.day >= start && row.day <= end)).filter(row => row.title.toLowerCase().includes(search.toLowerCase())).sort((a, b) => a.day.localeCompare(b.day));
@@ -149,7 +159,7 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
       </View>
     </Card>
     {range === 'Month' && <View style={styles.grid}>{days.map(item => {
-      const count = actual.filter(row => row.date === item).length;
+      const count = perDay.get(item) ?? 0;
       return <Card key={item} onPress={() => { setDate(item); setRange('Day'); }} label={labelDate(item)} style={{ flexBasis: '12%', flexGrow: 1, padding: 5, alignItems: 'center', borderColor: item === day ? c.gold : c.line }}>
         <Txt variant="small">{item.slice(-2)}</Txt><Txt variant="label" color={count ? c.gold : c.sub}>{count || '·'}</Txt>
       </Card>;
@@ -157,19 +167,19 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
     <Field label="Search plan" value={search} onChangeText={setSearch} placeholder="Search tasks and milestones" />
     {['Day', 'Week', 'Month'].includes(range) && <>
       <Section title="Scheduled tasks" action={<Button label="New task" mode="text" icon="add" onPress={() => actions.task(day)} />} />
-      {actual.length ? <Card>{actual.map(row => { const { task, date, original } = row; return <Row key={task.id + original} title={task.title} body={[range !== 'Day' ? labelDate(date) : '', task.time, pillars[task.pillar].short, taskStatus(data, task, original)].filter(Boolean).join(' · ')}
-          icon="calendar-outline" onPress={() => changeOccurrence(row)} />; })}</Card> :
+      {actual.length ? <Card><Page key={start+range+search} rows={actual} render={row => { const { task, date, original } = row; return <Row key={task.id + original} title={task.title} body={[range !== 'Day' ? labelDate(date) : '', task.time, pillars[task.pillar].short, taskStatus(data, task, original)].filter(Boolean).join(' · ')}
+          icon="calendar-outline" onPress={() => changeOccurrence(row)} />; }}/></Card> :
         <Empty title="No scheduled tasks" body="Add a task, start time and repeat pattern to build your schedule." icon="calendar-outline" />}
     </>}
     {range === 'Day' && <>
       <Section title="Daily habits" action={<Button label="New habit" mode="text" icon="add" onPress={() => actions.habit(day)} />} />
-      {habits.length > 0 ? <Card>{habits.map(habit => {
-        const log = data.habitLogs.find(row => row.habit === habit.id && row.day === day);
+      {habits.length > 0 ? <Card><Page key={day} rows={habits} render={habit => {
+        const log = logs.get(habit.id);
         return <Row key={habit.id} title={habit.title} body={log?.reason || log?.status || pillars[habit.pillar].short}
           icon={log?.status === 'Complete' ? 'checkmark-circle' : 'ellipse-outline'}
           color={log?.status === 'Complete' ? c.good : c.gold} onPress={() => actions.habitLog(habit, day)}
           endAction={<Button label="Edit" mode="text" onPress={() => actions.habit(day, habit)} />} />;
-      })}</Card> : <Empty title="No habits scheduled" body="Create a habit and choose its active weekdays." />}
+      }}/></Card> : <Empty title="No habits scheduled" body="Create a habit and choose its active weekdays." />}
       <Section title="Accountability" />
       <Card><Row title="Daily performance" body="Log results, partial progress and rest" icon="analytics-outline" onPress={() => actions.score(day)} />
         {checkInKinds.map(kind => <Row key={kind} title={kind} icon="clipboard-outline" onPress={() => actions.checkIn(day, kind)} />)}</Card>
@@ -186,8 +196,8 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
     </Card>}
     {['Quarter', 'Year', 'Roadmap'].includes(range) && <>
       <Section title="Programme milestones" action={<Button label="Add milestone" mode="text" onPress={() => actions.record('roadmap')} />} />
-      {roadmap.length ? <Card>{roadmap.map(row => <Row key={row.id} title={row.title} body={row.fields.Milestones || row.fields.Time || row.fields.Period}
-        icon="map-outline" onPress={() => actions.record(row.kind === 'schedule' ? 'schedule' : 'roadmap', row)} />)}</Card> :
+      {roadmap.length ? <Card><Page key={start+range+search} rows={roadmap} render={row => <Row key={row.id} title={row.title} body={row.fields.Milestones || row.fields.Time || row.fields.Period}
+        icon="map-outline" onPress={() => actions.record(row.kind === 'schedule' ? 'schedule' : 'roadmap', row)} />}/></Card> :
         <Empty title="No milestones in this period" body="Use the roadmap tab to see all seeded programme milestones." />}
     </>}
     <Badge label={data.profile.zone} />

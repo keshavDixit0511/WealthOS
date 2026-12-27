@@ -18,15 +18,15 @@ export async function requestReminderPermission() {
   return result.granted;
 }
 let pending = Promise.resolve();
-export function refreshReminders(state: State) {
+export function refreshReminders(state: Pick<State,'profile'|'reminders'|'reminderPermission'|'quietStart'|'quietEnd'>) {
   pending = pending.catch(() => {}).then(async () => {
     const desired = state.reminderPermission && (await Notifications.getPermissionsAsync()).granted ? reminderPlan(state, new Date()) : [];
-    const identifiers = new Set(desired.map(row => row.reminder.id + ':' + row.day + ':' + row.at));
+    const identifiers = new Map(desired.map(row => [row.reminder.id + ':' + row.day + ':' + row.at,row]));
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     const keep = new Set<string>();
     for (const row of scheduled) {
       if (row.identifier.startsWith('snooze:') && state.reminderPermission) continue;
-      const current = desired.find(item => item.reminder.id + ':' + item.day + ':' + item.at === row.identifier);
+      const current = identifiers.get(row.identifier);
       if (!identifiers.has(row.identifier) || current?.reminder.title !== row.content.title || current?.reminder.route !== row.content.data?.route) {
         await Notifications.cancelScheduledNotificationAsync(row.identifier);
       } else keep.add(row.identifier);

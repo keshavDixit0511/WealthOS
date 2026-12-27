@@ -5,6 +5,6 @@
 - Backups and reports are manual, readable files. Native attachment binaries are intentionally excluded. SQLite integrates with the OS sandbox without additional app-managed database encryption.
 - The browser preview supports most entry and reporting workflows. Native notifications, biometrics, and attachment storage require a mobile build.
 - The notification scheduler maintains a rolling queue. Mobile operating systems control delivery time and background limits. Exact alarms are outside the current permission set.
-- JSON state is validated and committed atomically, using a single native SQLite document. Very large datasets would benefit from per-table indexing and bounded query results.
-- Ledger begins at the configured opening baseline. Historical chart values use those openings for all displayed dates. The app applies no foreign-exchange conversion. Switching to a currency with different precision requires a fresh workspace.
+- SQLite and IndexedDB store indexed rows. Startup, exports and restores still require a complete workspace in memory. Large history searches scan the relevant in-memory collection. On the web, use one active editing tab. A conflicting save is rejected and requires a reload.
+- Ledger begins at the configured opening baseline. Historical chart values use those openings for all displayed dates. The app applies no foreign-exchange conversion. Change currency before entering money. Existing balances and plans cannot be converted in place.
 - Android and iOS SDK behavior can differ. See the release verification recorded in the implementation status.

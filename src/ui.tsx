@@ -12,11 +12,11 @@ import * as Haptics from 'expo-haptics';
 import { useStore } from './store';
 
 const palettes = {
-  dark: { bg: '#101A17', panel: '#192622', muted: '#21322B', line: '#384F45', text: '#EFF6F0', sub: '#B7CBBD', gold: '#A9D3B5', tint: '#304B3E', ink: '#11261B', good: '#9FD7AA', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
-  light: { bg: '#FAF8F3', panel: '#FFFDFA', muted: '#EAF0E9', line: '#D2DBD1', text: '#172823', sub: '#4D6259', gold: '#174638', tint: '#DCEADD', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#EAF0E9', warm: '#F6DFB1', warmText: '#6A400A' },
+  dark: { bg: '#101412', panel: '#1D211F', muted: '#252A26', line: '#393F39', text: '#FFF8E9', sub: '#C5C9BE', gold: '#AAF596', tint: '#32482C', ink: '#11261B', good: '#B6ED91', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
+  light: { bg: '#FCF8F0', panel: '#FEFAF2', muted: '#F0EEDF', line: '#E3DECF', text: '#0C2016', sub: '#4D6259', gold: '#064629', tint: '#E5EED4', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#F0EEDF', warm: '#F6DFB1', warmText: '#6A400A' },
 };
 export type Palette = typeof palettes.dark;
-export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_600SemiBold', bold: 'Manrope_700Bold', heavy: 'Manrope_800ExtraBold', title: 'Fraunces_500Medium' };
+export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_600SemiBold', bold: 'Manrope_700Bold', heavy: 'Manrope_800ExtraBold', title: 'Fraunces_700Bold' };
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export function useTheme() {
   const theme = useStore(state => state.data.profile.theme);
@@ -62,8 +62,8 @@ const text = StyleSheet.create({
   body: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24 },
   small: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 20 },
   label: { fontFamily: fonts.heavy, fontSize: 10, letterSpacing: 1.55, lineHeight: 16 },
-  title: { fontFamily: fonts.title, fontSize: 40, letterSpacing: -1.65, lineHeight: 46 },
-  heading: { fontFamily: fonts.bold, fontSize: 19, letterSpacing: -0.45, lineHeight: 26 },
+  title: { fontFamily: fonts.title, fontSize: 37, letterSpacing: -1.65, lineHeight: 46 },
+  heading: { fontFamily: fonts.title, fontSize: 21, letterSpacing: -0.45, lineHeight: 26 },
   metric: { fontFamily: fonts.heavy, fontSize: 25, letterSpacing: -1, lineHeight: 31, fontVariant: ['tabular-nums'] },
   display: { fontFamily: fonts.title, fontSize: 48, lineHeight: 54, letterSpacing: -1.7 },
 });
@@ -100,7 +100,7 @@ export function Card({ children, style, onPress, label }: { children: ReactNode;
 }
 export function Hero({ children }: { children: ReactNode }) {
   const { c, dark } = useTheme();
-  return <LinearGradient colors={dark ? ['#263C31', '#1B2B24', c.panel] : ['#EAF0E9', '#F5F7F1', c.panel]}
+  return <LinearGradient colors={dark ? ['#263C31', '#1B2B24', c.panel] : ['#F0EEDF', '#F5F7F1', c.panel]}
     start={{ x: 0.08, y: 0 }} end={{ x: 0.9, y: 1 }}
     style={[styles.card, { padding: 20, borderColor: c.line, overflow: 'hidden', borderRadius: 22 }]}>
     <View pointerEvents="none" style={{ position: 'absolute', height: 282, width: 282, borderRadius: 141, borderWidth: 1, borderColor: c.gold + '22', right: -86, top: -108 }} />
@@ -122,14 +122,13 @@ export function Screen({ title, subtitle, action, children, compactTitle }: { ti
   const { c } = useTheme();
   return <ScrollView style={{ flex: 1, backgroundColor: c.bg, display: focused ? 'flex' : 'none' }} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top + 14, paddingBottom: 152 }}>
     <View style={styles.container}>
-      <View style={styles.between}>
+      {!!title && <View style={styles.between}>
         <View style={{ flex: 1 }}>
-          <Txt variant="label" color={c.gold}>WEALTH OS</Txt>
           <Txt variant="title" style={compactTitle && width < 430 ? { fontSize: 33, lineHeight: 40, letterSpacing: -1.45 } : undefined}>{title}</Txt>
           {!!subtitle && <Txt variant="small" color={c.sub} style={{ marginTop: 3 }}>{subtitle}</Txt>}
         </View>
         {action}
-      </View>
+      </View>}
       {children}
     </View>
   </ScrollView>;
@@ -193,10 +192,10 @@ export function Empty({ icon = 'file-tray-outline', title, body }: { icon?: Icon
 export function Progress({ value, color, height = 5 }: { value: number; color?: string; height?: number }) {
   const { c } = useTheme();
   const reduce = useReduceMotion();
-  const [animated] = useState(() => new Animated.Value(0));
+  const [animated] = useState(() => new Animated.Value(Math.max(0, Math.min(1, value))));
   useEffect(() => {
     const target = Math.max(0, Math.min(1, value));
-    if (reduce) { animated.setValue(target); return; }
+    if (reduce || Platform.OS === 'web') { animated.setValue(target); return; }
     const animation = Animated.timing(animated, { toValue: target, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: false });
     animation.start();
     return () => animation.stop();
@@ -215,23 +214,23 @@ export function Ring({ progress, center, label, size = 128, colors }: {
   const reduce = useReduceMotion();
   const radius = size / 2 - 10;
   const length = radius * 2 * Math.PI;
-  const [animated] = useState(() => new Animated.Value(length));
+  const [animated] = useState(() => new Animated.Value(length * (1 - Math.min(1, Math.max(0, progress)))));
   useEffect(() => {
     const target = length * (1 - Math.min(1, Math.max(0, progress)));
-    if (reduce) { animated.setValue(target); return; }
+    if (reduce || Platform.OS === 'web') { animated.setValue(target); return; }
     const animation = Animated.timing(animated, { toValue: target, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: false });
     animation.start();
     return () => animation.stop();
   }, [animated, progress, length, reduce]);
   return <View accessible accessibilityLabel={center + ' ' + label} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
     <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-      <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors?.track ?? c.gold + '2A'} strokeWidth={6} fill="none" />
-      <Circle cx={size / 2} cy={size / 2} r={radius - 12} stroke={colors?.track ?? c.gold + '20'} strokeDasharray="1,5" strokeWidth={2} fill="none" />
-      {progress > 0 && <RingArc cx={size / 2} cy={size / 2} r={radius} stroke={colors?.accent ?? c.gold} strokeWidth={6} strokeLinecap="round" strokeDasharray={length}
+      <Circle cx={size / 2} cy={size / 2} r={radius} stroke={colors?.track ?? c.gold + '2A'} strokeWidth={10} fill="none" />
+      {!!label && <Circle cx={size / 2} cy={size / 2} r={radius - 12} stroke={colors?.track ?? c.gold + '20'} strokeDasharray="1,5" strokeWidth={2} fill="none" />}
+      {progress > 0 && <RingArc cx={size / 2} cy={size / 2} r={radius} stroke={colors?.accent ?? c.gold} strokeWidth={10} strokeLinecap="round" strokeDasharray={length}
         strokeDashoffset={animated as never} rotation={-90} originX={size / 2} originY={size / 2} fill="none" />}
       <Circle cx={size / 2} cy={10} r={3} fill={colors?.accent ?? c.gold} />
     </Svg>
-    <Txt variant="metric" color={colors?.text} style={{ fontSize: size < 100 ? 20 : 30, lineHeight: size < 100 ? 24 : 36 }}>{center}</Txt><Txt variant="label" color={colors?.label ?? c.sub} style={{ fontSize: 8, letterSpacing: 0.85 }}>{label}</Txt>
+    <Txt variant="metric" color={colors?.text} style={{ fontSize: size < 100 ? 20 : 30, lineHeight: size < 100 ? 24 : 36 }}>{center}</Txt>{!!label && <Txt variant="label" color={colors?.label ?? c.sub} style={{ fontSize: 8, letterSpacing: 0.85 }}>{label}</Txt>}
   </View>;
 }
 export function Trend({ values, label, color }: { values: number[]; label: string; color?: string }) {
@@ -253,8 +252,8 @@ export function Trend({ values, label, color }: { values: number[]; label: strin
 }
 export function useWide() { return useWindowDimensions().width >= 800; }
 export const styles = StyleSheet.create({
-  container: { width: '100%', maxWidth: 1060, paddingHorizontal: 19, gap: 17 },
-  card: { padding: 15, borderRadius: 17, borderWidth: 1, gap: 10 },
+  container: { width: '100%', maxWidth: 680, paddingHorizontal: 15, gap: 14 },
+  card: { padding: 14, borderRadius: 15, borderWidth: 1, gap: 10 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 49, gap: 11, paddingVertical: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },

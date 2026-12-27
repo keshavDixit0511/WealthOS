@@ -117,3 +117,19 @@ export function freshWorkspace(day: string, zone: string): State {
     financePlan: { salary: 0, living: 0, sip: 0, reserveMonths: 3, monthlyRepayment: 0, allocation: [40, 30, 20, 10] },
   };
 }
+
+// Re-date only new templates. Stored programmes always retain their original dates.
+export function starterForYear(year: number): State {
+  const base = initialState();
+  const active = 'transformation-' + year;
+  const date = (day: string) => String(year) + day.slice(4);
+  return {
+    ...base, active,
+    programmes: base.programmes.map(row => ({ ...row, id: active, start: date(row.start), end: date(row.end) })),
+    tasks: base.tasks.map(row => ({ ...row, programme: active, day: date(row.day) })),
+    habits: base.habits.map(row => ({ ...row, programme: active, start: (year - 1) + '-12-01' })),
+    records: base.records.map(row => ({ ...row, programme: active, day: date(row.day) })),
+    goals: base.goals.map(row => ({ ...row, programme: active, date: date(row.date) })),
+    reminders: base.reminders.map(row => ({ ...row, day: date(row.day) })),
+  };
+}

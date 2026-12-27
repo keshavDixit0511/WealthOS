@@ -1,5 +1,5 @@
 import { reminderRoutes } from '../src/domain';
-import { Fraunces_500Medium } from '@expo-google-fonts/fraunces';
+import { Fraunces_700Bold } from '@expo-google-fonts/fraunces';
 import { Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
 import { Tabs, useRouter, type Href } from 'expo-router';
@@ -9,9 +9,11 @@ import { ActivityIndicator, AppState, Platform, Pressable, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useActions } from '../src/actions';
 import { DialogProvider, Run, useDialog } from '../src/forms';
+import { readData } from '../src/persistence';
+import { exportFile } from '../src/files';
 import { unlockDevice } from '../src/lock';
 import { onReminderOpen, refreshReminders, requestReminderPermission } from '../src/notify';
-import { useStore } from '../src/store';
+import { useData, useStore } from '../src/store';
 import { PlannerNotice, PlannerProvider } from '../src/planner';
 import { Badge, Button, Card, Icon, Row, Txt, fonts, styles, useTheme, type IconName } from '../src/ui';
 import { ProfileEditor } from './more';
@@ -19,7 +21,8 @@ import { ProfileEditor } from './more';
 const tabNames = [
   { name: 'index', label: 'Home', icon: 'home-outline', active: 'home' },
   { name: 'plan', label: 'Plan', icon: 'calendar-outline', active: 'calendar' },
-  { name: 'insights', label: 'Progress', icon: 'stats-chart-outline', active: 'stats-chart' },
+  { name: 'track', label: 'Track', icon: 'stats-chart-outline', active: 'stats-chart' },
+  { name: 'insights', label: 'Insights', icon: 'trending-up-outline', active: 'trending-up' },
   { name: 'more', label: 'More', icon: 'ellipsis-horizontal', active: 'ellipsis-horizontal' },
 ] as const;
 const routes: readonly string[] = reminderRoutes;
@@ -35,7 +38,7 @@ function Stage({ children }: { children: ReactNode }) {
   </View>;
 }
 export default function Layout() {
-  const [fontsReady, fontError] = useFonts({ Fraunces_500Medium, Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
+  const [fontsReady, fontError] = useFonts({ Fraunces_700Bold, Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   const ready = useStore(state => state.ready);
   const initialize = useStore(state => state.initialize);
   const error = useStore(state => state.error);
@@ -43,22 +46,53 @@ export default function Layout() {
   useEffect(() => { void initialize(); }, [initialize]);
   if (!ready || (!fontsReady && !fontError)) return <Stage>
     <StatusBar style={dark ? 'light' : 'dark'} />
-    {error ? <><Txt variant="heading">Storage could not open</Txt><Txt variant="small">{error}</Txt><Button label="Retry storage" onPress={() => void initialize()} /></> :
+    {error ? <><Txt variant="heading">Storage could not open</Txt><Txt variant="small">Your saved data has not been replaced. A raw recovery file contains private information.</Txt>
+      <Button label="Retry storage" onPress={() => void initialize()} />
+      <Run label="Export raw recovery file" run={async () => {
+        if (Platform.OS !== 'web' && !await unlockDevice()) throw new Error('Authentication required.');
+        const raw = await readData();
+        if (!raw) throw new Error('No saved workspace available.');
+        await exportFile('wealth-os-recovery.json', raw, 'application/json');
+      }} /></> :
       <><ActivityIndicator color={c.gold} /><Txt variant="small" color={c.sub} style={{ textAlign: 'center' }}>Opening WEALTH OS</Txt></>}
   </Stage>;
-  return <PlannerProvider><DialogProvider><Workspace /></DialogProvider></PlannerProvider>;
+  return <PrivacyGate />;
+}
+
+// The gate owns every modal as well as the navigation tree.
+function PrivacyGate() {
+  const locked = useStore(state => state.data.profile.lock);
+  const { c, dark } = useTheme();
+  const [unlocked, setUnlocked] = useState(!locked || Platform.OS === 'web');
+  const [unlockError, setUnlockError] = useState('');
+  const [auth, setAuth] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const subscription = AppState.addEventListener('change', status => {
+      if (status === 'background' && useStore.getState().data.profile.lock) setUnlocked(false);
+    });
+    return () => subscription.remove();
+  }, []);
+  // Keep the dialog descriptor for pending file pickers, but unmount all sensitive views.
+  const blocked = locked && !unlocked;
+  return <PlannerProvider><DialogProvider locked={blocked}>
+    {blocked ? <Stage><StatusBar style={dark ? 'light' : 'dark'} />
+    <Icon name="lock-closed-outline" color={c.gold} /><Txt variant="heading">WEALTH OS is locked</Txt>
+    {!!unlockError && <Txt variant="small" color={c.bad}>{unlockError}</Txt>}
+    <Button label={auth ? 'Authenticating…' : 'Unlock'} disabled={auth} onPress={() => {
+      setAuth(true); setUnlockError(''); void unlockDevice().then(result => { if (result && AppState.currentState !== 'background') setUnlocked(true); else setUnlockError('Authentication cancelled.'); })
+        .catch(error => setUnlockError(String(error.message || error))).finally(() => setAuth(false));
+    }} /></Stage> : <Workspace />}
+  </DialogProvider></PlannerProvider>;
 }
 function Workspace() {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'reminders', 'reminderPermission', 'quietStart', 'quietEnd');
   const save = useStore(state => state.save);
   const actions = useActions();
   const router = useRouter();
   const { show } = useDialog();
   const { c, dark } = useTheme();
   const insets = useSafeAreaInsets();
-  const [unlocked, setUnlocked] = useState(!data.profile.lock || Platform.OS === 'web');
-  const [unlockError, setUnlockError] = useState('');
-  const [auth, setAuth] = useState(false);
   const [notice, setNotice] = useState('');
   const autoOpen = useRef(false);
   const latest = useRef(data);
@@ -66,7 +100,6 @@ function Workspace() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const subscription = AppState.addEventListener('change', appState => {
-      if (appState === 'background' && latest.current.profile.lock) setUnlocked(false);
       if (appState === 'active') void refreshReminders(latest.current).catch(() => setNotice('Reminders could not refresh. Check notification permission in More.'));
     });
     const unsubscribe = onReminderOpen(route => { if (routes.includes(route)) router.navigate(route as Href); });
@@ -81,45 +114,38 @@ function Workspace() {
       show('Welcome to WEALTH OS', <Welcome />);
     }
   }, [data.profile.onboarded, data.profile.lock, show]);
-  if (data.profile.lock && !unlocked) return <Stage><StatusBar style={dark ? 'light' : 'dark'} />
-    <Icon name="lock-closed-outline" color={c.gold} /><Txt variant="heading">WEALTH OS is locked</Txt>
-    {!!unlockError && <Txt variant="small" color={c.bad}>{unlockError}</Txt>}
-    <Button label={auth ? 'Authenticating…' : 'Unlock'} disabled={auth} onPress={() => {
-      setAuth(true); setUnlockError(''); void unlockDevice().then(result => { if (result) setUnlocked(true); else setUnlockError('Authentication cancelled.'); })
-        .catch(error => setUnlockError(String(error.message || error))).finally(() => setAuth(false));
-    }} /></Stage>;
   return <View style={{ flex: 1, backgroundColor: c.bg }}>
     <StatusBar style={dark ? 'light' : 'dark'} />
     {!!notice && <Txt variant="small" color={c.bad} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, backgroundColor: c.panel }}>{notice}</Txt>}
     <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, lazy: true }}
       tabBar={({ state }) => <View style={{ paddingBottom: Math.max(insets.bottom, 7), backgroundColor: c.panel, borderTopColor: c.line, borderTopWidth: 1, alignItems: 'center' }}>
         <View style={{ maxWidth: 600, width: '100%', flexDirection: 'row', paddingHorizontal: 8, paddingTop: 7 }}>
-          {state.routes.filter(route => tabNames.some(tab => tab.name === route.name)).map(route => {
+          {tabNames.map(item => state.routes.find(route => route.name === item.name)!).map(route => {
             const tab = tabNames.find(tab => tab.name === route.name)!;
             const current = state.routes[state.index];
-            const selected = current?.key === route.key || (current?.name === 'track' && route.name === 'more');
+            const selected = current?.key === route.key;
             return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
               onPress={() => { if (current?.key !== route.key) router.navigate((route.name === 'index' ? '/' : '/' + route.name) as Href); }}
-              style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 2, opacity: pressed ? 0.65 : 1, minHeight: 48 })}>
+              style={({ pressed }) => ({ flex: 1, marginHorizontal: 3, borderRadius: 13, backgroundColor: selected ? c.tint : 'transparent', alignItems: 'center', gap: 1, opacity: pressed ? 0.65 : 1, minHeight: 48 })}>
               <View style={{ backgroundColor: selected ? c.tint : 'transparent', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 4 }}>
-                <Icon name={(selected ? tab.active : tab.icon) as IconName} color={selected ? c.gold : c.sub} size={18} />
+                <Icon name={(selected ? tab.active : tab.icon) as IconName} color={selected ? c.gold : c.sub} size={21} />
               </View>
               <Txt variant="small" color={selected ? c.gold : c.sub} style={{ fontSize: 11, lineHeight: 17, fontFamily: fonts.bold }}>{tab.label}</Txt>
             </Pressable>;
           })}
         </View>
       </View>}>
-      <Tabs.Screen name="track" options={{ href: null }} />
+
       {tabNames.map(tab => <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.label }} />)}
     </Tabs>
-    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 61 + Math.max(insets.bottom, 7), width: '100%', maxWidth: 1060, alignSelf: 'center', paddingHorizontal: 19, alignItems: 'flex-end', gap: 9 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 76 + Math.max(insets.bottom, 7), width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 19, alignItems: 'flex-end', gap: 9 }}>
       <PlannerNotice />
       <Pressable accessibilityRole="button" accessibilityLabel="Log activity" onPress={actions.quick}
-        style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 17, flexDirection: 'row', gap: 5, alignItems: 'center',
+        style={({ pressed }) => ({ height: 54, width: 54, flexDirection: 'row', gap: 5, alignItems: 'center',
           justifyContent: 'center', borderRadius: 27, backgroundColor: c.gold, opacity: pressed ? 0.8 : 1,
           shadowColor: '#000000', shadowOpacity: 0.16, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 4 })}>
-        <Icon name="add" size={20} color={c.ink} />
-        <Txt color={c.ink} style={{ fontFamily: fonts.heavy }}>Log</Txt>
+        <Icon name="add" size={30} color={c.ink} />
+
       </Pressable>
     </View>
     {Platform.OS !== 'web' && !data.profile.onboarded && <View style={styles.wrap}>
@@ -129,7 +155,7 @@ function Workspace() {
   </View>;
 }
 function Welcome() {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'programmes', 'active', 'reminderPermission');
   const save = useStore(state => state.save);
   const { show } = useDialog();
   const router = useRouter();

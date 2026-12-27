@@ -12,6 +12,10 @@ export async function importFile() {
   const result = await getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
   if (result.canceled) return null;
   const file = new File(result.assets[0].uri);
-  if (file.size > 20_000_000) throw new Error('The selected file exceeds 20 MB.');
-  return file.text();
+  try {
+    if (file.size > 20_000_000) throw new Error('The selected file exceeds 20 MB.');
+    return await file.text();
+  } finally {
+    if (file.uri.startsWith(Paths.cache.uri) && file.exists) file.delete();
+  }
 }

@@ -10,7 +10,7 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 1. Add a 30-minute Java study session in **Plan**.
 2. If you finish after 25 minutes, use **Log time** to record the actual duration. The linked entry updates the task and the tracker together.
-3. Open **Progress** to see those 25 minutes in your weekly study total.
+3. Open **Insights** to see those 25 minutes in your weekly study total.
 
 If you move tomorrow’s session, the rest of the recurring schedule stays in place.
 
@@ -18,7 +18,7 @@ If you move tomorrow’s session, the rest of the recurring schedule stays in pl
 
 The [Zustand store](./src/store.ts) queues edits so each change starts from the last saved state. It validates the next state with [Zod](./src/domain.ts), writes it to storage and only then updates the UI. If a write fails, the previous state stays visible and the next edit can still run.
 
-- [Native storage](./src/persistence.ts) uses SQLite on Android and iOS. The [web preview](./src/persistence.web.ts) uses browser storage.
+- [Native storage](./src/persistence.ts) uses SQLite on Android and iOS. The [web preview](./src/persistence.web.ts) uses IndexedDB. [Upgrade and recovery](./DATABASE_SCHEMA.md) describes the automatic v1.5 migration. Close older tabs before upgrading.
 - [Core tests](./tests/core.test.mjs) and [storage tests](./tests/storage.test.mjs) cover application logic and persistence.
 
 ## Data and privacy
@@ -36,7 +36,7 @@ npm ci
 npm run web
 ```
 
-The starter programme covers January through December 2027 and defaults to INR and Asia/Kolkata. Enter your opening balances in **Finance → Accounts** before relying on the totals. To restore a local backup, open **More → Backup and restore**.
+The starter programme covers January through December of the current year (2027 at the earliest) and defaults to INR and Asia/Kolkata. Enter your opening balances in **Finance → Accounts** before relying on the totals. To restore a local backup, open **More → Settings → Backup and restore**.
 
 ## Run from source
 

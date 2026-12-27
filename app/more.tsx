@@ -1,16 +1,18 @@
 import { clearAttachments } from '../src/attachments';
-import { useState } from 'react';
+import { listRecovery, readRecovery } from '../src/persistence';
+import { hasMoney, portableData, restoreData } from '../src/safety';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Platform } from 'react-native';
 import { useActions } from '../src/actions';
-import { criteria, currencies, parseBackup, pillarIds, pillars, profileSchema, programmeSchema, reminderRoutes, reminderSchema, todayKey, uid, unitScale, type State } from '../src/domain';
+import { criteria, currencies, parseBackup, pillarIds, pillars, profileSchema, programmeSchema, reminderRoutes, reminderSchema, todayKey, uid, type State } from '../src/domain';
 import { exportFile, importFile } from '../src/files';
 import { choose, Form, input, Run, useDialog } from '../src/forms';
 import { unlockDevice } from '../src/lock';
 import { requestReminderPermission, snooze } from '../src/notify';
 import { freshWorkspace } from '../src/seed';
 import { inQuietHours } from '../src/reminder-plan';
-import { useStore } from '../src/store';
+import { useData, useStore } from '../src/store';
 import { Badge, Button, Card, Row, Screen, Section, Txt, useTheme } from '../src/ui';
 
 export default function More() {
@@ -24,7 +26,7 @@ export default function More() {
   </Screen>;
 }
 function Settings() {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'active', 'programmes', 'scoreAudit', 'reminderPermission');
   const save = useStore(state => state.save);
   const { show } = useDialog();
   const actions = useActions();
@@ -58,19 +60,19 @@ function Settings() {
   </>;
 }
 export function ProfileEditor({ onboarding = false }: { onboarding?: boolean }) {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'currency');
   const save = useStore(state => state.save);
   return <Form fields={[input('name', 'Name'), input('age', 'Age at commencement', { numeric: true }), input('location', 'Location'), input('country', 'Country'),
     input('zone', 'IANA time zone'), choose('theme', ['Dark', 'Light', 'System'], 'Theme'), choose('currency', currencies, 'Currency')]}
     values={{ name: data.profile.name, age: String(data.profile.age), location: data.profile.location, country: data.profile.country, zone: data.profile.zone, theme: data.profile.theme, currency: data.currency }} footer={onboarding ? 'Open dashboard' : 'Save profile'}
     done={values => save(state => {
       const currency = values.currency as State['currency'];
-      if (unitScale(currency) !== unitScale(state.currency)) throw new Error('Changing currency precision requires a new workspace.');
+      if (currency !== state.currency && hasMoney(state)) throw new Error('Changing currency would relabel existing amounts. Start a blank workspace to change currency.');
       return { ...state, currency, profile: profileSchema.parse({ ...state.profile, ...values, age: Number(values.age), onboarded: true }) };
     })} />;
 }
 function ProgrammePicker() {
-  const data = useStore(state => state.data);
+  const data = useData('programmes', 'active');
   const save = useStore(state => state.save);
   const { show, close } = useDialog();
   return <>
@@ -95,7 +97,7 @@ function ProgrammeEditor({ existing }: { existing?: State['programmes'][number] 
     })} />;
 }
 function WeightsEditor() {
-  const data = useStore(state => state.data);
+  const data = useData('weights');
   const save = useStore(state => state.save);
   const { c } = useTheme();
   return <Form fields={criteria.map(item => input(item.id, pillars[item.pillar].short + ' · ' + item.label, { numeric: true }))}
@@ -104,8 +106,8 @@ function WeightsEditor() {
     <Txt variant="small" color={c.sub}>Weights must add up to 100. Recorded scores keep the weights used when they were first saved.</Txt>
   </Form>;
 }
-function NotificationsList() {
-  const data = useStore(state => state.data);
+export function NotificationsList() {
+  const data = useData('reminderPermission', 'quietStart', 'quietEnd', 'reminders');
   const save = useStore(state => state.save);
   const { show } = useDialog();
   const { c } = useTheme();
@@ -124,7 +126,7 @@ function NotificationsList() {
   </>;
 }
 function ReminderEditor({ existing }: { existing?: State['reminders'][number] }) {
-  const data = useStore(state => state.data);
+  const data = useData('profile', 'reminderPermission', 'quietStart', 'quietEnd');
   const save = useStore(state => state.save);
   return <Form fields={[input('title', 'Reminder title'), input('time', 'Time (HH:mm)'), choose('repeat', ['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once'], 'Repeat'),
     input('weekday', 'Weekly day (0 Sun through 6 Sat)', { numeric: true }), input('day', 'One-off date (YYYY-MM-DD)'),
@@ -142,44 +144,65 @@ function ReminderEditor({ existing }: { existing?: State['reminders'][number] })
       await snooze(existing.id, existing.title, existing.route); }} />}
   </Form>;
 }
-function Backup() {
-  const [source, setSource] = useState('');
+function Backup({ selected = '' }: { selected?: string }) {
+  const { show } = useDialog();
+  const [source, setSource] = useState(selected);
+  const [copy, setCopy] = useState<number>();
+  const [copies, setCopies] = useState<Awaited<ReturnType<typeof listRecovery>>>([]);
+  const [error, setError] = useState('');
   const save = useStore(state => state.save);
+  const data = useData('transactions', 'records');
+  const attachments = data.transactions.filter(row => row.attachment).length + data.records.filter(row => row.fields['Local photo']).length;
   const { c } = useTheme();
+  useEffect(() => { void listRecovery().then(setCopies).catch(() => setError('Unable to list recovery copies.')); }, []);
   return <>
-    <Txt variant="small" color={c.sub}>A backup contains your personal data in readable JSON. Keep it in a private location. Restoring replaces the current workspace after confirmation.</Txt>
-    <Run label="Export local backup" run={() => exportFile('wealth-os-backup.json', JSON.stringify(shareableData(useStore.getState().data), null, 2), 'application/json')} />
-    <Run label="Choose backup file" run={async () => { const raw = await importFile(); if (raw !== null) { parseBackup(raw); setSource(raw); } }} />
-    {!!source && <Form fields={[input('confirm', 'Type RESTORE to replace local data')]} footer="Restore backup" done={async values => {
+    <Txt variant="small" color={c.sub}>JSON is readable and excludes photos and receipts. Keep it private. Restore saves your previous workspace locally, keeps your app lock and turns reminders off.</Txt>
+    <Txt variant="small">{Platform.OS === 'web' ? 'Only the most recent previous workspace is retained.' :
+      attachments + ' attachments will stay linked to the recovery copy on this device.'}</Txt>
+    <Run label="Export local backup" run={async () => {
+      const raw = JSON.stringify(portableData(useStore.getState().data));
+      if (new TextEncoder().encode(raw).length > 20_000_000) throw new Error('Too large for a 20 MB portable backup. Your local data is unchanged.');
+      parseBackup(raw);
+      await exportFile('wealth-os-backup.json', raw, 'application/json');
+    }} />
+    <Run label="Choose backup file" run={async () => {
+      setSource(''); setCopy(undefined);
+      const raw = await importFile();
+      if (raw !== null) {
+        parseBackup(raw);
+        show('Backup and restore', <Backup key={uid()} selected={raw} />);
+      }
+    }} />
+    {!!error && <Txt color={c.bad}>{error}</Txt>}
+    {copies.map(item => <Button key={item.id} mode="secondary" label={'Recover · ' + item.saved}
+      onPress={() => { setSource(''); setCopy(item.id); }} />)}
+    {(!!source || copy !== undefined) && <Form key={copy ?? 'external'} fields={[input('confirm', 'Type RESTORE to replace local data')]} footer="Restore backup" done={async values => {
       if (values.confirm !== 'RESTORE') throw new Error('Type RESTORE to continue.');
-      const backup = parseBackup(source);
-      await save(() => ({ ...shareableData(backup), reminderPermission: false, profile: { ...backup.profile, lock: false } }));
-      clearAttachments();
-    }} />}
+      const raw = copy === undefined ? source : await readRecovery(copy);
+      await save(state => restoreData(state, raw, copy !== undefined), copy ?? 'restore');
+    }}>
+      <Txt>{copy === undefined ? 'Selected JSON file' : 'Recovery copy · ' + copies.find(item => item.id === copy)?.saved}</Txt>
+    </Form>}
   </>;
-}
-function shareableData(state: State): State {
-  return { ...state, transactions: state.transactions.map(({ attachment, ...row }) => row),
-    records: state.records.map(row => ({ ...row, fields: Object.fromEntries(Object.entries(row.fields).filter(([key]) => key !== 'Local photo')) })) };
 }
 function DeleteData() {
   const save = useStore(state => state.save);
-  return <Form fields={[input('confirm', 'Type DELETE to erase local data')]} footer="Erase local data" done={async values => {
+  return <Form fields={[input('confirm', 'Type DELETE to erase local data and recovery copies')]} footer="Erase local data" done={async values => {
     if (values.confirm !== 'DELETE') throw new Error('Type DELETE to continue.');
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    await save(() => freshWorkspace(todayKey(zone), zone));
+    await save(() => freshWorkspace(todayKey(zone), zone), 'erase');
     clearAttachments();
   }} />;
 }
 function Baseline() {
-  const data = useStore(state => state.data);
+  const data = useData('records', 'active');
   const actions = useActions();
   const rows = data.records.filter(item => item.kind === 'baseline' && item.programme === data.active);
   return <><Card>{rows.map(row => <Row key={row.id} title={row.title} body={row.fields.Details} onPress={() => actions.record('baseline', row)} />)}</Card>
     <Button label="Add baseline record" icon="add" onPress={() => actions.record('baseline')} /></>;
 }
 function Coach() {
-  const state = useStore(value => value.data);
+  const state = useData('profile','active','scores','tasks');
   const actions = useActions();
   const day = todayKey(state.profile.zone);
   const { c } = useTheme();

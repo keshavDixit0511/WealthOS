@@ -7,12 +7,12 @@ import { Button, Field, Segments, Sheet, Txt, styles, useTheme } from './ui';
 type Dialog = { title: string; content: ReactNode };
 const DialogContext = createContext<{ show: (title: string, content: ReactNode) => void; close: () => void } | null>(null);
 
-export function DialogProvider({ children }: { children: ReactNode }) {
+export function DialogProvider({ children, locked }: { children: ReactNode; locked: boolean }) {
   const [dialog, set] = useState<Dialog | null>(null);
   const close = () => set(null);
   return <DialogContext.Provider value={{ show: (title, content) => set({ title, content }), close }}>
     {children}
-    {dialog && <Sheet key={dialog.title} title={dialog.title} close={close}>{dialog.content}</Sheet>}
+    {!locked && dialog && <Sheet key={dialog.title} title={dialog.title} close={close}>{dialog.content}</Sheet>}
   </DialogContext.Provider>;
 }
 export function useDialog() {

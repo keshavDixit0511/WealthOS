@@ -23,3 +23,10 @@ python preview.py 3000
 # In a separate terminal
 python tests/browser_smoke.py http://127.0.0.1:3000
 ```
+
+## v1.5 migration and performance
+
+- Run `npm test` for SQLite round trips, rollback, invalid links, optimistic revisions, browser quota failures, audit preservation, calendar boundaries, chart parity and repayment validation.
+- Run `npm run benchmark` for the median of seven measured iterations after warmup with 10,000 synthetic transactions. This compares a simulated full validate/serialize/SQLite write with incremental saves and compares repeated daily replay with the single-pass chart. Node in-memory SQLite excludes native bridge, device disk and render costs.
+- Run `npm run build:web`, start `python preview.py 3000`, then run `python tests/browser_smoke.py` and `python tests/browser_migration.py` with Chromium and Playwright installed. The migration test creates an isolated browser profile with 2,000 transactions and 81 study sessions. It checks indexed pages, cross-page search, reload and full exported data.
+- Before distributing an APK, upgrade an existing signed v1.4 installation with synthetic attachments, score corrections, same-day repayments and a prior recovery copy. Verify balances, links, audit counts and recovery after restart in airplane mode. Repeat with low storage and check that the original data survives a failed upgrade.
