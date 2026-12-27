@@ -22,7 +22,7 @@ export function useDialog() {
 }
 
 export type FormField = {
-  key: string; label?: string; options?: readonly string[]; numeric?: boolean; multiline?: boolean; placeholder?: string; secret?: boolean;
+  key: string; label?: string; options?: readonly string[]; numeric?: boolean; multiline?: boolean; placeholder?: string; secret?: boolean; suggest?: (values: Partial<Record<string,string>>)=>string|undefined;
 };
 export const input = (key: string, label?: string, extra?: Partial<FormField>): FormField => ({ key, label, ...extra });
 export const choose = (key: string, options: readonly string[], label?: string): FormField => ({ key, options, label });
@@ -50,12 +50,16 @@ export function Form({ fields, values = {}, done, remove, footer = 'Save', child
   const [removing, setRemoving] = useState(false);
   return <>
     {children}
-    {fields.filter(field => !visible || visible(field, watched)).map(field => <Controller key={field.key} control={control} name={field.key} defaultValue={values[field.key] ?? field.options?.[0] ?? ''}
+    {fields.filter(field => !visible || visible(field, watched)).map(field => {
+      const suggestion=field.suggest?.(watched);
+      return <Controller key={field.key} control={control} name={field.key} defaultValue={values[field.key] ?? field.options?.[0] ?? ''}
       render={({ field: item }) => field.options ?
         <View style={{ gap: 6 }}><Txt variant="small" color={c.sub}>{field.label ?? field.key}</Txt>
           <Segments options={field.options} value={item.value ?? ''} select={item.onChange} /></View> :
-        <Field label={field.label ?? field.key} placeholder={field.placeholder} multiline={field.multiline} keyboardType={field.numeric ? 'decimal-pad' : 'default'}
-          secureTextEntry={field.secret} value={item.value ?? ''} onBlur={item.onBlur} onChangeText={item.onChange} />} />)}
+        <><Field label={field.label ?? field.key} placeholder={field.placeholder} multiline={field.multiline} keyboardType={field.numeric ? 'decimal-pad' : 'default'}
+          secureTextEntry={field.secret} value={item.value ?? ''} onBlur={item.onBlur} onChangeText={item.onChange} />
+        {!!suggestion && suggestion!==item.value&&<Button label={'Use previous category · '+suggestion} mode="text" onPress={()=>item.onChange(suggestion)}/>}</>} />;
+    })}
     {!!error && <Txt variant="small" color={c.bad} style={{ paddingVertical: 4 }} >{error}</Txt>}
     <Button label={formState.isSubmitting ? 'Saving…' : footer} icon="checkmark" disabled={formState.isSubmitting || removing}
       onPress={() => void handleSubmit(async fields => {

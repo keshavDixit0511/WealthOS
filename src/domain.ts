@@ -1,3 +1,5 @@
+import { addDays, diffDays } from './dates.ts';
+import { cashWindow, personal } from './commitments.ts';
 import { modules, validateFields, type ModuleKey } from './catalog.ts';
 import { z } from 'zod';
 
@@ -86,8 +88,28 @@ const businessPlanSchema = z.object({
   capital: uint, lossLimit: uint, weeklyMinutes: z.number().int().min(1).max(10080),
   weights: z.array(z.number().min(0).max(100)).length(8).refine(weights => Math.abs(weights.reduce((sum, value) => sum + value, 0) - 100) < 0.0001, 'Opportunity weights must total 100.'),
 });
+export const scheduleSchema = z.object({
+  id, title: name, category: name, amount: uint.positive(), day: daySchema, account: id,
+  type: z.enum(['Salary','Income','Expense','Subscription','Debt repayment','Investment contribution']),
+  repeat: z.enum(['Monthly','Weekly','Fortnightly','Yearly']),
+  anchor: z.number().int().min(1).max(31), destination: z.string().max(100), essential: z.boolean(),
+  end: z.union([z.literal(''),daySchema])
+}).refine(r => !r.end || r.end >= r.day, 'End date must follow the next payment.');
+export type Schedule = z.infer<typeof scheduleSchema>;
+export const statementSchema = z.object({
+  account:id, close:daySchema, due:daySchema, balance:uint, minimum:uint, limit:uint.positive()
+}).refine(r=>r.minimum<=r.balance && r.due>r.close, 'Check the minimum amount and due date.');
+export type Statement = z.infer<typeof statementSchema>;
+const planningSchema = z.object({
+  schedules:z.array(scheduleSchema).max(500), statements:z.array(statementSchema),
+  terms:z.array(z.object({account:id,apr:z.number().int().min(0).max(10000),minimum:uint})),
+  bases:z.array(z.object({account:id,day:daySchema,cost:uint})),
+  alert:z.number().int().min(1).max(100), notify:z.boolean(), time:timeSchema
+});
+export type Planning = z.infer<typeof planningSchema>;
+export const defaultPlanning: Planning = {schedules:[],statements:[],terms:[],bases:[],alert:80,notify:false,time:'09:00'};
 export const stateSchema = z.object({
-  version: z.literal(1), profile: profileSchema, currency, active: id, programmes: z.array(programmeSchema).min(1),
+  version: z.literal(1), planning: planningSchema.optional(), profile: profileSchema, currency, active: id, programmes: z.array(programmeSchema).min(1),
   tasks: z.array(taskSchema), taskLogs: z.record(z.string(), z.enum(statuses)), habits: z.array(habitSchema), habitLogs: z.array(habitLogSchema),
   scores: z.array(scoreSchema), scoreAudit: z.array(scoreSchema), rule: id, weights: weightsSchema, checkIns: z.array(checkInSchema),
   accounts: z.array(accountSchema), transactions: z.array(txSchema), budgets: z.array(budgetSchema), reserve: uint,
@@ -122,8 +144,7 @@ export function todayKey(zone: string, now = new Date()) {
   const parts = Object.fromEntries(format.formatToParts(now).map(part => [part.type, part.value]));
   return [parts.year, parts.month, parts.day].join('-');
 }
-export const addDays = (day: string, days: number) => new Date(Date.parse(day + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
-export const diffDays = (start: string, end: string) => (Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000;
+export { addDays, diffDays } from './dates.ts';
 export const weekday = (day: string) => new Date(day + 'T00:00:00Z').getUTCDay();
 export const labelDate = (day: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
   new Date(day + 'T00:00:00Z').toLocaleDateString('en-IN', { ...options, timeZone: 'UTC' });
@@ -368,23 +389,23 @@ function assertRepayment(tx: Tx, before: Record<string, number>) {
   if (tx.amount > -(before[tx.to] ?? 0)) throw new Error('Repayment exceeds the outstanding balance on that date.');
   if (tx.amount > (before[tx.from] ?? 0)) throw new Error('The paying account has insufficient funds on that date.');
 }
-export function validateTransaction(state: Pick<State, 'accounts' | 'transactions' | 'reserve' | 'records'>, tx: Tx, enforceReserve = true) {
+export function validateTransaction(state: Pick<State, 'accounts' | 'transactions' | 'reserve' | 'records' | 'planning'>, tx: Tx, enforceReserve = true) {
   assertTransactionAccounts(state.accounts, tx);
   if (tx.type === 'Debt repayment' || tx.type === 'Card repayment') {
     const order = state.transactions.findIndex(row => row.id === tx.id);
     const previous = state.transactions.filter((row, i) => row.day < tx.day || (row.day === tx.day && (order < 0 || i < order)));
     const before = balances({ ...state, transactions: previous });
     assertRepayment(tx, before);
-    if (tx.type === 'Debt repayment') {
-      const personalCash = state.accounts.reduce((sum, account) =>
-        ['Bank', 'Cash', 'Savings', 'Emergency fund'].includes(account.type) ? sum + (before[account.id] ?? 0) : sum, 0);
-      const beforeMonthEnd = addDays(tx.day.slice(0, 7) + '-01', 32).slice(0, 7) + '-01';
-      const upcoming = state.records.filter(row => row.kind === 'bills' && row.day >= tx.day && row.day < beforeMonthEnd &&
-        row.fields.State === 'Unpaid' && row.fields.Essential === 'Yes').reduce((sum, row) => sum + Math.max(0, Number(row.fields['Amount (minor units)']) || 0), 0);
-      const shortfall = state.reserve + upcoming - (personalCash - tx.amount);
-      if (shortfall > 0 && enforceReserve) throw new Error('This repayment would leave less than your protected reserve and upcoming essential bills.');
-      return Math.max(0, shortfall);
+    const personalCash = state.accounts.reduce((sum, account) =>
+      personal(account.type) ? sum + before[account.id] : sum, 0);
+    const paidFromCash = personal(state.accounts.find(a => a.id === tx.from)!.type);
+    const window = cashWindow({...state, transactions:[...previous,tx,...state.transactions.filter(row=>row.id!==tx.id && row.day>tx.day)]},tx.day);
+    if (window.invalid && enforceReserve) throw new Error('Check unpaid bill amounts and overdue schedules before repaying.');
+    const shortfall = state.reserve + window.essential - personalCash + (paidFromCash ? tx.amount : 0);
+    if (shortfall > 0 && enforceReserve && tx.type === 'Debt repayment') {
+      throw new Error('This repayment would leave less than your protected reserve and essential payments.');
     }
+    return Math.max(0, shortfall);
   }
   return 0;
 }
@@ -435,6 +456,19 @@ function checkRelations(value: State, before?: State) {
     for (const row of value[key]) {
       if (!programmeIds.has(row.programme)) throw new Error('A record references a missing programme.');
     }
+  }
+  if (value.planning && (value.planning !== before?.planning || value.accounts !== before.accounts)) {
+    const {schedules,statements,terms,bases} = value.planning;
+    const accounts = new Map(value.accounts.map(a=>[a.id,a.type]));
+    const matches = (key:string, types:string[])=>types.includes(accounts.get(key) ?? '');
+    if (new Set(schedules.map(s=>s.id)).size !== schedules.length ||
+      [statements,terms,bases].some(list=>new Set(list.map(r=>r.account)).size!==list.length)) throw new Error('Duplicate finance settings.');
+    if (schedules.some(s=> !personal(accounts.get(s.account) ?? '') ||
+      (s.type==='Debt repayment' ? !matches(s.destination,['Loan','Other liability']) :
+       s.type==='Investment contribution' ? !matches(s.destination,['Investment','EPF']) : !!s.destination)) ||
+      statements.some(r=>!matches(r.account,['Credit card'])) ||
+      terms.some(r=>!matches(r.account,['Credit card','Loan','Other liability'])) ||
+      bases.some(r=>!matches(r.account,['Investment','EPF']))) throw new Error('Check the accounts linked to schedules, cards, debts and investments.');
   }
   if (value.scores !== before?.scores || value.programmes !== before.programmes) checkScores(value);
   if (value.tasks !== before?.tasks || value.taskLogs !== before.taskLogs || value.records !== before.records) {

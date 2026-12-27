@@ -42,3 +42,8 @@ yarn-error.*
 
 # Private local configuration
 .env
+
+# Offline signing and build outputs
+*.pass
+*.apk
+*.apk.pending

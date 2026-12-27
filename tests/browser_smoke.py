@@ -137,11 +137,13 @@ with sync_playwright() as pw:
     with page.expect_file_chooser() as picker:
         press("Choose backup file")
     picker.value.set_files({"name": "wealth-os-backup.json", "mimeType": "application/json", "buffer": file.read_bytes()})
+    expect(page.get_by_text("Validation passed", exact=True)).to_be_visible()
     value("Type RESTORE to replace local data", "RESTORE")
     press("Restore backup")
     press("Settings")
     press("Backup and restore")
     press("Recover · Previous browser workspace")
+    expect(page.get_by_text("Validation passed", exact=True)).to_be_visible()
     value("Type RESTORE to replace local data", "RESTORE")
     press("Restore backup")
     press("Settings")

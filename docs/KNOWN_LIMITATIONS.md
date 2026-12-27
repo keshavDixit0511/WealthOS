@@ -8,3 +8,6 @@
 - SQLite and IndexedDB store indexed rows. Startup, exports and restores still require a complete workspace in memory. Large history searches scan the relevant in-memory collection. On the web, use one active editing tab. A conflicting save is rejected and requires a reload.
 - Ledger begins at the configured opening baseline. Historical chart values use those openings for all displayed dates. The app applies no foreign-exchange conversion. Change currency before entering money. Existing balances and plans cannot be converted in place.
 - Android and iOS SDK behavior can differ. See the release verification recorded in the implementation status.
+- v1.6 cash projections depend on manual entries. A schedule produces a pending occurrence for confirmation. Statement data covers the latest cycle per card. Avoid entering a single commitment as both a bill and a schedule. Imported payments require manual reconciliation with schedules.
+- Debt projections assume monthly compounding with fixed minimum payments. Investment performance supports an opening cost, contributions and manual valuations. Withdrawals, dividends, quotes and tax calculations are outside this model.
+- Budget warnings are in-app. Optional bill notifications group by due date and use the existing bounded mobile queue. Delivery depends on system permissions and quiet hours.

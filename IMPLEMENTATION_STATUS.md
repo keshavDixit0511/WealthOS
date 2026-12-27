@@ -14,6 +14,15 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v1.6.0 finance
+
+- Finance adds salary-cycle cash protection, 30/60/90-day forecasts, a dated agenda, recurring payments, subscriptions, local merchant suggestions, optional private payment reminders and per-category alerts in both themes.
+- Credit card statements, repayment comparison and manual investment valuations share the signed ledger. Scheduled entries post only on confirmation. Forecasts and debt scenarios do not change actual balances.
+- Backup exports pass a validation round trip. File and recovery restores show a comparison before confirmation. v1.5 data opens without a database rewrite.
+- Android preview version code 7 uses the v1.5 preview installation ID. The build script checks signer continuity, package identity, alignment and an increasing version code before publishing the local file. Physical-device upgrades and notification delivery still need device testing.
+
+Verification passed for 46 automated tests, strict TypeScript, lint, web and iOS bundle exports, three Chromium workflows and a signed Android release build. A database created by the v1.5 codec and loaded in v1.6 preserved all 10,000 synthetic transactions, balances and the attachment link across a schedule edit and restart. APK inspection confirmed the preview package, matching v1.5 signer, version code 7, ARM64 and x86-64 libraries, and the offline bundle.
+
 ## v1.5.0 database and performance
 
 - Indexed SQLite schema 2 and browser IndexedDB import existing workspaces automatically. The portable JSON format remains version 1. Restore snapshots and same-day posting order are preserved.

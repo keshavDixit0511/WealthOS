@@ -1,11 +1,11 @@
 import { clearAttachments } from '../src/attachments';
 import { listRecovery, readRecovery } from '../src/persistence';
-import { hasMoney, portableData, restoreData } from '../src/safety';
+import { hasMoney, verifiedBackup, backupSummary, restoreData } from '../src/safety';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Platform } from 'react-native';
 import { useActions } from '../src/actions';
-import { criteria, currencies, parseBackup, pillarIds, pillars, profileSchema, programmeSchema, reminderRoutes, reminderSchema, todayKey, uid, type State } from '../src/domain';
+import { criteria, currencies, formatMoney, pillarIds, pillars, profileSchema, programmeSchema, reminderRoutes, reminderSchema, todayKey, uid, type State } from '../src/domain';
 import { exportFile, importFile } from '../src/files';
 import { choose, Form, input, Run, useDialog } from '../src/forms';
 import { unlockDevice } from '../src/lock';
@@ -144,45 +144,42 @@ function ReminderEditor({ existing }: { existing?: State['reminders'][number] })
       await snooze(existing.id, existing.title, existing.route); }} />}
   </Form>;
 }
-function Backup({ selected = '' }: { selected?: string }) {
-  const { show } = useDialog();
-  const [source, setSource] = useState(selected);
-  const [copy, setCopy] = useState<number>();
+function Backup() {
+  const {show}=useDialog();
   const [copies, setCopies] = useState<Awaited<ReturnType<typeof listRecovery>>>([]);
   const [error, setError] = useState('');
-  const save = useStore(state => state.save);
-  const data = useData('transactions', 'records');
-  const attachments = data.transactions.filter(row => row.attachment).length + data.records.filter(row => row.fields['Local photo']).length;
   const { c } = useTheme();
   useEffect(() => { void listRecovery().then(setCopies).catch(() => setError('Unable to list recovery copies.')); }, []);
-  return <>
-    <Txt variant="small" color={c.sub}>JSON is readable and excludes photos and receipts. Keep it private. Restore saves your previous workspace locally, keeps your app lock and turns reminders off.</Txt>
-    <Txt variant="small">{Platform.OS === 'web' ? 'Only the most recent previous workspace is retained.' :
-      attachments + ' attachments will stay linked to the recovery copy on this device.'}</Txt>
-    <Run label="Export local backup" run={async () => {
-      const raw = JSON.stringify(portableData(useStore.getState().data));
-      if (new TextEncoder().encode(raw).length > 20_000_000) throw new Error('Too large for a 20 MB portable backup. Your local data is unchanged.');
-      parseBackup(raw);
-      await exportFile('wealth-os-backup.json', raw, 'application/json');
-    }} />
-    <Run label="Choose backup file" run={async () => {
-      setSource(''); setCopy(undefined);
-      const raw = await importFile();
-      if (raw !== null) {
-        parseBackup(raw);
-        show('Backup and restore', <Backup key={uid()} selected={raw} />);
-      }
-    }} />
-    {!!error && <Txt color={c.bad}>{error}</Txt>}
-    {copies.map(item => <Button key={item.id} mode="secondary" label={'Recover · ' + item.saved}
-      onPress={() => { setSource(''); setCopy(item.id); }} />)}
-    {(!!source || copy !== undefined) && <Form key={copy ?? 'external'} fields={[input('confirm', 'Type RESTORE to replace local data')]} footer="Restore backup" done={async values => {
-      if (values.confirm !== 'RESTORE') throw new Error('Type RESTORE to continue.');
-      const raw = copy === undefined ? source : await readRecovery(copy);
-      await save(state => restoreData(state, raw, copy !== undefined), copy ?? 'restore');
+  function preview(raw:string,copy?:number){
+    const current=useStore.getState().data;
+    const incoming=restoreData(current,raw,copy!==undefined);
+    const a=backupSummary(current),b=backupSummary(incoming);
+    const counts=['accounts','transactions','tasks','habits','records','scores','revisions','schedules','statements','attachments'] as const;
+    show('Restore preview',<Form key={uid()} fields={[input('confirm','Type RESTORE to replace local data')]} footer="Restore backup" done={async values=>{
+      if(values.confirm!=='RESTORE')throw new Error('Type RESTORE to continue.');
+      await useStore.getState().save(state=>{
+        if(state!==current)throw new Error('Your workspace changed. Review the backup again.');
+        return incoming;
+      },copy??'restore');
     }}>
-      <Txt>{copy === undefined ? 'Selected JSON file' : 'Recovery copy · ' + copies.find(item => item.id === copy)?.saved}</Txt>
-    </Form>}
+      <Txt variant="heading" color={c.good}>Validation passed</Txt>
+      <Txt>{copy===undefined?'Selected JSON file':'Local recovery'} · Current → Replacement</Txt>
+      <Card>
+        <Txt>{a.programme} → {b.programme}</Txt>
+        <Txt>Net worth today · {formatMoney(a.net,a.currency)} → {formatMoney(b.net,b.currency)}</Txt>
+        {counts.map(k=><Row key={k} title={k[0].toUpperCase()+k.slice(1)} end={<Txt>{a[k]} → {b[k]}</Txt>}/>)}
+      </Card>
+      <Txt color={c.bad}>This replaces your entire workspace. Your current data will become a recovery copy. The device lock stays unchanged and reminders turn off.</Txt>
+      <Txt variant="small">{copy===undefined?'JSON excludes photos and receipts.':'Attachment counts show local links. Files must still exist on this device.'}</Txt>
+    </Form>);
+  }
+  return <>
+    <Txt variant="small" color={c.sub}>JSON is readable and excludes photos and receipts. Keep it private. Backups are validated before export and restore.</Txt>
+    <Txt variant="small">{Platform.OS === 'web' ? 'Only the most recent previous workspace is retained.' : 'Recovery copies keep local attachment links.'}</Txt>
+    <Run label="Export local backup" run={async()=>exportFile('wealth-os-backup.json',verifiedBackup(useStore.getState().data),'application/json')}/>
+    <Run label="Choose backup file" run={async()=>{const raw=await importFile();if(raw!==null)preview(raw);}}/>
+    {!!error&&<Txt color={c.bad}>{error}</Txt>}
+    {copies.map(item=><Run key={item.id} label={'Recover · '+item.saved} run={async()=>preview(await readRecovery(item.id),item.id)}/>)}
   </>;
 }
 function DeleteData() {

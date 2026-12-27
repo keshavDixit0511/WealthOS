@@ -6,6 +6,10 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 **React Native · Expo Router · TypeScript · Zustand · Zod · SQLite**
 
+## Plan a salary cycle in v1.6
+
+Open **Track → Finance → Cash plan**, add a salary and upcoming payments, and review the next 30, 60 or 90 days. Confirm entries after they post. The [user guide](./docs/USER_GUIDE.md) covers statements, payoff scenarios, returns and backup verification.
+
 ## Try a study session
 
 1. Add a 30-minute Java study session in **Plan**.
@@ -80,6 +84,12 @@ To run the browser version, use `npm run web`. To export static assets, use `npm
 - [User guide](docs/USER_GUIDE.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 - [Future roadmap](docs/ROADMAP.md)
+
+## Signed Android preview update
+
+For the separate v1.5 preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the trusted v1.5 preview APK. Run `bash scripts/build-preview.sh` from the repository root.
+
+The script updates generated Android release files to use `app.wealthos.tracker.preview`, the preview scheme and a versioned launcher label. It verifies the new APK against the previous one and writes the result to the parent directory or `WEALTH_OUTPUT_DIR`. Keep a secure, separate backup of the signing material. The original production package uses a different certificate.
 
 ## Public build profile
 

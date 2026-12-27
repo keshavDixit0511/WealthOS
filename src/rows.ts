@@ -33,7 +33,7 @@ function settings(state: State) {
 export function changes(before: State | null, after: State): Patch[] {
   const result: Patch[] = [];
   const profile = settings(after);
-  if (!before || Object.keys(profile).some((key) => before[key as keyof State] !== profile[key])) {
+  if (!before || before.planning !== after.planning || Object.keys(profile).some((key) => before[key as keyof State] !== profile[key])) {
     result.push({
       table: 'profiles',
       put: [{ id: 'local', position: 0, payload: JSON.stringify(profile) }],

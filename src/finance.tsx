@@ -1,15 +1,19 @@
+import { CashPlan, PlanSettings } from './cash-plan';
+import { Cards, Investments, Payoff } from './portfolio';
+import { cashWindow } from './commitments';
+import { alerts } from './money';
 import { Switch, Emerald } from './dashboard';
 import { budgetPlan, spendable } from './safety';
 import { duplicateDetector, worthHistory } from './analytics';
 import { History, Page } from './history';
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useActions } from './actions';
 import {
   addDays, amountMinor, balances, budgetSchema, cashFlow, formatMoney, goalSchema, labelDate, isExpense, pillars, todayKey,
   txSchema, uid, unitScale, validateTransaction, type State,
 } from './domain';
-import { Button, Badge, Card, Empty, Field, Progress, Row, Section, Txt, styles, useTheme } from './ui';
+import { Icon, Button, Badge, Card, Empty, Field, Progress, Row, Section, Txt, styles, useTheme } from './ui';
 import { Form, Run, input, useDialog } from './forms';
 import { importFile } from './files';
 import { parseCsv } from './transfer';
@@ -28,7 +32,7 @@ export function Ledger({section,set,heading}:Navigation & {heading:ReactNode}) {
     .sort((a,b)=>b.day.localeCompare(a.day)) : transactions,[transactions,search]);
   return <History rows={rows} query={ledgerQuery} filter={search} header={<>
     {heading}
-    <Switch options={['Overview','Activity','Budget']} value={section} select={set}/>
+    <Switch options={['Overview','Activity','Budget','Cash plan']} value={section} select={set}/>
     <View style={styles.wrap}><Button label="New transaction" onPress={() => actions.transaction()} icon="add" />
       <Button label="Import statement CSV" mode="secondary" onPress={() => show('Import statement', <StatementImport />)} /></View>
     <Field label="Search transactions" value={filter} onChangeText={setFilter} placeholder="Merchant, category or type" />
@@ -38,30 +42,42 @@ export function Ledger({section,set,heading}:Navigation & {heading:ReactNode}) {
 }
 
 export function Finance({section,set}:Navigation) {
-  const data = useData('profile', 'accounts', 'transactions', 'records', 'currency', 'reserve', 'financePlan', 'budgets', 'goals', 'active');
+  const data = useData('profile', 'accounts', 'transactions', 'records', 'currency', 'reserve', 'financePlan', 'budgets', 'goals', 'active', 'planning');
   const [month, setMonth] = useState(todayKey(data.profile.zone).slice(0, 7));
   const actions = useActions();
   const { show } = useDialog();
   const { c } = useTheme();
-  const today = todayKey(data.profile.zone);
+  const zone = data.profile.zone;
+  const [instant,tick]=useState(()=>new Date());
+  useEffect(()=>{
+    const timer=setInterval(()=>tick(new Date()),60000);
+    return ()=>clearInterval(timer);
+  },[]);
+  const today = todayKey(zone,instant);
   const selected = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : today.slice(0, 7);
   const start = selected + '-01';
   const end = addDays(addDays(start, 32).slice(0, 7) + '-01', -1);
   const money = (value: number) => formatMoney(value, data.currency);
   const {accounts,transactions} = data;
   const balancesNow = useMemo(()=>balances({accounts,transactions},today),[accounts,transactions,today]);
-  const flow = useMemo(()=>cashFlow({transactions},start,end),[transactions,start,end]);
+  const flow = useMemo(()=>cashFlow({transactions},start,today<end?today:end),[transactions,start,end,today]);
   const plan = data.financePlan;
   const { rows: periodBudget, spending: budgetTotal, previous, surplus } = budgetPlan(data, selected);
-  const debt = data.accounts.filter(row => row.type === 'Loan').reduce((sum, row) => sum - Math.min(balancesNow[row.id], 0), 0);
+  const debt = data.accounts.filter(row => ['Loan','Other liability','Credit card'].includes(row.type)).reduce((sum, row) => sum - Math.min(balancesNow[row.id], 0), 0);
   const emergency = data.accounts.filter(row => row.type === 'Emergency fund').reduce((sum, row) => sum + balancesNow[row.id], 0);
   const cash = data.accounts.filter(row => ['Bank', 'Cash', 'Savings', 'Emergency fund'].includes(row.type)).reduce((sum, row) => sum + balancesNow[row.id], 0);
-  const months = plan.monthlyRepayment > 0 ? Math.ceil(debt / plan.monthlyRepayment) : null;
+
   const goals = data.goals.filter(row => row.programme === data.active && row.pillar === 'finance');
   const history = useMemo(()=>worthHistory({accounts,transactions},today,30),[accounts,transactions,today]);
   const current = history[29];
   const change = history[0]>0 ? (current/history[0]-1)*100 : null;
-  const {available,bills} = spendable(data,today,cash-emergency);
+  const {available,bills,until,payday} = useMemo(()=>{
+    const window=cashWindow(data,today);
+    return {...spendable(data,today,cash-emergency,window),until:window.end,payday:window.payday};
+  },[data,today,cash,emergency]);
+  const insight=useMemo(()=>alerts(data,selected,today),[data,selected,today]);
+  const warnings=insight.budgets.filter(b=>b.warning);
+  const tools=['Cards','Payoff','Investments'];
   const recent = useMemo(()=>{
     const top: State['transactions'] = [];
     for (const tx of transactions) {
@@ -73,7 +89,11 @@ export function Finance({section,set}:Navigation) {
     return top;
   },[transactions,today]);
   return <>
-    <Switch options={['Overview','Activity','Budget']} value={section} select={set}/>
+    <Switch options={['Overview','Activity','Budget','Cash plan']} value={section} select={set}/>
+    {section==='Cash plan'&&<CashPlan today={today} cash={cash-emergency} set={set}/>}
+    {section==='Cards'&&<Cards today={today} values={balancesNow}/>}
+    {section==='Payoff'&&<Payoff today={today} values={balancesNow}/>}
+    {section==='Investments'&&<Investments today={today} values={balancesNow}/>}
     {section === 'Overview' && <>
       <Emerald values={history}>
         <Txt variant="heading" color="#FFF9ED">Net worth</Txt>
@@ -85,16 +105,26 @@ export function Finance({section,set}:Navigation) {
       <Card style={{backgroundColor:c.tint}} label="Safe to spend" onPress={()=>show('Safe to spend',<>
         <Txt>Personal bank, cash and savings · {money(cash-emergency)}</Txt>
         <Txt>Protected reserve · {money(data.reserve)}</Txt>
-        <Txt>Unpaid bills through month end · {money(bills)}</Txt>
-        <Txt>Estimate excludes emergency funds. Include planned payments as bills and mark them paid once posted. Unrecorded obligations are excluded.</Txt>
+        <Txt>Unpaid bills, statements and planned outflows through {until} · {money(bills)}</Txt>
+        <Txt>Emergency funds and expected income are excluded. {payday?'The window includes payday.':'Schedule a salary in Cash plan to use a pay cycle. Until then the window ends this month.'} Only recorded obligations are covered. Mark paid bills promptly.</Txt>
         {available===null&&<Txt>Verify account openings and unpaid bill amounts to see this estimate.</Txt>}
-      </>)}><View style={styles.between}><Txt>Safe to spend  ⓘ</Txt><Txt variant="heading">{available===null?'—':money(available)}</Txt></View></Card>
+      </>)}><View style={styles.between}><Txt>Safe to spend  ⓘ</Txt><Txt variant="heading">{available===null?'—':money(available)}</Txt></View>
+        <Txt variant="small" color={c.sub}>{payday?'Through payday':'Through month end'} · {labelDate(until)} · {money(bills)} committed</Txt>
+      </Card>
+      <View style={styles.between}>{tools.map((t,i)=><Card key={t} label={t} style={{flex:1,padding:10,alignItems:'center',gap:5}} onPress={()=>set(t)}>
+        <Icon name={(['card-outline','trending-down-outline','trending-up-outline'] as const)[i]} color={c.gold}/>
+        <Txt variant="small">{t}</Txt>
+      </Card>)}</View>
       <Card label="Open monthly budget" onPress={()=>set('Budget')}>
         <View style={[styles.between,{flexWrap:'wrap'}]}><Txt variant="heading">{labelDate(start,{month:'long'})} budget</Txt>
           <Txt variant="small">{budgetTotal?money(flow.expenses)+' of '+money(budgetTotal):'Set budget'}</Txt></View>
         <View style={styles.between}><View style={{flex:1}}><Progress height={14} value={budgetTotal?flow.expenses/budgetTotal:0} color={flow.expenses>budgetTotal?c.bad:c.good}/></View>
           <Txt variant="small">{budgetTotal?Math.round(flow.expenses/budgetTotal*100)+'%':'—'}</Txt></View>
       </Card>
+      {!!warnings.length&&<Card label="View budget warnings" onPress={()=>set('Budget')}>
+        <Txt color={c.bad}>{warnings.length} {warnings.length===1?'category has':'categories have'} reached the {insight.threshold}% warning level</Txt>
+        <Txt variant="small">{warnings.map(b=>b.category).join(' · ')}</Txt>
+      </Card>}
       <Card style={{gap:3}}><Section title="Recent activity"/>
         {!recent.length&&<Button label="Add entry" onPress={()=>actions.transaction()} icon="add"/>}
         {recent.map(tx=>{
@@ -121,7 +151,7 @@ export function Finance({section,set}:Navigation) {
       </Card>
       <Card>
         <Section title="Financial execution" action={<Button label="Edit targets" mode="text" onPress={() => show('Financial assumptions', <FinanceSettings />)} />} />
-        <Row title="Personal debt" body={months === null ? 'No repayment planned' : months + ' months of principal only, excluding future interest'} end={<Txt>{money(debt)}</Txt>} />
+        <Row title="Personal debt" body="Compare payoff options including interest" onPress={()=>set('Payoff')} end={<Txt>{money(debt)}</Txt>} />
         <Row title="Protected reserve" end={<Txt>{money(data.reserve)}</Txt>} />
         <Row title="Emergency fund" body={money(plan.living * plan.reserveMonths) + ' target'} end={<Txt>{money(emergency)}</Txt>} />
         <Progress value={plan.living ? emergency / (plan.living * plan.reserveMonths) : 0} />
@@ -144,9 +174,13 @@ export function Finance({section,set}:Navigation) {
       <Field label="Budget month (YYYY-MM)" value={month} onChangeText={setMonth} />
       <Section title="Budget vs actual" action={<Button label="Add category" icon="add" onPress={() => show('Budget category', <BudgetEditor month={selected} />)} />} />
       <Card><Row title="Monthly budget" end={<Txt>{money(budgetTotal)}</Txt>} /><Row title="Logged spending" end={<Txt>{money(flow.expenses)}</Txt>} /></Card>
-      {periodBudget.map(row => <Card key={row.id} onPress={() => show('Budget category', <BudgetEditor month={selected} existing={row} />)}>
-        <View style={styles.between}><Txt>{row.category}</Txt><Txt variant="small" color={c.sub}>{money(flow.categories[row.category] ?? 0)} / {money(row.amount)}</Txt></View>
-        <Progress value={row.amount ? (flow.categories[row.category] ?? 0) / row.amount : 0} />
+      <Card><Row title="Alerts and reminders" body={'Warn at '+insight.threshold+'% of each budget'} icon="notifications-outline" onPress={()=>show('Alerts and reminders',<PlanSettings/>)}/>
+      {!!insight.trends.length&&<><Section title="Top spending"/>
+      {insight.trends.slice(0,3).map(t=><Row key={t.category} title={t.category} body={(t.delta>0?'+':'')+money(t.delta)+' vs '+insight.previous+' through the same day'} end={<Txt>{money(t.amount)}</Txt>}/>)}</>}</Card>
+      {insight.budgets.map(row => <Card key={row.id} onPress={() => show('Budget category', <BudgetEditor month={selected} existing={row} />)}>
+        <View style={styles.between}><Txt>{row.category}</Txt><Txt variant="small" color={c.sub}>{money(row.spent)} / {money(row.amount)}</Txt></View>
+        <Progress value={row.amount ? row.spent / row.amount : row.spent?1:0} />
+        {row.warning&&<Txt variant="small" color={c.bad}>{row.spent>row.amount?money(row.spent-row.amount)+' over budget':money(row.amount-row.spent)+' remaining · warning at '+insight.threshold+'%'}</Txt>}
       </Card>)}
       {!periodBudget.length && !!previous && <Button mode="secondary" label={'Copy budget from ' + previous} onPress={() => show('Copy budget from ' + previous, <Run label="Copy editable categories" run={() => useStore.getState().save(state => {
         if (state.budgets.some(row => row.month === selected)) throw new Error('A budget already exists for this month.');

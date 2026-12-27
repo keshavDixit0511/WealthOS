@@ -1,6 +1,7 @@
+import { merchantCategories } from './money';
 import { AttachmentEditor } from './attachment-editor';
 import { deleteAttachment } from './attachments';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
   accountSchema, addDays, cashFlow, checkInKinds, checkInSchema, criteria, expenseCategories, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
@@ -28,7 +29,7 @@ export function useActions() {
   const { show } = useDialog();
   return {
     task: (day: string, existing?: Task) => show(existing ? 'Edit task' : 'New task', <TaskEditor day={day} existing={existing} />),
-    transaction: (kind?: Tx['type'], existing?: Tx) => show(existing ? 'Edit transaction' : 'New transaction', <TransactionEditor initialType={kind} existing={existing} />),
+    transaction: (kind?: Tx['type'], existing?: Tx, target?: string) => show(existing ? 'Edit transaction' : 'New transaction', <TransactionEditor target={target} initialType={kind} existing={existing} />),
     account: (existing?: string) => show(existing ? 'Edit account' : 'New account', <AccountEditor accountId={existing} />),
     goal: (existing?: Goal) => show(existing ? 'Edit goal' : 'New goal', <GoalEditor existing={existing} />),
     habit: (day: string, existing?: Habit) => show(existing ? 'Edit habit' : 'New habit', <HabitEditor day={day} existing={existing} />),
@@ -69,8 +70,9 @@ function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
   </Form>;
 }
 
-function TransactionEditor({ initialType, existing, quick = false }: { initialType?: Tx['type']; existing?: Tx; quick?: boolean }) {
-  const data = useData('profile', 'currency', 'accounts');
+function TransactionEditor({ initialType, existing, target, quick = false }: { target?: string; initialType?: Tx['type']; existing?: Tx; quick?: boolean }) {
+  const data = useData('profile', 'currency', 'accounts','transactions');
+  const suggest=useMemo(()=>merchantCategories(data.transactions),[data.transactions]);
   const save = useStore(state => state.save);
   const aliases = data.accounts.map((row, i) => row.name + ' · ' + (i + 1));
   const byAlias = (label: string) => data.accounts[aliases.indexOf(label)]?.id ?? '';
@@ -87,17 +89,18 @@ function TransactionEditor({ initialType, existing, quick = false }: { initialTy
     <Form fields={[input('title', 'Merchant or description'), num('amount', 'Amount (' + data.currency + ')'), date(),
       ...(!noFrom ? [choose('from', ['None', ...aliases], 'From account')] : []),
       ...(!noTo ? [choose('to', ['None', ...aliases], 'To account')] : []),
-      input('category', 'Category', { placeholder: expenseCategories.slice(0, 4).join(', ') }), input('subcategory', 'Subcategory'), input('payment', 'Payment method'),
-      choose('essential', yesNo, 'Essential'), choose('recurring', ['No', 'Yes'], 'Recurring'), note()]}
-      visible={field => !quick || expanded || ['title', 'amount', 'from', 'to', 'category'].includes(field.key)}
-      values={{ ...existing, from: existing ? alias(existing.from) : aliases[0] ?? 'None', to: existing ? alias(existing.to) : 'None',
+      input('category', 'Category', { placeholder: expenseCategories.slice(0, 4).join(', '), suggest: v=>!existing && ['Expense','Card purchase'].includes(kind)?suggest(v.title??''):undefined }), input('subcategory', 'Subcategory'), input('payment', 'Payment method'),
+      choose('essential', yesNo, 'Essential'), choose('recurring', ['No', 'Yes'], 'Recurring label only · schedule in Cash plan'), choose('override',['No','Yes'],'Allow a card payment below reserve'), note()]}
+      visible={field => field.key==='override' ? kind==='Card repayment' : !quick || expanded || ['title', 'amount', 'from', 'to', 'category'].includes(field.key)}
+      values={{ ...existing, from: existing ? alias(existing.from) : aliases[0] ?? 'None', to: alias(existing?.to??target),
         day: existing?.day ?? todayKey(data.profile.zone), category: existing?.category ?? 'Miscellaneous',
         amount: existing ? String(existing.amount / unitScale(data.currency)) : '', essential: existing?.essential === false ? 'No' : 'Yes', recurring: existing?.recurring ? 'Yes' : 'No' }}
       done={values => save(state => {
         const tx = txSchema.parse({ ...values, id: existing?.id ?? uid(), type: kind, amount: amountMinor(values.amount, state.currency),
           from: noFrom ? '' : byAlias(values.from), to: noTo ? '' : byAlias(values.to), essential: values.essential === 'Yes',
           recurring: values.recurring === 'Yes', source: existing?.source ?? '', attachment: state.transactions.find(item => item.id === existing?.id)?.attachment });
-        validateTransaction(state, tx);
+        const gap=validateTransaction(state, tx);
+        if (gap && tx.type==='Card repayment' && values.override!=='Yes') throw new Error('This card payment leaves a shortfall of '+formatMoney(gap,state.currency)+' against reserves and essential payments. Review or explicitly allow it.');
         return { ...state, transactions: existing ? replace(state.transactions, tx) : [...state.transactions, tx] };
       })}
       remove={existing ? async () => {
@@ -250,7 +253,7 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
   </Form>;
 }
 function RecordEditor({ kind, existing, prefill, quick = false }: { kind: ModuleKey; existing?: RecordItem; prefill?: Record<string, string>; quick?: boolean }) {
-  const data = useData('profile');
+  const data = useData('profile','currency');
   const save = useStore(state => state.save);
   const [expanded, setExpanded] = useState(false);
   const fields = (modules[kind].fields as ModuleField[]).map((item, i): FormField => {
@@ -258,12 +261,14 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
     if (typeof item === 'string') return input(key, item, { multiline: /notes|evidence|details|lessons|impact|entry|content|milestones/i.test(item) });
     return item.options ? choose(key, ['Unspecified', ...item.options], item.name) : num(key, item.name);
   });
-  return <Form fields={[input('title', 'Title'), date(), ...fields]}
+  return <Form fields={[input('title', 'Title'), date(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f)]}
     visible={field => !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
     values={{ title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
-      ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])) }}
+      ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])),
+    ...(kind==='bills' ? {f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes'}:{}) }}
     done={values => save(state => {
       const raw = Object.fromEntries(fields.map(field => [field.label!, values[field.key] === 'Unspecified' ? '' : values[field.key]]));
+      if(kind==='bills')raw['Amount (minor units)']=String(amountMinor(values.f0,state.currency));
       validateFields(kind, raw);
       validateRecordMoney(kind, raw, state.currency);
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');

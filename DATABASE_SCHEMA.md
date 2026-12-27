@@ -1,5 +1,9 @@
 # Database schema and migrations
 
+## v1.6 financial settings
+
+The optional `planning` field in the profile stores schedules, the latest statement for each card, APRs in integer basis points, payment minimums, opening investment costs and alert preferences. References must point to compatible accounts. Each schedule has a next date and an original day-of-month anchor. Confirming an occurrence advances the cursor and saves a normal ledger transaction in one commit. Skipping only advances the cursor. Old workspaces open with no schedules. Restoring a v1.5 backup clears newer settings absent from the file. SQLite remains at version 2 and JSON at version 1. Avoid reopening v1.6 data in older clients that discard these optional fields.
+
 ## v1.5 storage
 
 The native schema version is 2. Portable JSON retains version 1. The two versions evolve independently. SQLite runs on the device and IndexedDB backs the browser preview. Both use the same row mapping in `src/rows.ts`.

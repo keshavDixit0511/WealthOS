@@ -86,7 +86,7 @@ function PrivacyGate() {
   </DialogProvider></PlannerProvider>;
 }
 function Workspace() {
-  const data = useData('profile', 'reminders', 'reminderPermission', 'quietStart', 'quietEnd');
+  const data = useData('profile', 'reminders', 'reminderPermission', 'quietStart', 'quietEnd', 'accounts','records','transactions','planning');
   const save = useStore(state => state.save);
   const actions = useActions();
   const router = useRouter();
@@ -95,6 +95,9 @@ function Workspace() {
   const insets = useSafeAreaInsets();
   const [notice, setNotice] = useState('');
   const autoOpen = useRef(false);
+  const billLedger=data.planning?.notify && data.transactions;
+  const billRecords=data.planning?.notify && data.records;
+  const billAccounts=data.planning?.notify && data.accounts;
   const latest = useRef(data);
   useEffect(() => { latest.current = data; }, [data]);
   useEffect(() => {
@@ -107,7 +110,7 @@ function Workspace() {
   }, [router]);
   useEffect(() => {
     void refreshReminders(latest.current).then(() => setNotice('')).catch(() => setNotice('Reminders could not refresh. Check notification permission in More.'));
-  }, [data.reminders, data.reminderPermission, data.profile.zone, data.quietStart, data.quietEnd]);
+  }, [data.reminders, data.reminderPermission, data.profile.zone, data.quietStart, data.quietEnd, data.planning, billLedger, billRecords, billAccounts]);
   useEffect(() => {
     if (Platform.OS !== 'web' && !data.profile.onboarded && !autoOpen.current && !data.profile.lock) {
       autoOpen.current = true;

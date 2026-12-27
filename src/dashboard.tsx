@@ -14,7 +14,7 @@ export function Switch({options,value,select}:{options:string[];value:string;sel
     </Pressable>)}
   </View>;
 }
-export function Calendar({day,select,month=false}:{day:string;select:(d:string)=>void;month?:boolean}) {
+export function Calendar({day,select,month=false,marked,min,max}:{day:string;select:(d:string)=>void;month?:boolean;marked?:Set<string>;min?:string;max?:string}) {
   const {c}=useTheme();
   const first=month?day.slice(0,7)+'-01':day;
   const start=addDays(first,-((weekday(first)+6)%7));
@@ -25,9 +25,11 @@ export function Calendar({day,select,month=false}:{day:string;select:(d:string)=
       {Array.from({length:month?6:1},(_,j)=>{
         const d=addDays(start,i+j*7);
         if(month&&addDays(start,j*7)>=end)return null;
-        return <Pressable key={d} accessibilityRole="button" accessibilityLabel={labelDate(d)} accessibilityState={{selected:day===d}} onPress={()=>select(d)}
-          style={{width:37,height:37,borderRadius:11,backgroundColor:d===day?c.gold:'transparent',alignItems:'center',justifyContent:'center',opacity:month&&d.slice(0,7)!==day.slice(0,7)?0.45:1}}>
+        const outside=!!((min&&d<min)||(max&&d>max));
+        return <Pressable disabled={outside} key={d} accessibilityRole="button" accessibilityLabel={labelDate(d)} accessibilityState={{selected:day===d}} onPress={()=>select(d)}
+          style={{width:37,height:37,borderRadius:11,backgroundColor:d===day?c.gold:'transparent',alignItems:'center',justifyContent:'center',opacity:outside?0.25:month&&d.slice(0,7)!==day.slice(0,7)?0.45:1}}>
           <Txt color={d===day?c.ink:c.text}>{Number(d.slice(-2))}</Txt>
+          {marked?.has(d)&&<View style={{position:'absolute',bottom:3,width:5,height:5,borderRadius:3,backgroundColor:d===day?c.ink:c.gold}}/>}
         </Pressable>;
       })}
     </View>)}

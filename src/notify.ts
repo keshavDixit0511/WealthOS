@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
-import type { State } from './domain';
-import { reminderPlan } from './reminder-plan';
+import type { NotificationState } from './reminder-plan';
+import { reminderPlan, withBillReminders } from './reminder-plan';
 
 Notifications.setNotificationHandler({ handleNotification: async () => ({
   shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false,
@@ -18,9 +18,10 @@ export async function requestReminderPermission() {
   return result.granted;
 }
 let pending = Promise.resolve();
-export function refreshReminders(state: Pick<State,'profile'|'reminders'|'reminderPermission'|'quietStart'|'quietEnd'>) {
+export function refreshReminders(state: NotificationState) {
   pending = pending.catch(() => {}).then(async () => {
-    const desired = state.reminderPermission && (await Notifications.getPermissionsAsync()).granted ? reminderPlan(state, new Date()) : [];
+    const now=new Date();
+    const desired = state.reminderPermission && (await Notifications.getPermissionsAsync()).granted ? reminderPlan(withBillReminders(state,now),now) : [];
     const identifiers = new Map(desired.map(row => [row.reminder.id + ':' + row.day + ':' + row.at,row]));
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     const keep = new Set<string>();

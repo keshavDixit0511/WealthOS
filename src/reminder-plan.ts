@@ -1,3 +1,4 @@
+import { cashEvents, type CashData } from './commitments.ts';
 import { addDays, todayKey, weekday, type State } from './domain.ts';
 
 const zonedClock = new Map<string, Intl.DateTimeFormat>();
@@ -65,4 +66,17 @@ export function reminderPlan(
   const first = byReminder.flatMap((rows) => rows.slice(0, 1)).sort((a, b) => a.at - b.at);
   const rest = byReminder.flatMap((rows) => rows.slice(1)).sort((a, b) => a.at - b.at);
   return [...first, ...rest].slice(0, limit);
+}
+
+export type NotificationState = CashData & Parameters<typeof reminderPlan>[0];
+export function withBillReminders(state:NotificationState,now:Date){
+  if(!state.planning?.notify)return state;
+  const today=todayKey(state.profile.zone,now);
+  const {events}=cashEvents(state,today,addDays(today,90));
+  const dates=new Set(events.filter(e=>e.amount<0 && e.day>=today && e.kind!=='Ledger').map(e=>e.day));
+  const bills:State['reminders']=Array.from(dates,day=>({
+    id:'due-'+day,day,time:state.planning!.time,enabled:true,weekday:0,repeat:'Once',
+    title:'Review payments due today',route:'/track?pillar=finance'
+  }));
+  return {...state,reminders:[...state.reminders,...bills]};
 }
