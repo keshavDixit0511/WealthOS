@@ -1,20 +1,21 @@
 # WEALTH OS Android downloads
 
-[Download v1.6.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v1.6.0-android.apk) · [Previous v1.5.0 release](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.5.0-preview.1)
+[Download v1.7.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v1.7.0-android.apk) · [Previous v1.6.0 release](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.6.0-preview.1)
 
-## Upgrade from WEALTH OS 1.5
+## Upgrade from WEALTH OS 1.5 or 1.6
 
-Export a backup from **More → Settings → Backup and restore** before upgrading. Keep photos and receipts separately. Open the signed APK on your phone and choose **Update**. Keep v1.5 installed. If Android refuses to update, check the installed version and signing certificate before proceeding.
+Export a backup from **More → Settings → Backup and restore** and keep photos and receipts separately. Open the APK and choose **Update**. Keep the current app installed.
 
-This build uses the same Android package and signing certificate as the v1.5 preview. The v1.2 app stays separate. Supports Android 7 and later on ARM64 and x86-64. The upgrade has not been tested on a physical phone.
+This preview shares the package ID and signing certificate of the v1.5 and v1.6 previews. The original v1.2 installation stays separate. Supports Android 7 and later on ARM64 and x86-64. Installation over v1.6 and notification delivery still need testing on a physical phone.
 
 ## What's new
 
-- Open **Track → Finance → Cash plan** to schedule paydays, bills and subscriptions, and review 30, 60 and 90-day forecasts. Confirm scheduled transactions after they post.
-- Check the cash available through payday, review budget warnings and set optional payment reminders.
-- Track card statements, compare debt payoff strategies and review investment returns using manual valuations.
-- Preview data and balances before restoring a backup.
+- Review daily capacity, drag tasks to new times and preview a seven-day recovery plan before moving unfinished work.
+- Build routines and manage checklists, dependencies, recurring tasks and deadlines.
+- Start a persistent focus timer from Home. Review focus time, habits and planned versus actual time in **Insights → Productivity**.
+- Match CSV payments to bills and schedules, track partial payments and subscription cancellations, review older card statements and hide finance amounts.
+- Customize Home and configure optional task and timer alerts.
 
-[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/dd8dac4ad8bc55fda81201507b609d4007c5e6bf)
+[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/fc94153a833cc0e9eb486361fbe669c1f3ae8d82)
 
-APK SHA-256 `8900e81a96d3d479badf61f8116ebd47701df6ec86efeb4ae61346e308f8e1c6`
+APK SHA-256 `7ab926b80f2351ddab64601c6f95e414cc63fc6b410c8d7ad45254024711b523`
