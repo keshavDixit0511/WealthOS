@@ -6,7 +6,11 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 **React Native · Expo Router · TypeScript · Zustand · Zod · SQLite**
 
-## Plan a salary cycle in v1.6
+## Plan a week in v1.7
+
+In **Plan**, set daily capacity and review seven-day recovery suggestions. Use **Routines** to prepare repeatable blocks and **Hourly** to move a single occurrence. Start a focus session from Home, then open **Insights → Productivity** to compare planned and actual time. Everything works locally.
+
+## Plan a salary cycle
 
 Open **Track → Finance → Cash plan**, add a salary and upcoming payments, and review the next 30, 60 or 90 days. Confirm entries after they post. The [user guide](./docs/USER_GUIDE.md) covers statements, payoff scenarios, returns and backup verification.
 
@@ -22,7 +26,7 @@ If you move tomorrow’s session, the rest of the recurring schedule stays in pl
 
 The [Zustand store](./src/store.ts) queues edits so each change starts from the last saved state. It validates the next state with [Zod](./src/domain.ts), writes it to storage and only then updates the UI. If a write fails, the previous state stays visible and the next edit can still run.
 
-- [Native storage](./src/persistence.ts) uses SQLite on Android and iOS. The [web preview](./src/persistence.web.ts) uses IndexedDB. [Upgrade and recovery](./DATABASE_SCHEMA.md) describes the automatic v1.5 migration. Close older tabs before upgrading.
+- [Native storage](./src/persistence.ts) uses SQLite on Android and iOS. The [web preview](./src/persistence.web.ts) uses IndexedDB. [Upgrade and recovery](./DATABASE_SCHEMA.md) describes the automatic upgrades through v1.7. Close older tabs before upgrading.
 - [Core tests](./tests/core.test.mjs) and [storage tests](./tests/storage.test.mjs) cover application logic and persistence.
 
 ## Data and privacy

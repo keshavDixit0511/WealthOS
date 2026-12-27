@@ -1,3 +1,5 @@
+import { duration, localClock } from './productivity.ts';
+import { planOccurrences, taskStatus, span, actionableTask } from './domain.ts';
 import { cashEvents, type CashData } from './commitments.ts';
 import { addDays, todayKey, weekday, type State } from './domain.ts';
 
@@ -69,14 +71,72 @@ export function reminderPlan(
 }
 
 export type NotificationState = CashData & Parameters<typeof reminderPlan>[0];
-export function withBillReminders(state:NotificationState,now:Date){
-  if(!state.planning?.notify)return state;
-  const today=todayKey(state.profile.zone,now);
-  const {events}=cashEvents(state,today,addDays(today,90));
-  const dates=new Set(events.filter(e=>e.amount<0 && e.day>=today && e.kind!=='Ledger').map(e=>e.day));
-  const bills:State['reminders']=Array.from(dates,day=>({
-    id:'due-'+day,day,time:state.planning!.time,enabled:true,weekday:0,repeat:'Once',
-    title:'Review payments due today',route:'/track?pillar=finance'
+export function withBillReminders(state: NotificationState, now: Date) {
+  if (!state.planning?.notify) return state;
+  const today = todayKey(state.profile.zone, now);
+  const { events } = cashEvents(state, today, addDays(today, 90));
+  const dates = new Set(events.filter((e) => e.amount < 0 && e.day >= today && e.kind !== 'Ledger').map((e) => e.day));
+  const bills: State['reminders'] = Array.from(dates, (day) => ({
+    id: 'due-' + day,
+    day,
+    time: state.planning!.time,
+    enabled: true,
+    weekday: 0,
+    repeat: 'Once',
+    title: 'Review payments due today',
+    route: '/track?pillar=finance',
   }));
-  return {...state,reminders:[...state.reminders,...bills]};
+  return { ...state, reminders: [...state.reminders, ...bills] };
+}
+
+export type AlertState = NotificationState &
+  Pick<State, 'active' | 'programmes' | 'tasks' | 'taskLogs' | 'prefs' | 'timer'>;
+export type TaskLink = { task: string; original: string; date: string };
+export function alertsForDevice(state: AlertState, now: Date) {
+  type Alert = ReturnType<typeof reminderPlan>[number] & { link?: TaskLink };
+  const normal: Alert[] = reminderPlan(withBillReminders(state, now), now);
+  const extra: Alert[] = [];
+  const zone = state.profile.zone;
+  function add(at: number, id: string, title: string, link?: TaskLink) {
+    if (at <= +now) return;
+    const time = localClock(zone, new Date(at)),
+      day = todayKey(zone, new Date(at));
+    if (inQuietHours(time, state.quietStart, state.quietEnd)) return;
+    extra.push({
+      at,
+      day,
+      link,
+      reminder: { id, day, time, weekday: 0, enabled: true, repeat: 'Once', title, route: link ? '/plan' : '/' },
+    });
+  }
+  const t = state.timer;
+  if (state.prefs?.focusAlerts && t?.since && duration(t)) {
+    const end = t.since + duration(t) - t.elapsed;
+    add(end, 'timer-' + t.id, t.phase === 'Work' ? 'Focus session complete' : 'Break complete');
+    if (t.phase === 'Work' && t.rest) add(end + t.rest * 60000, 'rest-' + t.id, 'Break complete');
+  }
+  if (state.prefs?.alerts) {
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(todayKey(zone, now), i);
+      for (const { task, original } of planOccurrences(state, date)) {
+        if (!task.time || !actionableTask(taskStatus(state, task, original))) continue;
+        const start = zonedTime(date, task.time, zone);
+        const link = { task: task.id, original, date };
+        const id = 'task-' + task.id + original;
+        const title = state.profile.lock || state.prefs.privacy ? 'Planned task' : task.title;
+        if (state.prefs.lead) add(start - state.prefs.lead * 60000, id + '-soon', 'Upcoming · ' + title, link);
+        add(start, id + '-now', 'Start · ' + title, link);
+        add(
+          start + ((task.minutes || task.end ? span(task) : 25) + 5) * 60000,
+          id + '-late',
+          'Overdue · ' + title,
+          link,
+        );
+      }
+      if (extra.length > 120) break;
+    }
+  }
+  // Leave space for check-ins and bills as well as time-sensitive focus alerts.
+  const regular = normal.slice(0, 12);
+  return [...regular, ...[...extra, ...normal.slice(12)].sort((a, b) => a.at - b.at).slice(0, 54 - regular.length)];
 }

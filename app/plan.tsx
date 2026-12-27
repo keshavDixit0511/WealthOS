@@ -1,11 +1,14 @@
+import {Tools,TaskTools} from '../src/organize'
+import {statusChange} from '../src/productivity'
+import {Routines} from '../src/routines'
 import { Page } from '../src/history';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Calendar, Switch, symbols } from '../src/dashboard';
 import { Pressable, View } from 'react-native';
 import { useActions, checkInKinds } from '../src/actions';
-import { addDays, diffDays, labelDate, officialDay, pillars, scorePeriod, statuses, actionableTask, linkedActivities, loggedMinutes, occurrenceKey, planOccurrences, taskSchema, taskStatus, timeSchema, todayKey, uid, validDay, weekday, type Task, type TaskOccurrence } from '../src/domain';
-import { choose, Form, useDialog } from '../src/forms';
+import { addDays, diffDays, labelDate, officialDay, pillars, scorePeriod, statuses, actionableTask, linkedActivities, loggedMinutes, planOccurrences, taskStatus, todayKey, validDay, weekday, type Task, type TaskOccurrence } from '../src/domain';
+import { choose,input, Form, useDialog } from '../src/forms';
 import { useData, useStore } from '../src/store';
 import { GoalCard } from '../src/finance';
 import { usePlanner } from '../src/planner';
@@ -33,16 +36,17 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
   const agenda = dates.map(date => ({ date, rows: planOccurrences(data, date) }));
   const openTask = (row: TaskOccurrence) => {
     const { task, original, date } = row;
-    show(task.title, <Form fields={[choose('status', statuses, 'Task status')]}
+    show(task.title, <Form fields={[choose('status', statuses, 'Task status'),input('reason','Reason for missing or changing the task')]}
       values={{ status: taskStatus(data, task, original) }} done={fields => save(state => {
         if (!state.tasks.some(item => item.id === task.id && item.programme === state.active)) throw new Error('This task is no longer available.');
-        return { ...state, taskLogs: { ...state.taskLogs, [occurrenceKey(task.id, original)]: fields.status as Task['status'] } };
+        return statusChange(state,row,fields.status as Task['status'],fields.reason);
       })}>
+      <TaskTools row={row}/>
       {!!task.notes && <Txt>{task.notes}</Txt>}
       <View style={styles.wrap}>
         {!['Cancelled', 'Excused'].includes(taskStatus(data, task, original)) && <Button label="Log time" onPress={() => planner.log(row)} />}
         {actionableTask(taskStatus(data,task,original)) && <Button label="Move task" mode="secondary" onPress={()=>planner.move(row)}/>}
-        <Button label="Edit task details"  mode="secondary" onPress={() => actions.task(date, task)} />
+        <Button label="Edit task details"  mode="secondary" onPress={() => actions.task(date,data.tasks.find(t=>t.id===task.id))} />
       </View>
     </Form>);
   };
@@ -56,8 +60,9 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
       <Pressable accessibilityRole="button" accessibilityLabel="Next period" onPress={()=>shift(1)} style={{padding:12}}><Icon name="chevron-forward"/></Pressable>
     </View>
     <Switch options={['Day','Week','Month']} value={period} select={setPeriod}/>
-    <Calendar day={day} month={period==='Month'} select={date=>{setDay(date);setPeriod('Day');}}/>
+    <Calendar marked={new Set(Array.from({length:period==='Month'?31:7},(_,i)=>addDays(period==='Month'?monthStart:weekStart,i)).filter(d=>planOccurrences(data,d).length))} day={day} month={period==='Month'} select={date=>{setDay(date);setPeriod('Day');}}/>
     {!isWeek&&<Txt variant="heading" style={{fontSize:26,lineHeight:34}}>{labelDate(day,{weekday:'long',day:'numeric',month:'short'})}</Txt>}
+    {period==='Day'&&<Tools day={day}/>}
     {agenda.some(group=>group.rows.length)?agenda.filter(group=>group.rows.length).map(group=><View key={group.date}>
       {isWeek&&<Txt variant="heading">{labelDate(group.date,{weekday:'long',day:'numeric',month:'short'})}</Txt>}
       <Page rows={group.rows} render={row=>{
@@ -74,7 +79,7 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
             <View style={{width:15,height:15,borderRadius:8,backgroundColor:color}}/>
           </View>
           <View style={{flex:1,backgroundColor,borderRadius:13,marginVertical:11,minHeight:70,justifyContent:'center',paddingHorizontal:10}}>
-            <Row title={task.title} icon={/lunch|dinner|breakfast/i.test(task.title)?'restaurant-outline':symbols[task.pillar]} body={activity?activity+' min logged · '+status:status==='Completed'?'Completed ✓':[task.minutes?task.minutes+' min':'',status==='Planned'?'':status].filter(Boolean).join(' · ')}
+            <Row title={task.title} icon={/lunch|dinner|breakfast/i.test(task.title)?'restaurant-outline':symbols[task.pillar]} body={(task.fixed?'Fixed · ':'')+(task.deadline?(task.deadline<today?'Overdue':'Due '+task.deadline)+' · ':'')+(activity?activity+' min logged · '+status:status==='Completed'?'Completed ✓':[task.minutes?task.minutes+' min':'',status==='Planned'?'':status].filter(Boolean).join(' · '))}
               onPress={()=>openTask(row)} end={<View/>}/>
           </View>
         </View>;
@@ -118,9 +123,9 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
     (range === 'Roadmap' || row.day >= start && row.day <= end)).filter(row => row.title.toLowerCase().includes(search.toLowerCase())).sort((a, b) => a.day.localeCompare(b.day));
   const changeOccurrence = ({ task, original, date }: TaskOccurrence) => show(task.title, <Form fields={[choose('status', statuses, 'Occurrence status')]}
     values={{ status: taskStatus(data, task, original) }}
-    done={fields => save(state => ({ ...state, taskLogs: { ...state.taskLogs, [occurrenceKey(task.id, original)]: fields.status as Task['status'] } }))}>
+    done={fields => save(state=>statusChange(state,{task,date,original},fields.status as Task['status']))}>
     <Txt variant="small" color={c.sub}>{labelDate(date)} · {task.notes || pillars[task.pillar].name}</Txt>
-    <Button label="Edit task details" mode="secondary" onPress={() => actions.task(date, task)} />
+    <Button label="Edit task details" mode="secondary" onPress={() => actions.task(date,data.tasks.find(t=>t.id===task.id))} />
   </Form>);
   const period = scorePeriod(data, start, end);
   return <Screen title="Goals & routines" compactTitle action={<IconButton name="arrow-back" label="Back to plan" onPress={close} />}>
@@ -137,25 +142,7 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
       {!["Year", "Roadmap"].includes(range) && <Field label="Jump to date" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" />}
       <View style={styles.wrap}>
         {!['Year', 'Roadmap'].includes(range) && date !== today && <Button label="Today" mode="text" onPress={() => setDate(today)} />}
-        {range === 'Day' && <Button label="Apply routine" mode="secondary" icon="list-outline" onPress={() => show('Apply routine template',
-          <Form fields={[choose('range', ['Selected day', 'Next seven days'], 'Apply to')]} footer="Add routine tasks" done={values => save(state => {
-            const templates = state.records.filter(row => row.programme === state.active && row.kind === 'schedule');
-            if (!templates.length) throw new Error('Create an editable routine in More → Discipline → Routine templates first.');
-            const dates = Array.from({ length: values.range === 'Selected day' ? 1 : 7 }, (_, i) => addDays(day, i));
-            const tasks = [...state.tasks];
-            for (const date of dates) for (const row of templates) {
-              if (row.fields.Repeat === 'Weekdays' && [0, 6].includes(weekday(date))) continue;
-              if (planOccurrences({ ...state, tasks }, date).some(({ task }) =>
-                (task.title === row.title || (!!row.fields.Time && task.time === row.fields.Time)))) continue;
-              tasks.push(taskSchema.parse({ id: uid(), programme: state.active, title: row.title, notes: row.fields.Notes || '',
-                pillar: 'discipline', day: date, time: timeSchema.safeParse(row.fields.Time).success ? row.fields.Time : '', end: '',
-                repeat: 'Once', status: 'Planned', priority: 'Medium', minutes: 0, actual: 0, eligibility: false, goal: '', dependency: '' }));
-            }
-            if (tasks.length === state.tasks.length) throw new Error('No additional tasks apply to these dates.');
-            return { ...state, tasks };
-          })}>
-            <Txt variant="small" color={c.sub}>Copies editable template items without duplicating planned entries at the same time.</Txt>
-          </Form>)} />}
+        {range === 'Day' && <Button label="Apply routine" mode="secondary" icon="list-outline" onPress={() => show('Routines',<Routines day={day}/>)} />}
       </View>
     </Card>
     {range === 'Month' && <View style={styles.grid}>{days.map(item => {

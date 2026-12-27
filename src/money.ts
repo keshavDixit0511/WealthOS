@@ -19,7 +19,7 @@ export function settle(
   expected: Schedule,
   today: string,
   action: 'post' | 'skip',
-  actual = expected.amount,
+  actual = expected.amount - (expected.paid ?? 0),
   postedDay = today,
 ) {
   const planning = state.planning ?? defaultPlanning;
@@ -28,8 +28,15 @@ export function settle(
     throw new Error('This occurrence changed. Reopen the schedule.');
   const day = nextDue(rule);
   const schedules = planning.schedules.flatMap((r) =>
-    r.id !== rule.id ? [r] : rule.end && day > rule.end ? [] : [{ ...rule, day }],
+    r.id !== rule.id ? [r] : rule.end && day > rule.end ? [] : [{ ...rule, day, paid: undefined }],
   );
+  if (action === 'post' && actual < rule.amount - (rule.paid ?? 0) && ['Expense', 'Subscription'].includes(rule.type)) {
+    schedules.splice(
+      0,
+      schedules.length,
+      ...planning.schedules.map((r) => (r === rule ? { ...r, paid: (rule.paid ?? 0) + actual } : r)),
+    );
+  }
   const next = { ...state, planning: { ...planning, schedules } };
   if (action === 'skip') return next;
   if (postedDay > today) throw new Error('Confirm a payment only after it happens.');

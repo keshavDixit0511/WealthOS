@@ -37,3 +37,9 @@ python tests/browser_smoke.py http://127.0.0.1:3000
 - With the web export served by `preview.py`, run `python tests/browser_finance.py`, `python tests/browser_smoke.py` and `python tests/browser_migration.py`. Each accepts a base URL as its first argument. The finance journey can save synthetic mobile screenshots in a directory supplied as the second argument.
 - Use the signed preview build script in the README. Compare Android IDs, certificate fingerprints, version codes and native ABIs with the v1.5 preview. Check the archive and embedded JavaScript assets.
 - On a physical phone, open v1.5 with synthetic transactions, photos, scores and a lock. Install the signed v1.6 preview as an update. Check all records and attachments, make a scheduled posting in airplane mode and verify it after a force-stop. Test quiet hours and payment reminders with the app backgrounded. Confirm the v1.2 app remains separate.
+
+## v1.7 planning and finance
+
+- Run `npm test` and `npm run benchmark`. The planner workload includes 10,000 tasks and 10,000 focus sessions. The benchmark measures Node calculations without rendering, disk or native bridge costs.
+- Run `python tests/browser_v17.py http://127.0.0.1:3000` and `python tests/browser_planner.py http://127.0.0.1:3000` against the web export alongside the smoke, migration and finance journeys.
+- On a phone, install over the signed v1.6 preview and compare balances, recovery copies, photos, attachments and scores. Test the drag handle with touch and reschedule via notification. Pause a timer, force-stop and relaunch. Let a second interval finish while the phone is locked. Check one saved session, break timing, quiet hours, snooze, denied permissions, offline restart and time-zone changes.

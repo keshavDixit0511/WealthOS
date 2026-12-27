@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { fixture, sample } from './db-fixture.mjs';
-import { addDays, immutable, netWorth, validateState, validateUpdate } from '../src/domain.ts';
+import { planOccurrences, addDays, immutable, netWorth, validateState, validateUpdate } from '../src/domain.ts';
+import { weekReport, dayReport } from '../src/review.ts';
 import { changes, decode } from '../src/rows.ts';
 import { upgrade, commit, readRows } from '../src/sql.ts';
 import { saveWorkspace } from '../src/migration.ts';
@@ -63,3 +64,42 @@ console.log({
 });
 old.db.close();
 fresh.db.close();
+
+const planner = sample(0);
+planner.tasks = Array.from({ length: 10000 }, (_, i) => ({
+  ...planner.tasks[0],
+  id: 'task-' + i,
+  minutes: 25,
+  day: addDays('2027-01-01', i % 365),
+}));
+planner.sessions = planner.tasks.map((t) => ({
+  id: 'session-' + t.id,
+  task: t.id,
+  title: t.title,
+  original: t.day,
+  day: t.day,
+  programme: t.programme,
+  pillar: t.pillar,
+  mode: 'Pomodoro',
+  distractions: [],
+  work: 25,
+  rest: 5,
+  minutes: 25,
+  finished: t.day + 'T09:00:00.000Z',
+}));
+const frozen = immutable(validateState(planner));
+const calendar = () => Array.from({ length: 42 }, (_, i) => planOccurrences(frozen, addDays(end, i - 41)));
+const report = () => Array.from({ length: 12 }, (_, i) => weekReport(frozen, addDays(end, -7 * i)));
+const cold = performance.now();
+const days = calendar();
+const weeks = report();
+const coldMs = performance.now() - cold;
+assert.equal(weeks[0].focus, days.slice(-7).flat().length * 25);
+assert.equal(dayReport(frozen, end), dayReport(frozen, end));
+console.log({
+  tasks: planner.tasks.length,
+  sessions: planner.sessions.length,
+  coldCalendarAndReviewMs: +coldMs.toFixed(3),
+  cachedSixWeekCalendarMs: await median(calendar),
+  cachedTwelveWeekReviewMs: await median(report),
+});

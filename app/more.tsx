@@ -1,3 +1,5 @@
+import {settings} from '../src/productivity'
+import {diagnostics, requestReminderPermission, snooze } from '../src/notify'
 import { clearAttachments } from '../src/attachments';
 import { listRecovery, readRecovery } from '../src/persistence';
 import { hasMoney, verifiedBackup, backupSummary, restoreData } from '../src/safety';
@@ -9,7 +11,6 @@ import { criteria, currencies, formatMoney, pillarIds, pillars, profileSchema, p
 import { exportFile, importFile } from '../src/files';
 import { choose, Form, input, Run, useDialog } from '../src/forms';
 import { unlockDevice } from '../src/lock';
-import { requestReminderPermission, snooze } from '../src/notify';
 import { freshWorkspace } from '../src/seed';
 import { inQuietHours } from '../src/reminder-plan';
 import { useData, useStore } from '../src/store';
@@ -107,7 +108,9 @@ function WeightsEditor() {
   </Form>;
 }
 export function NotificationsList() {
-  const data = useData('reminderPermission', 'quietStart', 'quietEnd', 'reminders');
+  const data = useData('reminderPermission', 'quietStart', 'quietEnd', 'reminders','prefs');
+  const [report,setReport]=useState('')
+  const p=settings(data)
   const save = useStore(state => state.save);
   const { show } = useDialog();
   const { c } = useTheme();
@@ -118,7 +121,12 @@ export function NotificationsList() {
         if (!enabled && !data.reminderPermission) throw new Error('Notification permission was declined.');
         await save(state => ({ ...state, reminderPermission: enabled }));
       }} />}
-    <Button label="Quiet hours" mode="secondary" onPress={() => show('Quiet hours', <Form fields={[input('start', 'Start (HH:mm)'), input('end', 'End (HH:mm)')]}
+    <Button label="Task & focus alerts" mode="secondary" onPress={()=>show('Alert preferences',<Form fields={[choose('task',['Off','On'],'Upcoming, start and overdue'),input('lead','Advance notice (min)',{numeric:true}),choose('focus',['Off','On'],'Focus and break completion'),input('snooze','Snooze minutes',{numeric:true})]}
+    values={{task:p.alerts?'On':'Off',focus:p.focusAlerts?'On':'Off',lead:String(p.lead),snooze:String(p.snooze)}} done={v=>save(s=>({...s,prefs:{...settings(s),alerts:v.task==='On',focusAlerts:v.focus==='On',lead:+v.lead,snooze:+v.snooze}}))}>
+    <Txt>Enable notification permission on your phone. Quiet hours apply to all alerts.</Txt></Form>)}/>
+    <Run label="Check notification status" run={async()=>setReport(await diagnostics())}/>
+    {!!report&&<Txt>{report}</Txt>}
+    <Button label="Quiet hours"  mode="secondary" onPress={() => show('Quiet hours', <Form fields={[input('start', 'Start (HH:mm)'), input('end', 'End (HH:mm)')]}
       values={{ start: data.quietStart, end: data.quietEnd }} done={values => save(state => ({ ...state, quietStart: values.start, quietEnd: values.end }))} />)} />
     <Card>{data.reminders.map(row => <Row key={row.id} title={row.title} body={row.time + ' · ' + row.repeat + ' · ' + (row.enabled ? 'On' : 'Off')}
       icon="notifications-outline" onPress={() => show('Edit reminder', <ReminderEditor existing={row} />)} />)}</Card>
@@ -126,7 +134,8 @@ export function NotificationsList() {
   </>;
 }
 function ReminderEditor({ existing }: { existing?: State['reminders'][number] }) {
-  const data = useData('profile', 'reminderPermission', 'quietStart', 'quietEnd');
+  const data = useData('profile', 'reminderPermission', 'quietStart', 'quietEnd','prefs');
+  const minutes=settings(data).snooze
   const save = useStore(state => state.save);
   return <Form fields={[input('title', 'Reminder title'), input('time', 'Time (HH:mm)'), choose('repeat', ['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once'], 'Repeat'),
     input('weekday', 'Weekly day (0 Sun through 6 Sat)', { numeric: true }), input('day', 'One-off date (YYYY-MM-DD)'),
@@ -138,10 +147,10 @@ function ReminderEditor({ existing }: { existing?: State['reminders'][number] })
     })}
     remove={existing ? () => save(state => ({ ...state, reminders: state.reminders.filter(row => row.id !== existing.id) })) : undefined}>
     {existing && data.reminderPermission && Platform.OS !== 'web' &&
-      <Run label="Remind me in 10 minutes" run={async () => { const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: data.profile.zone })
-        .format(new Date(Date.now() + 600000));
+      <Run label={'Remind me in '+minutes+' minutes'} run={async () => { const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: data.profile.zone })
+        .format(new Date(Date.now() + minutes*60000));
       if (inQuietHours(time, data.quietStart, data.quietEnd)) throw new Error('The snooze would fall during quiet hours.');
-      await snooze(existing.id, existing.title, existing.route); }} />}
+      await snooze(existing.id, existing.title, existing.route,minutes); }} />}
   </Form>;
 }
 function Backup() {
@@ -154,7 +163,7 @@ function Backup() {
     const current=useStore.getState().data;
     const incoming=restoreData(current,raw,copy!==undefined);
     const a=backupSummary(current),b=backupSummary(incoming);
-    const counts=['accounts','transactions','tasks','habits','records','scores','revisions','schedules','statements','attachments'] as const;
+    const counts=['accounts','transactions','tasks','habits','records','scores','revisions','schedules','statements','sessions','routines','events','attachments'] as const;
     show('Restore preview',<Form key={uid()} fields={[input('confirm','Type RESTORE to replace local data')]} footer="Restore backup" done={async values=>{
       if(values.confirm!=='RESTORE')throw new Error('Type RESTORE to continue.');
       await useStore.getState().save(state=>{
@@ -166,7 +175,7 @@ function Backup() {
       <Txt>{copy===undefined?'Selected JSON file':'Local recovery'} · Current → Replacement</Txt>
       <Card>
         <Txt>{a.programme} → {b.programme}</Txt>
-        <Txt>Net worth today · {formatMoney(a.net,a.currency)} → {formatMoney(b.net,b.currency)}</Txt>
+        {!current.prefs?.privacy&&<Txt>Net worth today · {formatMoney(a.net,a.currency)} → {formatMoney(b.net,b.currency)}</Txt>}
         {counts.map(k=><Row key={k} title={k[0].toUpperCase()+k.slice(1)} end={<Txt>{a[k]} → {b[k]}</Txt>}/>)}
       </Card>
       <Txt color={c.bad}>This replaces your entire workspace. Your current data will become a recovery copy. The device lock stays unchanged and reminders turn off.</Txt>

@@ -73,13 +73,13 @@ export function Form({ fields, values = {}, done, remove, footer = 'Save', child
       }} />}
   </>;
 }
-export function Run({ label, run, danger = false }: { label: string; run: () => Promise<void>; danger?: boolean }) {
+export function Run({ label, run, danger = false, success='Done.' }: { success?:string; label: string; run: () => Promise<void>; danger?: boolean }) {
   const { c } = useTheme();
   const [status, set] = useState('');
   const [busy, setBusy] = useState(false);
   return <View style={styles.stack}>
     <Button mode={danger ? 'danger' : 'secondary'} label={busy ? 'Working…' : label} disabled={busy} onPress={() => {
-      setBusy(true); set(''); void run().then(() => set('Done.')).catch(error => set(readable(error))).finally(() => setBusy(false));
+      setBusy(true); set(''); void run().then(() => set(success)).catch(error => set(readable(error))).finally(() => setBusy(false));
     }} />
     {!!status && <Txt color={c.sub} variant="small">{status}</Txt>}
   </View>;

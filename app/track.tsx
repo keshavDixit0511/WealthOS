@@ -1,6 +1,8 @@
+import {PrivacyButton} from '../src/organize'
+import {FocusCard} from '../src/focus'
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { History } from '../src/history';
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useActions } from '../src/actions';
 import { moduleKeys, modules, offerFactors, offerWeights, opportunityFactors, validateFields, weighted, type ModuleKey } from '../src/catalog';
@@ -22,7 +24,7 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
   const [section,set] = useState('Overview');
   const router = useRouter();
   const [module, setModule] = useState<ModuleKey | ''>('');
-  const data = useData('goals', 'active', 'records');
+  const data = useData('goals', 'active', 'records','prefs');
   const actions = useActions();
   const { c } = useTheme();
   const config = pillars[pillar];
@@ -37,14 +39,16 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
     {pillarIds.map(key=><Row key={key} title={pillars[key].short} icon={pillars[key].icon} onPress={()=>{router.setParams({pillar:key});setModule('');close();}}/>)}
   </>)}><Icon name="grid-outline" size={23}/></Pressable>;
   const heading = <View style={styles.between}><Txt variant="title">{config.short}</Txt>{picker}</View>;
+  if(pillar==='finance'&&data.prefs?.privacy)return <Screen title="Finance" action={picker}><Card><Txt>Financial amounts are hidden.</Txt><PrivacyButton/></Card></Screen>
   if (module) return <RecordList key={module} module={module} close={()=>setModule('')} heading={heading}/>;
   if (pillar==='finance' && section==='Activity') return <Ledger section={section} set={set} heading={heading}/>;
   return <Screen title={config.short} action={picker}>
+    {pillar==='finance'&&<PrivacyButton/>}
     {pillar==='finance' && <Finance section={section} set={set}/>}
       {pillar !== 'finance' && <>
         {pillar === 'career' && data.goals.some(row => row.id === 'goal-career' && row.programme === data.active) && <Card><Row title="Career target" body="Plan and track an editable career goal" icon="briefcase-outline" /></Card>}
         {pillar === 'fitness' && <Card><Txt variant="small" color={c.sub}>Log training, recovery and symptoms. Review any provisional lower-body exercise with a qualified professional before progressing to heavy loads.</Txt></Card>}
-        {pillar === 'discipline' && <FocusTimer />}
+        {pillar === 'discipline' && <FocusCard />}
         {pillar === 'business' && <BusinessSummary />}
         <Section title={config.short + ' goals'} action={<Button label="New goal" mode="text" onPress={() => actions.goal()} />} />
         {data.goals.filter(goal => goal.programme === data.active && goal.pillar === pillar).map(goal => <GoalCard key={goal.id} goal={goal} />)}
@@ -127,12 +131,12 @@ function CourseImport() {
     }} />{!!result && <Txt color={c.good}>{result}</Txt>}</>;
 }
 function BusinessSummary() {
-  const data = useData('profile', 'active', 'records', 'businessPlan', 'currency');
+  const data = useData('profile', 'active', 'records', 'businessPlan', 'currency','prefs');
   const today = todayKey(data.profile.zone);
   const { show } = useDialog();
   const plan = data.businessPlan;
   const major = unitScale(data.currency);
-  const money = (value: number) => formatMoney(value, data.currency);
+  const money = (value: number) => data.prefs?.privacy?"••••":formatMoney(value, data.currency);
   const minor = (value: string) => Math.round(Number(value || 0) * major);
   const rows = data.records.filter(row => row.programme === data.active && row.kind === 'businessMoney');
   const total = (type: string) => rows.filter(row => row.fields.Type === type && (type !== 'Revenue' || row.fields.Verification === 'Verified')).reduce((sum, row) => sum + minor(row.fields.Amount), 0);
@@ -167,30 +171,4 @@ function BusinessSettings() {
       capital: amountMinor(values.capital, state.currency), lossLimit: amountMinor(values.loss, state.currency),
       weeklyMinutes: Number(values.minutes), weights: opportunityFactors.map((_, i) => Number(values['factor' + i])),
     } }))} />;
-}
-function FocusTimer() {
-  const [minutes, setMinutes] = useState('25');
-  const [started, setStarted] = useState(0);
-  const [ends, setEnds] = useState(0);
-  const [now, setNow] = useState(Date.now);
-  const actions = useActions();
-  const { c } = useTheme();
-  useEffect(() => {
-    if (!ends) return;
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [ends]);
-  const seconds = ends ? Math.max(0, Math.ceil((ends - now) / 1000)) : (Number(minutes) || 0) * 60;
-  return <Card><Section title="Focus timer" /><Txt variant="metric">{Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, '0')}</Txt>
-    {!ends ? <>
-      <Field label="Focus minutes" keyboardType="number-pad" value={minutes} onChangeText={setMinutes} />
-      <Button label="Start focus" disabled={!Number.isInteger(Number(minutes)) || Number(minutes) < 1 || Number(minutes) > 240} onPress={() => {
-        const start = Date.now(); setStarted(start); setNow(start); setEnds(start + Number(minutes) * 60000);
-      }} />
-    </> : <View style={styles.wrap}><Button label={seconds ? 'Finish and log' : 'Log completed session'} onPress={() => {
-      actions.record('focus', undefined, { title: 'Focus session', Minutes: String(Math.max(1, Math.min(Number(minutes), Math.round((Date.now() - started) / 60000)))) });
-      setEnds(0);
-    }} /><Button label="Cancel timer" mode="secondary" onPress={() => setEnds(0)} /></View>}
-    <Txt variant="small" color={c.sub}>Session time follows the device clock while the app stays open.</Txt>
-  </Card>;
 }

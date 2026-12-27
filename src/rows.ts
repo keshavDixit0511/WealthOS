@@ -3,6 +3,9 @@ import { balances, validateState, type State } from './domain.ts';
 export const lists = {
   programmes: 'programmes',
   tasks: 'tasks',
+  sessions: 'focus_sessions',
+  events: 'task_events',
+  routines: 'routines',
   habits: 'habits',
   habitLogs: 'habit_logs',
   scores: 'scores',
@@ -33,7 +36,13 @@ function settings(state: State) {
 export function changes(before: State | null, after: State): Patch[] {
   const result: Patch[] = [];
   const profile = settings(after);
-  if (!before || before.planning !== after.planning || Object.keys(profile).some((key) => before[key as keyof State] !== profile[key])) {
+  if (
+    !before ||
+    before.timer !== after.timer ||
+    before.prefs !== after.prefs ||
+    before.planning !== after.planning ||
+    Object.keys(profile).some((key) => before[key as keyof State] !== profile[key])
+  ) {
     result.push({
       table: 'profiles',
       put: [{ id: 'local', position: 0, payload: JSON.stringify(profile) }],

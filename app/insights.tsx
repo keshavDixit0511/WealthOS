@@ -1,3 +1,4 @@
+import {Weekly} from '../src/weekly'
 import { Switch } from '../src/dashboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { worthHistory } from '../src/analytics';
@@ -14,6 +15,7 @@ import { Badge, Button, Card, Icon, IconButton, Progress, Row, Screen, Section, 
 
 export default function Insights() {
   const [advanced, setAdvanced] = useState(false);
+  const dialog=useDialog()
   const data = useData('active', 'profile', 'tasks', 'taskLogs', 'records');
   const { c } = useTheme();
   const actions = useActions();
@@ -31,6 +33,7 @@ export default function Insights() {
   if (advanced) return <ProgrammeReports close={() => setAdvanced(false)} />;
   return <Screen title="Insights">
     <Overview today={day}/>
+    <Card><Row title="Productivity" body="Focus, time, habits and weekly review" icon="stats-chart-outline" onPress={()=>dialog.show("Productivity",<Weekly today={day}/> )}/></Card>
     <Card style={{ backgroundColor: c.muted }}>
       <Section title="Study time" />
       <Txt variant="small" color={c.sub}>This week · {thisWeek.reduce((sum, row) => sum + (row.minutes ?? 0), 0)} min logged</Txt>
@@ -72,7 +75,7 @@ export default function Insights() {
 }
 
 function ProgrammeReports({ close }: { close: () => void }) {
-  const data = useData('active', 'profile', 'programmes', 'scores', 'currency', 'transactions', 'records', 'accounts');
+  const data = useData('active', 'profile', 'programmes', 'scores', 'currency', 'transactions', 'records', 'accounts','prefs');
   const today = todayKey(data.profile.zone);
   const programme = data.programmes.find(row => row.id === data.active)!;
   const [range, setRange] = useState('30 days');
@@ -83,7 +86,7 @@ function ProgrammeReports({ close }: { close: () => void }) {
   const period = scorePeriod(data, start, today, pillar || undefined);
   const scores = data.scores.filter(row => row.programme === data.active && row.day >= start && row.day <= today).sort((a, b) => a.day.localeCompare(b.day));
   const values = scores.map(row => scoreValue(row, pillar || undefined).percentage).filter((row): row is number => row !== null);
-  const money = (amount: number) => formatMoney(amount, data.currency);
+  const money = (amount: number) => data.prefs?.privacy?'••••':formatMoney(amount, data.currency);
   const flow = cashFlow(data, start, today);
   const days = Math.min(35, Math.max(0, diffDays(start, today) + 1));
   const history = Array.from({ length: days }, (_, i) => {

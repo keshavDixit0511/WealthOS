@@ -1,3 +1,5 @@
+import {Focus,FocusCard} from '../src/focus'
+import {HomeExtras} from '../src/organize'
 import { Calendar, Emerald, symbols } from '../src/dashboard';
 import { NotificationsList } from './more';
 import { useRouter } from 'expo-router';
@@ -16,7 +18,7 @@ export default function Home() {
   const router = useRouter();
   const actions = useActions();
   const planner = usePlanner();
-  const data = useData('active', 'profile', 'programmes', 'tasks', 'records', 'taskLogs', 'scores', 'reminderPermission');
+  const data = useData('active', 'profile', 'programmes', 'tasks', 'records', 'taskLogs', 'scores', 'reminderPermission','prefs');
   const { c } = useTheme();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -28,13 +30,14 @@ export default function Home() {
   const today = todayKey(data.profile.zone,instant);
   const now = new Intl.DateTimeFormat('en-GB', { timeZone: data.profile.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(instant);
   const agenda = planOccurrences(data, today);
-  const priorities = agenda.filter(({ task, original }) => !['Cancelled', 'Excused', 'Deferred'].includes(taskStatus(data, task, original)))
+  const priorities = agenda.filter(({ task, original }) => !['Cancelled', 'Excused', 'Deferred','Completed'].includes(taskStatus(data, task, original)))
     .sort((a, b) => priorityOrder[a.task.priority] - priorityOrder[b.task.priority]).slice(0, 3);
 
   const upcoming = Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap(day => day === today ? agenda : planOccurrences(data, day))
     .filter(({ task, original }) => actionableTask(taskStatus(data, task, original)) && taskStatus(data, task, original) !== 'Deferred');
   const next = upcoming.find(({ task, date }) => !!task.time && (date !== today || task.time >= now));
-  const focus = next ?? upcoming.find(row => row.date === today);
+  const focus = next?.date===today?next:upcoming.find(row=>row.date===today)??next;
+  const visible=(name:string)=>!data.prefs?.hidden.includes(name)
   const { show } = useDialog();
   const programme = data.programmes.find(row => row.id === data.active)!;
   const score = data.scores.find(row => row.programme === data.active && row.day === today);
@@ -59,17 +62,17 @@ export default function Home() {
         <Ring progress={(percent??0)/100} center={percent==null?'—':percent+'%'} label="" size={124} colors={{accent:'#FFCB51',track:'#557541',text:'#FFF8E9',label:'#FFFFFF'}}/>
       </View></Emerald>
     </Pressable>
-    <Calendar day={today} select={openPlan}/>
+    {visible('Calendar')&&<Calendar day={today} select={openPlan}/>}
     <Card style={{backgroundColor:c.tint,padding:10,gap:6}}>
       <Section title="Up next"/>
       <View style={[styles.between,{backgroundColor:c.panel,borderRadius:12,padding:9}]}>
         <Icon name={focus?symbols[focus.task.pillar]:'calendar-outline'} color={c.gold} size={24}/>
         <View style={{flex:1}}><Txt style={{fontFamily:fonts.bold}}>{focus?.task.title??'Your day is open'}</Txt>
           {focus&&<Txt variant="small">{[focus.date!==today?labelDate(focus.date):'',displayTime(focus.task.time),focus.task.minutes?focus.task.minutes+' min':''].filter(Boolean).join(' · ')}</Txt>}</View>
-        {focus?<Button label={focus.date===today?'Start':'View'} onPress={()=>focus.date===today?planner.log(focus):openPlan(focus.date)}/>:<Button label="Add a task" onPress={()=>actions.task(today)}/>}
+        {focus?<Button label={focus.date===today?'Start':'View'} onPress={()=>focus.date===today?show('Focus',<Focus row={focus}/>):openPlan(focus.date)}/>:<Button label="Add a task" onPress={()=>actions.task(today)}/>}
       </View>
     </Card>
-    {priorities.length ? <Card style={{gap:2}}>
+    {visible('Priorities')&&(priorities.length ? <Card style={{gap:2}}>
       <Section title="Priorities"/>
       {priorities.map((row, i) => {
         const { task, original } = row;
@@ -94,8 +97,10 @@ export default function Home() {
         </View>;
       })}
       {!!error && <Txt variant="small" color={c.bad}>{error}</Txt>}
-    </Card> : focus && <Button label="Add a task for today" mode="secondary" icon="add" onPress={() => actions.task(today)} />}
-    {!!data.reminderPermission && <Card>
+    </Card> : focus && <Button label="Add a task for today" mode="secondary" icon="add" onPress={() => actions.task(today)} />)}
+    {visible('Focus')&&<FocusCard/>}
+    <HomeExtras today={today} open={openPlan}/>
+    {visible('Check-in')&&!!data.reminderPermission && <Card>
       <Section title="Daily check-in" />
       <Button label="Open nightly debrief" mode="text" onPress={() => actions.checkIn(today, 'Nightly debrief')} />
     </Card>}

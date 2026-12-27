@@ -14,6 +14,21 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v1.7.0 planning, focus and payment reconciliation
+
+- **Home and Plan** show unfinished priorities, configurable cards, a quick habit list, an expandable timeline and daily availability. The hourly view supports drag and review. Fixed commitments, buffers, task priority and deadlines guide seven-day recovery suggestions. Single and grouped moves preserve the original occurrence and can be undone. Existing official scores stay intact.
+- **Task details** add per-occurrence checklists, one linked prerequisite with cycle checks, monthly and custom recurrence, deadlines, splitting, duplication and history. The inbox and cross-programme search are available in Plan. Routines include editable presets, existing saved templates, weekday selection, habit and goal links, and conflict previews.
+- **Focus** adds a persistent mini timer, Pomodoro, deep work, custom intervals, stopwatch, pause and resume, distraction tracking, automatic linked time and a daily target. Optional task and timer alerts share the mobile queue and quiet hours. Check notification status in Settings.
+- **Insights → Productivity** provides weekly comparisons and observations, history by hour and pillar, a 30-day focus chart, a 12-week activity map and habit calendars. Results come from local tasks and recorded minutes. The manual Executive Coach remains separate.
+- **Finance** adds user-reviewed CSV payment matching, remaining balances for partial payments, duplicate checks, earlier card statements, subscription renewals and cancellation records, and amount privacy. See the [guide](docs/USER_GUIDE.md) for how changes affect forecasts.
+- **Storage** upgrades SQLite to version 3 and IndexedDB to version 2. Sessions, events and routine groups have separate indexed stores. In-memory indexes and cached summaries serve calendar and report views. The existing portable JSON format accepts older workspaces.
+
+Verification used the v1.6 code to create SQLite and IndexedDB workspaces with 10,000 synthetic transactions. The upgraded data matched after saving and reopening. Checks covered balances, attachment references, and a portable backup round trip. The local benchmark with 10,000 tasks and 10,000 sessions measured 81 ms for the initial calendar and review, 0.16 ms for a cached six-week calendar and 0.04 ms for a cached twelve-week review. These Node measurements exclude rendering and mobile storage.
+
+All 54 automated tests, strict TypeScript, lint, web export, iOS bundle export and five Chromium workflows passed. The signed release APK passed signature, alignment and archive checks. Its bundled code matched the final Android build. The package and signing certificate match v1.6, with the version code increased from 7 to 8.
+
+Android version code 8 targets the existing v1.5 and v1.6 preview installation. Test installation over v1.6, background and locked-screen timing, native touch gestures and notification delivery on a physical phone before distribution.
+
 ## v1.6.0 finance
 
 - Finance adds salary-cycle cash protection, 30/60/90-day forecasts, a dated agenda, recurring payments, subscriptions, local merchant suggestions, optional private payment reminders and per-category alerts in both themes.

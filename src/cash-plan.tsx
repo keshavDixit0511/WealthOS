@@ -1,3 +1,4 @@
+import { duplicateCommitment } from './reconcile';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -123,8 +124,26 @@ function ScheduleEditor({ existing }: { existing?: Schedule }) {
             account: cash.find((a) => label(a) === v.account)?.id,
             destination: target ? targets.find((a) => label(a) === v.destination)?.id : '',
             essential: v.essential === 'Yes',
+            paid: existing?.day === v.day ? existing.paid : undefined,
             anchor: existing?.day === v.day ? existing.anchor : Number(v.day.slice(-2)),
           });
+          const state = useStore.getState().data;
+          if (
+            duplicateCommitment({ ...state, planning: p }, rule.title, rule.day, rule.amount, rule.id, rule) ||
+            state.records.some(
+              (b) =>
+                b.kind === 'bills' &&
+                b.fields.State !== 'Paid' &&
+                duplicateCommitment(
+                  { ...state, records: [], planning: { ...p, schedules: [rule] } },
+                  b.title,
+                  b.day,
+                  +b.fields['Amount (minor units)'],
+                  b.id,
+                ),
+            )
+          )
+            throw new Error('This payment is already scheduled.');
           return { ...p, schedules: [...p.schedules.filter((r) => r.id !== rule.id), rule] };
         })
       }
@@ -161,6 +180,30 @@ function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
         mode="secondary"
         onPress={() => show('Edit schedule', <ScheduleEditor existing={rule} />)}
       />
+      {rule.type === 'Subscription' && (
+        <Button
+          label="Track cancellation"
+          mode="danger"
+          onPress={() =>
+            show(
+              'Cancel subscription',
+              <Form
+                fields={[]}
+                footer="Confirm cancellation"
+                done={() =>
+                  updatePlan((p) => ({
+                    ...p,
+                    schedules: p.schedules.filter((r) => r.id !== rule.id),
+                    cancelled: [...(p.cancelled ?? []), { ...rule, cancelledOn: today }],
+                  }))
+                }
+              >
+                <Txt>Remove future renewals from this forecast. Cancel with the provider separately.</Txt>
+              </Form>,
+            )
+          }
+        />
+      )}
       <Form
         fields={[
           choose('action', ['Record', 'Skip'], 'This occurrence'),
@@ -168,7 +211,10 @@ function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
           date('day', 'Posted on'),
         ]}
         visible={(f, v) => f.key === 'action' || v.action !== 'Skip'}
-        values={{ day: today, amount: String(Math.min(rule.amount, outstanding) / unitScale(currency)) }}
+        values={{
+          day: today,
+          amount: String(Math.min(rule.amount - (rule.paid ?? 0), outstanding) / unitScale(currency)),
+        }}
         footer="Confirm occurrence"
         done={(v) =>
           save((s) =>
@@ -184,8 +230,8 @@ function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
         }
       >
         <Txt variant="small">
-          Record once after payment. If it is already in your ledger, skip this occurrence. Either choice advances the
-          schedule.
+          A partial expense or subscription keeps the remainder due. Skip advances the schedule without posting a
+          transaction.
         </Txt>
       </Form>
     </>
@@ -275,6 +321,17 @@ export function CashPlan({ today, cash, set }: { today: string; cash: number; se
       </View>
       <Card>
         <Section title="Recurring payments" />
+        {data.planning?.cancelled?.map((r) => (
+          <Row key={r.id} title={r.title} body={'Cancelled · ' + r.cancelledOn} />
+        ))}
+        {renewals.slice(0, 5).map((e) => (
+          <Row
+            key={e.id + e.day}
+            title={'Renews · ' + e.title}
+            body={e.day + ' · ' + money(-e.amount)}
+            onPress={() => open(rules.find((r) => r.id === e.id)!)}
+          />
+        ))}
         {!!subscriptions.size && (
           <Row
             title="Subscriptions"
@@ -294,7 +351,7 @@ export function CashPlan({ today, cash, set }: { today: string; cash: number; se
               key={r.id}
               title={r.title}
               body={r.type + ' · ' + r.repeat + ' · ' + r.day}
-              end={<Txt color={r.day < today ? c.bad : c.text}>{money(r.amount)}</Txt>}
+              end={<Txt color={r.day < today ? c.bad : c.text}>{money(r.amount - (r.paid ?? 0))}</Txt>}
               onPress={() => open(r)}
             />
           )}

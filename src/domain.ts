@@ -5,25 +5,120 @@ import { z } from 'zod';
 
 export const pillarIds = ['career', 'finance', 'fitness', 'business', 'discipline'] as const;
 export const pillars = {
-  career: { name: 'Career Growth', short: 'Career', icon: 'briefcase-outline', color: '#82AFFF', points: [15, 10, 5], criteria: ['Planned learning', 'DSA or technical practice', 'Documentation or project progress'] },
-  finance: { name: 'Financial Freedom', short: 'Finance', icon: 'wallet-outline', color: '#61D8A3', points: [5, 10, 5], criteria: ['Expense tracking', 'Spending discipline', 'Scheduled financial review'] },
-  fitness: { name: 'Fitness & Health', short: 'Fitness', icon: 'barbell-outline', color: '#FFA969', points: [10, 5, 5], criteria: ['Planned workout or recovery', 'Nutrition adherence', 'Activity and recovery'] },
-  business: { name: 'Entrepreneurship', short: 'Business', icon: 'rocket-outline', color: '#C3A2F4', points: [10, 5, 5], criteria: ['Scheduled business work', 'Business milestone or outreach', 'Documentation and review'] },
-  discipline: { name: 'Discipline & Productivity', short: 'Discipline', icon: 'flame-outline', color: '#E9C867', points: [4, 3, 3], criteria: ['Wake-up and sleep routine', 'Screen-time discipline', 'Accountability check-ins'] },
+  career: {
+    name: 'Career Growth',
+    short: 'Career',
+    icon: 'briefcase-outline',
+    color: '#82AFFF',
+    points: [15, 10, 5],
+    criteria: ['Planned learning', 'DSA or technical practice', 'Documentation or project progress'],
+  },
+  finance: {
+    name: 'Financial Freedom',
+    short: 'Finance',
+    icon: 'wallet-outline',
+    color: '#61D8A3',
+    points: [5, 10, 5],
+    criteria: ['Expense tracking', 'Spending discipline', 'Scheduled financial review'],
+  },
+  fitness: {
+    name: 'Fitness & Health',
+    short: 'Fitness',
+    icon: 'barbell-outline',
+    color: '#FFA969',
+    points: [10, 5, 5],
+    criteria: ['Planned workout or recovery', 'Nutrition adherence', 'Activity and recovery'],
+  },
+  business: {
+    name: 'Entrepreneurship',
+    short: 'Business',
+    icon: 'rocket-outline',
+    color: '#C3A2F4',
+    points: [10, 5, 5],
+    criteria: ['Scheduled business work', 'Business milestone or outreach', 'Documentation and review'],
+  },
+  discipline: {
+    name: 'Discipline & Productivity',
+    short: 'Discipline',
+    icon: 'flame-outline',
+    color: '#E9C867',
+    points: [4, 3, 3],
+    criteria: ['Wake-up and sleep routine', 'Screen-time discipline', 'Accountability check-ins'],
+  },
 } as const;
-export type Pillar = typeof pillarIds[number];
-export const criteria = pillarIds.flatMap(pillar => pillars[pillar].criteria.map((label, i) => ({
-  id: pillar + i, pillar, label, points: pillars[pillar].points[i],
-})));
-export const checkInKinds = ['Morning briefing', 'Afternoon checkpoint', 'Nightly debrief', 'Weekly review', 'Monthly review', 'Quarterly review', 'Annual review'] as const;
-export type CheckInKind = typeof checkInKinds[number];
+export type Pillar = (typeof pillarIds)[number];
+export const criteria = pillarIds.flatMap((pillar) =>
+  pillars[pillar].criteria.map((label, i) => ({
+    id: pillar + i,
+    pillar,
+    label,
+    points: pillars[pillar].points[i],
+  })),
+);
+export const checkInKinds = [
+  'Morning briefing',
+  'Afternoon checkpoint',
+  'Nightly debrief',
+  'Weekly review',
+  'Monthly review',
+  'Quarterly review',
+  'Annual review',
+] as const;
+export type CheckInKind = (typeof checkInKinds)[number];
 export const currencies = ['INR', 'USD', 'EUR', 'GBP', 'JPY'] as const;
-export const statuses = ['Planned', 'In progress', 'Completed', 'Partially completed', 'Deferred', 'Missed', 'Excused', 'Cancelled'] as const;
+export const statuses = [
+  'Planned',
+  'In progress',
+  'Completed',
+  'Partially completed',
+  'Deferred',
+  'Missed',
+  'Excused',
+  'Cancelled',
+] as const;
 export const results = ['Unreported', 'Complete', 'Partial', 'Missed', 'Rest', 'Excused'] as const;
-export const transactionTypes = ['Expense', 'Income', 'Transfer', 'Card purchase', 'Card repayment', 'Debt repayment', 'Loan interest', 'Investment contribution', 'Value gain', 'Value loss'] as const;
-export const accountTypes = ['Bank', 'Cash', 'Credit card', 'Loan', 'Investment', 'EPF', 'Savings', 'Emergency fund', 'Business', 'Other asset', 'Other liability'] as const;
+export const transactionTypes = [
+  'Expense',
+  'Income',
+  'Transfer',
+  'Card purchase',
+  'Card repayment',
+  'Debt repayment',
+  'Loan interest',
+  'Investment contribution',
+  'Value gain',
+  'Value loss',
+] as const;
+export const accountTypes = [
+  'Bank',
+  'Cash',
+  'Credit card',
+  'Loan',
+  'Investment',
+  'EPF',
+  'Savings',
+  'Emergency fund',
+  'Business',
+  'Other asset',
+  'Other liability',
+] as const;
 export const liabilityTypes: readonly string[] = ['Credit card', 'Loan', 'Other liability'];
-export const expenseCategories = ['Rent', 'Food', 'Lunch', 'Groceries', 'Fitness', 'Supplements', 'Travel', 'Entertainment', 'Shopping', 'Family support', 'Healthcare', 'Education', 'Business', 'Miscellaneous'];
+export const expenseCategories = [
+  'Rent',
+  'Food',
+  'Lunch',
+  'Groceries',
+  'Fitness',
+  'Supplements',
+  'Travel',
+  'Entertainment',
+  'Shopping',
+  'Family support',
+  'Healthcare',
+  'Education',
+  'Business',
+  'Miscellaneous',
+];
 const id = z.string().min(1).max(100);
 const name = z.string().trim().min(1).max(120);
 const note = z.string().max(10_000);
@@ -31,93 +126,401 @@ const uint = z.number().int().min(0).max(1e12);
 export const daySchema = z.string().refine(validDay, 'Enter a valid date as YYYY-MM-DD.');
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time as HH:mm.');
 const currency = z.enum(currencies);
-const zone = z.string().refine(value => {
-  try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; }
+const zone = z.string().refine((value) => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
 }, 'Enter an IANA time zone, e.g. Asia/Kolkata.');
 export const profileSchema = z.object({
-  name, age: z.number().int().min(1).max(130), location: name, country: name, zone,
-  theme: z.enum(['Dark', 'Light', 'System']), design: z.literal(2).optional(), lock: z.boolean(), onboarded: z.boolean(),
+  name,
+  age: z.number().int().min(1).max(130),
+  location: name,
+  country: name,
+  zone,
+  theme: z.enum(['Dark', 'Light', 'System']),
+  design: z.literal(2).optional(),
+  lock: z.boolean(),
+  onboarded: z.boolean(),
 });
-export const programmeSchema = z.object({ id, title: name, start: daySchema, end: daySchema, target: z.number().min(0).max(100) })
-  .refine(programme => programme.end >= programme.start && diffDays(programme.start, programme.end) <= 1095, 'Choose an end date within three years of the start.');
-export const taskSchema = z.object({
-  id, programme: id, title: name, notes: note, pillar: z.enum(pillarIds), day: daySchema, time: z.union([z.literal(''), timeSchema]),
-  end: z.union([z.literal(''), timeSchema]), priority: z.enum(['High', 'Medium', 'Low']), status: z.enum(statuses),
-  repeat: z.enum(['Once', 'Daily', 'Weekdays', 'Weekly']), minutes: z.number().int().min(0).max(1440),
-  actual: z.number().int().min(0).max(1440), moves: z.record(daySchema, daySchema).optional(), eligibility: z.boolean(), goal: z.string(), dependency: z.string(),
-}).refine(row => !row.end || (!!row.time && row.end > row.time), 'End time must be after start time.');
+export const programmeSchema = z
+  .object({ id, title: name, start: daySchema, end: daySchema, target: z.number().min(0).max(100) })
+  .refine(
+    (programme) => programme.end >= programme.start && diffDays(programme.start, programme.end) <= 1095,
+    'Choose an end date within three years of the start.',
+  );
+export const taskSchema = z
+  .object({
+    id,
+    programme: id,
+    title: name,
+    notes: note,
+    pillar: z.enum(pillarIds),
+    day: daySchema,
+    time: z.union([z.literal(''), timeSchema]),
+    end: z.union([z.literal(''), timeSchema]),
+    priority: z.enum(['High', 'Medium', 'Low']),
+    status: z.enum(statuses),
+    routine: id.optional(),
+    blockedBy: id.optional(),
+    fixed: z.boolean().optional(),
+    deadline: daySchema.optional(),
+    inbox: z.boolean().optional(),
+    steps: z.array(name).max(50).optional(),
+    checked: z.record(daySchema, z.array(z.number().int().nonnegative())).optional(),
+    days: z.array(z.number().int().min(0).max(6)).optional(),
+    interval: z.number().int().min(1).max(365).optional(),
+    habit: id.optional(),
+    slots: z
+      .record(
+        daySchema,
+        z
+          .object({
+            time: timeSchema.or(z.literal('')),
+            end: timeSchema.or(z.literal('')),
+            minutes: z.number().int().min(0).max(1440),
+          })
+          .refine((x) => !x.end || (!!x.time && x.end > x.time)),
+      )
+      .optional(),
+    repeat: z.enum(['Once', 'Daily', 'Weekdays', 'Weekly', 'Monthly', 'Custom', 'Interval']),
+    minutes: z.number().int().min(0).max(1440),
+    actual: z.number().int().min(0).max(1440),
+    moves: z.record(daySchema, daySchema).optional(),
+    eligibility: z.boolean(),
+    goal: z.string(),
+    dependency: z.string(),
+  })
+  .refine((t) => t.repeat !== 'Custom' || !!t.days?.length, 'Choose at least one weekday.')
+  .refine((row) => !row.end || (!!row.time && row.end > row.time), 'End time must be after start time.');
 export const habitSchema = z.object({
-  id, programme: id, title: name, pillar: z.enum(pillarIds), weekdays: z.array(z.number().int().min(0).max(6)).min(1), start: daySchema,
+  id,
+  programme: id,
+  title: name,
+  pillar: z.enum(pillarIds),
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1),
+  start: daySchema,
 });
-export const habitLogSchema = z.object({ id, habit: id, day: daySchema, status: z.enum(['Complete', 'Missed', 'Rest', 'Excused']), reason: note });
+export const habitLogSchema = z.object({
+  id,
+  habit: id,
+  day: daySchema,
+  status: z.enum(['Complete', 'Missed', 'Rest', 'Excused']),
+  reason: note,
+});
 const scoreStatus = z.enum(results);
-export const scoreSchema = z.object({
-  id, programme: id, day: daySchema, components: z.array(z.object({
-    id, pillar: z.enum(pillarIds), label: name, points: z.number().min(0).max(100), status: scoreStatus, fraction: z.number().min(0).max(1),
-  })).length(criteria.length), note, savedAt: z.string(), rule: id,
-}).refine(row => new Set(row.components.map(item => item.id)).size === criteria.length, 'Each score criterion must appear once.');
+export const scoreSchema = z
+  .object({
+    id,
+    programme: id,
+    day: daySchema,
+    components: z
+      .array(
+        z.object({
+          id,
+          pillar: z.enum(pillarIds),
+          label: name,
+          points: z.number().min(0).max(100),
+          status: scoreStatus,
+          fraction: z.number().min(0).max(1),
+        }),
+      )
+      .length(criteria.length),
+    note,
+    savedAt: z.string(),
+    rule: id,
+  })
+  .refine(
+    (row) => new Set(row.components.map((item) => item.id)).size === criteria.length,
+    'Each score criterion must appear once.',
+  );
 export const checkInSchema = z.object({
-  id, programme: id, day: daySchema, kind: z.enum(checkInKinds), wins: note, obstacles: note, next: note, savedAt: z.string(),
+  id,
+  programme: id,
+  day: daySchema,
+  kind: z.enum(checkInKinds),
+  wins: note,
+  obstacles: note,
+  next: note,
+  savedAt: z.string(),
 });
-export const accountSchema = z.object({
-  id, name, type: z.enum(accountTypes), opening: z.number().int().min(-1e12).max(1e12), provisional: z.boolean(), notes: note,
-}).refine(row => !liabilityTypes.includes(row.type) || row.opening <= 0, 'Enter liability openings as a negative balance.');
+export const accountSchema = z
+  .object({
+    id,
+    name,
+    type: z.enum(accountTypes),
+    opening: z.number().int().min(-1e12).max(1e12),
+    provisional: z.boolean(),
+    notes: note,
+  })
+  .refine(
+    (row) => !liabilityTypes.includes(row.type) || row.opening <= 0,
+    'Enter liability openings as a negative balance.',
+  );
 export const txSchema = z.object({
-  id, day: daySchema, type: z.enum(transactionTypes), amount: uint.positive(), from: z.string(), to: z.string(),
-  title: name, category: name, subcategory: z.string().max(120), essential: z.boolean(), recurring: z.boolean(),
-  notes: note, payment: z.string().max(120), source: z.string().max(600), attachment: z.string().max(100).optional(),
+  id,
+  day: daySchema,
+  type: z.enum(transactionTypes),
+  amount: uint.positive(),
+  from: z.string(),
+  to: z.string(),
+  title: name,
+  category: name,
+  subcategory: z.string().max(120),
+  essential: z.boolean(),
+  recurring: z.boolean(),
+  notes: note,
+  payment: z.string().max(120),
+  source: z.string().max(600),
+  attachment: z.string().max(100).optional(),
 });
-export const budgetSchema = z.object({ id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), category: name, amount: uint });
+export const budgetSchema = z.object({
+  id,
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  category: name,
+  amount: uint,
+});
 export const goalSchema = z.object({
-  id, programme: id, title: name, pillar: z.enum(pillarIds), target: z.number().positive().max(1e12),
-  current: z.number().min(0).max(1e12), monthly: z.number().min(0).max(1e12), date: daySchema, unit: z.string().max(30), notes: note,
+  id,
+  programme: id,
+  title: name,
+  pillar: z.enum(pillarIds),
+  target: z.number().positive().max(1e12),
+  current: z.number().min(0).max(1e12),
+  monthly: z.number().min(0).max(1e12),
+  date: daySchema,
+  unit: z.string().max(30),
+  notes: note,
 });
 export const recordSchema = z.object({
-  id, programme: id, kind: name, day: daySchema, title: name, fields: z.record(z.string().max(80), z.string().max(10000)), updated: z.string(),
+  id,
+  programme: id,
+  kind: name,
+  day: daySchema,
+  title: name,
+  fields: z.record(z.string().max(80), z.string().max(10000)),
+  updated: z.string(),
   plan: z.object({ task: id, occurrence: daySchema, target: z.number().int().min(0).max(1440) }).optional(),
 });
-export const reminderRoutes = ['/', '/plan', '/track', '/track?pillar=career', '/track?pillar=finance', '/track?pillar=fitness', '/track?pillar=business', '/track?pillar=discipline', '/insights', '/more'] as const;
+export const reminderRoutes = [
+  '/',
+  '/plan',
+  '/track',
+  '/track?pillar=career',
+  '/track?pillar=finance',
+  '/track?pillar=fitness',
+  '/track?pillar=business',
+  '/track?pillar=discipline',
+  '/insights',
+  '/more',
+] as const;
 export const reminderSchema = z.object({
-  id, title: name, time: timeSchema, repeat: z.enum(['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once']), weekday: z.number().int().min(0).max(6),
-  day: daySchema, enabled: z.boolean(), route: z.enum(reminderRoutes),
+  id,
+  title: name,
+  time: timeSchema,
+  repeat: z.enum(['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once']),
+  weekday: z.number().int().min(0).max(6),
+  day: daySchema,
+  enabled: z.boolean(),
+  route: z.enum(reminderRoutes),
 });
-const weightsSchema = z.record(z.string(), z.number().min(0).max(100)).refine(weights => criteria.every(item => Object.hasOwn(weights, item.id)) &&
-  Math.abs(criteria.reduce((sum, item) => sum + weights[item.id], 0) - 100) < 0.0001, 'Score weights must total 100.');
-export const businessDefaults = { capital: 0, lossLimit: 0, weeklyMinutes: 600, weights: [20, 20, 15, 15, 10, 10, 5, 5] };
+const weightsSchema = z
+  .record(z.string(), z.number().min(0).max(100))
+  .refine(
+    (weights) =>
+      criteria.every((item) => Object.hasOwn(weights, item.id)) &&
+      Math.abs(criteria.reduce((sum, item) => sum + weights[item.id], 0) - 100) < 0.0001,
+    'Score weights must total 100.',
+  );
+export const businessDefaults = {
+  capital: 0,
+  lossLimit: 0,
+  weeklyMinutes: 600,
+  weights: [20, 20, 15, 15, 10, 10, 5, 5],
+};
 const businessPlanSchema = z.object({
-  capital: uint, lossLimit: uint, weeklyMinutes: z.number().int().min(1).max(10080),
-  weights: z.array(z.number().min(0).max(100)).length(8).refine(weights => Math.abs(weights.reduce((sum, value) => sum + value, 0) - 100) < 0.0001, 'Opportunity weights must total 100.'),
+  capital: uint,
+  lossLimit: uint,
+  weeklyMinutes: z.number().int().min(1).max(10080),
+  weights: z
+    .array(z.number().min(0).max(100))
+    .length(8)
+    .refine(
+      (weights) => Math.abs(weights.reduce((sum, value) => sum + value, 0) - 100) < 0.0001,
+      'Opportunity weights must total 100.',
+    ),
 });
-export const scheduleSchema = z.object({
-  id, title: name, category: name, amount: uint.positive(), day: daySchema, account: id,
-  type: z.enum(['Salary','Income','Expense','Subscription','Debt repayment','Investment contribution']),
-  repeat: z.enum(['Monthly','Weekly','Fortnightly','Yearly']),
-  anchor: z.number().int().min(1).max(31), destination: z.string().max(100), essential: z.boolean(),
-  end: z.union([z.literal(''),daySchema])
-}).refine(r => !r.end || r.end >= r.day, 'End date must follow the next payment.');
+export const scheduleSchema = z
+  .object({
+    id,
+    paid: uint.optional(),
+    title: name,
+    category: name,
+    amount: uint.positive(),
+    day: daySchema,
+    account: id,
+    type: z.enum(['Salary', 'Income', 'Expense', 'Subscription', 'Debt repayment', 'Investment contribution']),
+    repeat: z.enum(['Monthly', 'Weekly', 'Fortnightly', 'Yearly']),
+    anchor: z.number().int().min(1).max(31),
+    destination: z.string().max(100),
+    essential: z.boolean(),
+    end: z.union([z.literal(''), daySchema]),
+  })
+  .refine((r) => (r.paid ?? 0) < r.amount, 'Paid amount must be below the next payment.')
+  .refine((r) => !r.end || r.end >= r.day, 'End date must follow the next payment.');
 export type Schedule = z.infer<typeof scheduleSchema>;
-export const statementSchema = z.object({
-  account:id, close:daySchema, due:daySchema, balance:uint, minimum:uint, limit:uint.positive()
-}).refine(r=>r.minimum<=r.balance && r.due>r.close, 'Check the minimum amount and due date.');
+export const statementSchema = z
+  .object({
+    account: id,
+    close: daySchema,
+    due: daySchema,
+    balance: uint,
+    minimum: uint,
+    limit: uint.positive(),
+  })
+  .refine((r) => r.minimum <= r.balance && r.due > r.close, 'Check the minimum amount and due date.');
 export type Statement = z.infer<typeof statementSchema>;
 const planningSchema = z.object({
-  schedules:z.array(scheduleSchema).max(500), statements:z.array(statementSchema),
-  terms:z.array(z.object({account:id,apr:z.number().int().min(0).max(10000),minimum:uint})),
-  bases:z.array(z.object({account:id,day:daySchema,cost:uint})),
-  alert:z.number().int().min(1).max(100), notify:z.boolean(), time:timeSchema
+  history: z.array(statementSchema).optional(),
+  cancelled: z.array(scheduleSchema.safeExtend({ cancelledOn: daySchema })).optional(),
+  schedules: z.array(scheduleSchema).max(500),
+  statements: z.array(statementSchema),
+  terms: z.array(z.object({ account: id, apr: z.number().int().min(0).max(10000), minimum: uint })),
+  bases: z.array(z.object({ account: id, day: daySchema, cost: uint })),
+  alert: z.number().int().min(1).max(100),
+  notify: z.boolean(),
+  time: timeSchema,
 });
 export type Planning = z.infer<typeof planningSchema>;
-export const defaultPlanning: Planning = {schedules:[],statements:[],terms:[],bases:[],alert:80,notify:false,time:'09:00'};
+export const defaultPlanning: Planning = {
+  schedules: [],
+  statements: [],
+  terms: [],
+  bases: [],
+  alert: 80,
+  notify: false,
+  time: '09:00',
+};
+const duration = z.number().int().min(1).max(1440);
+const focusBase = z.object({
+  id,
+  programme: id,
+  title: name,
+  pillar: z.enum(pillarIds),
+  task: id.optional(),
+  original: daySchema.optional(),
+  mode: name,
+  distractions: z.array(name),
+  work: uint.max(1440),
+  rest: uint.max(180),
+});
+export const prefsDefault = {
+  start: '07:00',
+  end: '22:00',
+  capacity: 480,
+  buffer: 10,
+  target: 120,
+  hidden: [] as string[],
+  privacy: false,
+  alerts: false,
+  focusAlerts: false,
+  snooze: 15,
+  lead: 10,
+};
+const prefsSchema = z
+  .object({
+    start: timeSchema,
+    end: timeSchema,
+    capacity: duration,
+    buffer: uint.max(180),
+    target: duration,
+    hidden: z.array(name),
+    privacy: z.boolean(),
+    alerts: z.boolean(),
+    focusAlerts: z.boolean(),
+    snooze: duration,
+    lead: uint.max(180),
+  })
+  .refine((p) => p.end > p.start, 'Work must end after it starts.');
 export const stateSchema = z.object({
-  version: z.literal(1), planning: planningSchema.optional(), profile: profileSchema, currency, active: id, programmes: z.array(programmeSchema).min(1),
-  tasks: z.array(taskSchema), taskLogs: z.record(z.string(), z.enum(statuses)), habits: z.array(habitSchema), habitLogs: z.array(habitLogSchema),
-  scores: z.array(scoreSchema), scoreAudit: z.array(scoreSchema), rule: id, weights: weightsSchema, checkIns: z.array(checkInSchema),
-  accounts: z.array(accountSchema), transactions: z.array(txSchema), budgets: z.array(budgetSchema), reserve: uint,
-  goals: z.array(goalSchema), records: z.array(recordSchema), reminders: z.array(reminderSchema),
-  quietStart: timeSchema, quietEnd: timeSchema, reminderPermission: z.boolean(),
+  version: z.literal(1),
+  prefs: prefsSchema.optional(),
+  timer: focusBase
+    .safeExtend({ since: z.number().int().nonnegative(), elapsed: uint, phase: z.enum(['Work', 'Break']) })
+    .optional(),
+  sessions: z.array(focusBase.safeExtend({ day: daySchema, minutes: duration, finished: z.iso.datetime() })),
+  events: z.array(
+    z.object({
+      id,
+      programme: id,
+      task: id,
+      original: daySchema,
+      day: daySchema,
+      at: name,
+      action: name,
+      reason: note,
+      from: note,
+      to: note,
+    }),
+  ),
+  routines: z.array(
+    z.object({
+      id,
+      programme: id,
+      title: name,
+      days: z.array(z.number().int().min(0).max(6)).min(1),
+      blocks: z.array(
+        z.object({
+          title: name,
+          time: timeSchema,
+          minutes: duration,
+          pillar: z.enum(pillarIds),
+          priority: z.enum(['High', 'Medium', 'Low']),
+          habit: z.string(),
+          goal: z.string(),
+          fixed: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+  planning: planningSchema.optional(),
+  profile: profileSchema,
+  currency,
+  active: id,
+  programmes: z.array(programmeSchema).min(1),
+  tasks: z.array(taskSchema),
+  taskLogs: z.record(z.string(), z.enum(statuses)),
+  habits: z.array(habitSchema),
+  habitLogs: z.array(habitLogSchema),
+  scores: z.array(scoreSchema),
+  scoreAudit: z.array(scoreSchema),
+  rule: id,
+  weights: weightsSchema,
+  checkIns: z.array(checkInSchema),
+  accounts: z.array(accountSchema),
+  transactions: z.array(txSchema),
+  budgets: z.array(budgetSchema),
+  reserve: uint,
+  goals: z.array(goalSchema),
+  records: z.array(recordSchema),
+  reminders: z.array(reminderSchema),
+  quietStart: timeSchema,
+  quietEnd: timeSchema,
+  reminderPermission: z.boolean(),
   businessPlan: businessPlanSchema.default(businessDefaults),
-  financePlan: z.object({ salary: uint, living: uint, sip: uint, reserveMonths: z.number().int().min(1).max(36), monthlyRepayment: uint,
-    allocation: z.array(z.number().min(0).max(100)).length(4).refine(values => values.reduce((sum, value) => sum + value, 0) === 100, 'Allocations must total 100%.') }),
+  financePlan: z.object({
+    salary: uint,
+    living: uint,
+    sip: uint,
+    reserveMonths: z.number().int().min(1).max(36),
+    monthlyRepayment: uint,
+    allocation: z
+      .array(z.number().min(0).max(100))
+      .length(4)
+      .refine((values) => values.reduce((sum, value) => sum + value, 0) === 100, 'Allocations must total 100%.'),
+  }),
 });
 export type State = z.infer<typeof stateSchema>;
 export type Task = z.infer<typeof taskSchema>;
@@ -135,13 +538,18 @@ export function validDay(day: string) {
   const value = new Date(day + 'T00:00:00Z');
   return !Number.isNaN(+value) && value.toISOString().slice(0, 10) === day;
 }
-const dayFormats = new Map<string,Intl.DateTimeFormat>();
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
 export function todayKey(zone: string, now = new Date()) {
-  const format = dayFormats.get(zone) ?? new Intl.DateTimeFormat('en', {
-    timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
-  });
-  dayFormats.set(zone,format);
-  const parts = Object.fromEntries(format.formatToParts(now).map(part => [part.type, part.value]));
+  const format =
+    dayFormats.get(zone) ??
+    new Intl.DateTimeFormat('en', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  dayFormats.set(zone, format);
+  const parts = Object.fromEntries(format.formatToParts(now).map((part) => [part.type, part.value]));
   return [parts.year, parts.month, parts.day].join('-');
 }
 export { addDays, diffDays } from './dates.ts';
@@ -149,54 +557,97 @@ export const weekday = (day: string) => new Date(day + 'T00:00:00Z').getUTCDay()
 export const labelDate = (day: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
   new Date(day + 'T00:00:00Z').toLocaleDateString('en-IN', { ...options, timeZone: 'UTC' });
 export const uid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
-export const unitScale = (code: Currency) => code === 'JPY' ? 1 : 100;
+export const unitScale = (code: Currency) => (code === 'JPY' ? 1 : 100);
 export function amountMinor(input: string, code: Currency) {
   const value = input.trim();
-  if (!(code === 'JPY' ? /^-?\d+$/ : /^-?\d+(\.\d{1,2})?$/).test(value)) throw new Error('Enter a number with valid currency precision.');
+  if (!(code === 'JPY' ? /^-?\d+$/ : /^-?\d+(\.\d{1,2})?$/).test(value))
+    throw new Error('Enter a number with valid currency precision.');
   const [whole, decimals = ''] = value.replace('-', '').split('.');
-  const amount = (Number(whole) * unitScale(code) + Number(decimals.padEnd(code === 'JPY' ? 0 : 2, '0'))) * (value.startsWith('-') ? -1 : 1);
+  const amount =
+    (Number(whole) * unitScale(code) + Number(decimals.padEnd(code === 'JPY' ? 0 : 2, '0'))) *
+    (value.startsWith('-') ? -1 : 1);
   if (!Number.isSafeInteger(amount) || Math.abs(amount) > 1e12) throw new Error('Enter a smaller amount.');
   return amount;
 }
-const currencyFormats = new Map<string,Intl.NumberFormat>();
-export function formatMoney(value:number,code:Currency) {
+const currencyFormats = new Map<string, Intl.NumberFormat>();
+export function formatMoney(value: number, code: Currency) {
   const decimals = value % unitScale(code) ? 2 : 0;
   const key = code + decimals;
   let format = currencyFormats.get(key);
   if (!format) {
-    format = new Intl.NumberFormat(code==='INR'?'en-IN':'en',{style:'currency',currency:code,minimumFractionDigits:decimals});
-    currencyFormats.set(key,format);
+    format = new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en', {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: decimals,
+    });
+    currencyFormats.set(key, format);
   }
-  return format.format(value/unitScale(code));
+  return format.format(value / unitScale(code));
 }
-export const scoreLabel = (value: number) => value >= 90 ? 'Exceptional' : value >= 80 ? 'Excellent' : value >= 70 ? 'Satisfactory' : value >= 60 ? 'Needs improvement' : 'Corrective action required';
+export const scoreLabel = (value: number) =>
+  value >= 90
+    ? 'Exceptional'
+    : value >= 80
+      ? 'Excellent'
+      : value >= 70
+        ? 'Satisfactory'
+        : value >= 60
+          ? 'Needs improvement'
+          : 'Corrective action required';
 
 export function officialDay(programme: State['programmes'][number], day: string) {
   return day >= programme.start && day <= programme.end;
 }
 export function scoreValue(score: Score, pillar?: Pillar) {
-  const applicable = score.components.filter(item => item.points > 0 && item.status !== 'Rest' && item.status !== 'Excused' && (!pillar || item.pillar === pillar));
+  const applicable = score.components.filter(
+    (item) =>
+      item.points > 0 && item.status !== 'Rest' && item.status !== 'Excused' && (!pillar || item.pillar === pillar),
+  );
   const max = applicable.reduce((sum, item) => sum + item.points, 0);
-  const reported = applicable.filter(item => item.status !== 'Unreported');
-  const earned = reported.reduce((sum, item) => sum + (item.status === 'Complete' ? item.points : item.status === 'Partial' ? item.points * item.fraction : 0), 0);
-  return { percentage: max && reported.length ? Math.round(earned / max * 1000) / 10 : null, reported: reported.length, applicable: applicable.length };
+  const reported = applicable.filter((item) => item.status !== 'Unreported');
+  const earned = reported.reduce(
+    (sum, item) =>
+      sum + (item.status === 'Complete' ? item.points : item.status === 'Partial' ? item.points * item.fraction : 0),
+    0,
+  );
+  return {
+    percentage: max && reported.length ? Math.round((earned / max) * 1000) / 10 : null,
+    reported: reported.length,
+    applicable: applicable.length,
+  };
 }
-export function scorePeriod(state: Pick<State, 'programmes' | 'active' | 'scores'>, start: string, through: string, pillar?: Pillar) {
-  const programme = state.programmes.find(item => item.id === state.active)!;
+export function scorePeriod(
+  state: Pick<State, 'programmes' | 'active' | 'scores'>,
+  start: string,
+  through: string,
+  pillar?: Pillar,
+) {
+  const programme = state.programmes.find((item) => item.id === state.active)!;
   const from = start > programme.start ? start : programme.start;
   const end = through < programme.end ? through : programme.end;
   const days = Math.max(0, diffDays(from, end) + 1);
-  const values = state.scores.filter(row => row.programme === state.active && row.day >= from && row.day <= end)
-    .map(row => scoreValue(row, pillar).percentage).filter((item): item is number => item !== null);
-  return { average: values.length ? Math.round(values.reduce((sum, item) => sum + item, 0) / values.length * 10) / 10 : null, count: values.length, days };
+  const values = state.scores
+    .filter((row) => row.programme === state.active && row.day >= from && row.day <= end)
+    .map((row) => scoreValue(row, pillar).percentage)
+    .filter((item): item is number => item !== null);
+  return {
+    average: values.length ? Math.round((values.reduce((sum, item) => sum + item, 0) / values.length) * 10) / 10 : null,
+    count: values.length,
+    days,
+  };
 }
 export function scoreStreaks(state: Pick<State, 'active' | 'scores'>, day: string) {
-  const rows = state.scores.filter(item => item.programme === state.active && item.day <= day)
+  const rows = state.scores
+    .filter((item) => item.programme === state.active && item.day <= day)
     .sort((a, b) => a.day.localeCompare(b.day));
-  let last = '', count = 0, best = 0;
+  let last = '',
+    count = 0,
+    best = 0;
   for (const row of rows) {
     const counted = scoreValue(row).percentage !== null;
-    const rest = row.components.filter(item => item.points > 0).every(item => item.status === 'Rest' || item.status === 'Excused');
+    const rest = row.components
+      .filter((item) => item.points > 0)
+      .every((item) => item.status === 'Rest' || item.status === 'Excused');
     if (!counted && !rest) continue;
     if (last && diffDays(last, row.day) !== 1) count = 0;
     if (counted) count++;
@@ -206,7 +657,15 @@ export function scoreStreaks(state: Pick<State, 'active' | 'scores'>, day: strin
   return { current: last && diffDays(last, day) <= 1 ? count : 0, best };
 }
 export function taskOccurs(row: Task, day: string) {
+  if (row.inbox) return false;
   if (day < row.day) return false;
+  if (row.repeat === 'Monthly')
+    return (
+      +day.slice(-2) ===
+      Math.min(+row.day.slice(-2), new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7), 0)).getUTCDate())
+    );
+  if (row.repeat === 'Custom') return row.days?.includes(weekday(day)) ?? false;
+  if (row.repeat === 'Interval') return diffDays(row.day, day) % (row.interval ?? 1) === 0;
   if (row.repeat === 'Once') return day === row.day;
   if (row.repeat === 'Weekly') return weekday(day) === weekday(row.day);
   if (row.repeat === 'Weekdays') return ![0, 6].includes(weekday(day));
@@ -217,39 +676,82 @@ export const occurrenceKey = (task: string, original: string) => task + ':' + or
 export const scheduledDate = (task: Task, original: string) => task.moves?.[original] ?? original;
 
 function occurrencesFor(task: Task, date: string, end: string): TaskOccurrence[] {
-  const originals = Object.entries(task.moves ?? {}).filter(([, destination]) => destination === date).map(([original]) => original);
-  if (taskOccurs(task, date) && (task.repeat === 'Once' || date <= end) && scheduledDate(task, date) === date) originals.push(date);
-  return originals.map(original => ({ task, original, date }));
+  const originals = Object.entries(task.moves ?? {})
+    .filter(([, destination]) => destination === date)
+    .map(([original]) => original);
+  if (taskOccurs(task, date) && (task.repeat === 'Once' || date <= end) && scheduledDate(task, date) === date)
+    originals.push(date);
+  return originals.map((original) => ({ task: project(task, original), original, date }));
 }
-export function planOccurrences(state: Pick<State, 'active' | 'programmes' | 'tasks'>, date: string, programmeId = state.active) {
-  const end = state.programmes.find(row => row.id === programmeId)?.end;
+export const project = (task: Task, original: string) =>
+  task.slots?.[original] ? { ...task, ...task.slots[original] } : task;
+// Index once-only tasks by day. Recurrence exceptions remain in the series scan.
+const dateIndex = new WeakMap<Task[], Map<string, Task[]>>();
+function calendarCandidates(tasks: Task[], date: string) {
+  let index = dateIndex.get(tasks);
+  if (!index) {
+    index = new Map();
+    for (const t of tasks) {
+      if (t.inbox) continue;
+      const key = t.repeat === 'Once' && !t.moves ? t.day : 'series';
+      const bucket = index.get(key) ?? [];
+      bucket.push(t);
+      index.set(key, bucket);
+    }
+    dateIndex.set(tasks, index);
+  }
+  return [...(index.get(date) ?? []), ...(index.get('series') ?? [])];
+}
+const calendars = new WeakMap<Task[], Map<string, TaskOccurrence[]>>();
+export function planOccurrences(
+  state: Pick<State, 'active' | 'programmes' | 'tasks'>,
+  date: string,
+  programmeId = state.active,
+) {
+  const end = state.programmes.find((row) => row.id === programmeId)?.end;
   if (!end) return [];
-  return state.tasks.filter(row => row.programme === programmeId)
-    .flatMap(task => occurrencesFor(task, date, end))
-    .sort((a, b) => (a.task.time || '24:00').localeCompare(b.task.time || '24:00') || a.task.title.localeCompare(b.task.title));
+  const key = JSON.stringify([date, programmeId, end]);
+  const cache = calendars.get(state.tasks) ?? new Map<string, TaskOccurrence[]>();
+  const hit = cache.get(key);
+  if (hit) return hit.slice();
+  const candidates = Object.isFrozen(state.tasks) ? calendarCandidates(state.tasks, date) : state.tasks;
+  const rows = candidates
+    .filter((row) => row.programme === programmeId)
+    .flatMap((task) => occurrencesFor(task, date, end))
+    .sort(
+      (a, b) =>
+        (a.task.time || '24:00').localeCompare(b.task.time || '24:00') || a.task.title.localeCompare(b.task.title),
+    );
+  if (Object.isFrozen(state.tasks)) {
+    if (cache.size >= 120) cache.clear();
+    cache.set(key, rows);
+    calendars.set(state.tasks, cache);
+  }
+  return rows.slice();
 }
-const activityIndex = new WeakMap<RecordItem[], Map<string,RecordItem[]>>();
+const activityIndex = new WeakMap<RecordItem[], Map<string, RecordItem[]>>();
 export function linkedActivities(state: Pick<State, 'records'>, task: string, original: string) {
   const rows = state.records;
-  if (!Object.isFrozen(rows)) return rows.filter(row => row.plan?.task === task && row.plan.occurrence === original);
+  if (!Object.isFrozen(rows)) return rows.filter((row) => row.plan?.task === task && row.plan.occurrence === original);
   let index = activityIndex.get(rows);
   if (!index) {
     index = new Map();
     for (const row of rows) {
       if (!row.plan) continue;
-      const key = occurrenceKey(row.plan.task,row.plan.occurrence);
+      const key = occurrenceKey(row.plan.task, row.plan.occurrence);
       const existing = index.get(key);
       if (existing) existing.push(row);
-      else index.set(key,[row]);
+      else index.set(key, [row]);
     }
-    activityIndex.set(rows,index);
+    activityIndex.set(rows, index);
   }
-  return index.get(occurrenceKey(task,original)) ?? [];
+  return index.get(occurrenceKey(task, original)) ?? [];
 }
 export function loggedMinutes(records: RecordItem[]) {
   return records.reduce((total, row) => total + (Number(row.fields.Minutes) || 0), 0);
 }
-export const activityStatus = (minutes: number, target: number): Task['status'] => minutes < target ? 'Partially completed' : 'Completed';
+export const activityStatus = (minutes: number, target: number): Task['status'] =>
+  minutes < target ? 'Partially completed' : 'Completed';
 export function taskStatus(state: Pick<State, 'records' | 'taskLogs'>, task: Task, original: string): Task['status'] {
   const manual = state.taskLogs[occurrenceKey(task.id, original)];
   if (manual) return manual;
@@ -257,92 +759,186 @@ export function taskStatus(state: Pick<State, 'records' | 'taskLogs'>, task: Tas
   return activities[0]?.plan ? activityStatus(loggedMinutes(activities), activities[0].plan.target) : task.status;
 }
 export const actionableTask = (status: Task['status']) => !['Completed', 'Cancelled', 'Excused'].includes(status);
-export const activityKinds = { career: 'study', finance: 'financeSessions', fitness: 'workoutSessions', business: 'businessSessions', discipline: 'focus' } as const;
+export const activityKinds = {
+  career: 'study',
+  finance: 'financeSessions',
+  fitness: 'workoutSessions',
+  business: 'businessSessions',
+  discipline: 'focus',
+} as const;
 
-export function savePlannedActivity(state: State, taskId: string, original: string, minutes: number, loggedDay: string) {
-  const task = state.tasks.find(row => row.id === taskId && row.programme === state.active);
-  if (!task || !validDay(original) || (!taskOccurs(task, original) && !task.moves?.[original])) throw new Error('This planned task is no longer available.');
+export function savePlannedActivity(
+  state: State,
+  taskId: string,
+  original: string,
+  minutes: number,
+  loggedDay: string,
+) {
+  const task = state.tasks.find((row) => row.id === taskId && row.programme === state.active);
+  if (!task || !validDay(original) || (!taskOccurs(task, original) && !task.moves?.[original]))
+    throw new Error('This planned task is no longer available.');
   const key = occurrenceKey(taskId, original);
   const activities = linkedActivities(state, taskId, original);
-  const previous = activities.find(row => row.day === loggedDay);
+  const previous = activities.find((row) => row.day === loggedDay);
   const status = taskStatus(state, task, original);
   if (status === 'Cancelled' || status === 'Excused') throw new Error('Reopen the task before logging time.');
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Enter 1 to 1,440 whole minutes.');
   const activity = recordSchema.parse({
-    ...previous, id: previous?.id ?? uid(), programme: task.programme, kind: activities[0]?.kind ?? activityKinds[task.pillar],
-    title: previous?.title ?? task.title, day: previous?.day ?? loggedDay, fields: { ...previous?.fields, Minutes: String(minutes) },
-    updated: new Date().toISOString(), plan: { task: taskId, occurrence: original, target: activities[0]?.plan?.target ?? task.minutes },
+    ...previous,
+    id: previous?.id ?? uid(),
+    programme: task.programme,
+    kind: activities[0]?.kind ?? activityKinds[task.pillar],
+    title: previous?.title ?? task.title,
+    day: previous?.day ?? loggedDay,
+    fields: { ...previous?.fields, Minutes: String(minutes) },
+    updated: new Date().toISOString(),
+    plan: {
+      task: taskId,
+      occurrence: original,
+      target: activities[0]?.plan?.target ?? project(task, original).minutes,
+    },
   });
   const taskLogs = { ...state.taskLogs };
   delete taskLogs[key];
-  return { ...state, taskLogs, records: previous ? state.records.map(row => row.id === previous.id ? activity : row) : [activity, ...state.records] };
+  return {
+    ...state,
+    taskLogs,
+    records: previous
+      ? state.records.map((row) => (row.id === previous.id ? activity : row))
+      : [activity, ...state.records],
+  };
 }
 
-function minuteIndex(time: string) {
+export function minuteIndex(time: string) {
   const [hour, minute] = time.split(':').map(Number);
   return hour * 60 + minute;
 }
-function overlaps(a: Task, b: Task) {
+export function overlaps(a: Task, b: Task) {
   if (!a.time || !b.time) return false;
-  const startA = minuteIndex(a.time), startB = minuteIndex(b.time);
-  const endA = a.end ? minuteIndex(a.end) : startA + Math.max(1, a.minutes);
-  const endB = b.end ? minuteIndex(b.end) : startB + Math.max(1, b.minutes);
+  const startA = minuteIndex(a.time),
+    startB = minuteIndex(b.time);
+  const endA = a.end ? minuteIndex(a.end) : startA + (a.minutes || 25);
+  const endB = b.end ? minuteIndex(b.end) : startB + (b.minutes || 25);
   return startA < endB && startB < endA;
 }
 const occupiesTime = (status: Task['status']) => !['Cancelled', 'Deferred', 'Excused'].includes(status);
 
-export function movePlannedTask(state: State, taskId: string, original: string, expected: string, destination: string, undo = false) {
-  const task = state.tasks.find(row => row.id === taskId && row.programme === state.active);
-  if (!task || scheduledDate(task, original) !== expected || (!taskOccurs(task, original) && !task.moves?.[original])) throw new Error('The schedule changed. Open the task again.');
-  if (!actionableTask(taskStatus(state, task, original)) && !undo) throw new Error('Only unfinished tasks can be moved.');
-  if (!validDay(destination) || destination === expected) throw new Error('Choose a different date.');
-  const clash = planOccurrences(state, destination, task.programme).find(row =>
-    !(row.task.id === taskId && row.original === original) && occupiesTime(taskStatus(state, row.task, row.original)) && overlaps(task, row.task));
-  if (clash) throw new Error('This time overlaps with ' + clash.task.title + '. Choose another date.');
+export function movePlannedTask(
+  state: State,
+  taskId: string,
+  original: string,
+  expected: string,
+  destination: string,
+  undo = false,
+  time?: string,
+  reason = '',
+) {
+  const task = state.tasks.find((row) => row.id === taskId && row.programme === state.active);
+  if (!task || scheduledDate(task, original) !== expected || (!taskOccurs(task, original) && !task.moves?.[original]))
+    throw new Error('The schedule changed. Open the task again.');
+  if (!actionableTask(taskStatus(state, task, original)) && !undo)
+    throw new Error('Only unfinished tasks can be moved.');
+  const prev = project(task, original);
+  if (task.fixed && !undo) throw new Error('Change this task to flexible before moving.');
+  if (!validDay(destination) || (destination === expected && (time ?? prev.time) === prev.time))
+    throw new Error('Choose a different date or time.');
+  const slot =
+    undo && time === task.time && prev.minutes === task.minutes
+      ? { time: task.time, end: task.end, minutes: task.minutes }
+      : atTime(prev, time ?? prev.time);
+  const slots = { ...task.slots };
+  if (slot.time === task.time && slot.minutes === task.minutes && slot.end === task.end) delete slots[original];
+  else slots[original] = slot;
+  const clash = planOccurrences(state, destination, task.programme).find(
+    (row) =>
+      !(row.task.id === taskId && row.original === original) &&
+      occupiesTime(taskStatus(state, row.task, row.original)) &&
+      overlaps({ ...task, ...slot }, row.task),
+  );
+  if (clash && !undo) throw new Error('This time overlaps with ' + clash.task.title + '. Choose another date.');
   const moves = { ...task.moves };
   if (destination === original) delete moves[original];
   else moves[original] = destination;
-  return { ...state, tasks: state.tasks.map(row => row.id === taskId ? { ...row, moves } : row) };
+  return taskEvent(
+    { ...state, tasks: state.tasks.map((row) => (row.id === taskId ? { ...row, moves, slots } : row)) },
+    task,
+    original,
+    undo ? 'Undo' : 'Move',
+    reason,
+    expected + ' ' + prev.time,
+    destination + ' ' + slot.time,
+  );
 }
-
+export const clockTime = (m: number) =>
+  String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+export const span = (t: Task) => (t.end ? minuteIndex(t.end) - minuteIndex(t.time) : Math.max(1, t.minutes));
+export function atTime(t: Task, time: string) {
+  if (time && (!timeSchema.safeParse(time).success || minuteIndex(time) + span(t) > 1439))
+    throw new Error('Choose a time that fits before midnight.');
+  return {
+    time,
+    end: time && t.end ? clockTime(minuteIndex(time) + span(t)) : '',
+    minutes: t.minutes || (!time && t.end ? span(t) : 0),
+  };
+}
+export function taskEvent(s: State, t: Task, original: string, action: string, reason = '', from = '', to = ''): State {
+  return {
+    ...s,
+    events: [
+      ...s.events,
+      {
+        id: uid(),
+        programme: t.programme,
+        task: t.id,
+        original,
+        day: todayKey(s.profile.zone),
+        at: new Date().toISOString(),
+        action,
+        reason,
+        from,
+        to,
+      },
+    ],
+  };
+}
 export function findOverlap(state: State, task: Task) {
-  if (!task.time || !occupiesTime(task.status)) return;
-  const end = state.programmes.find(row => row.id === task.programme)!.end;
-  const candidateDates = (row: Task) => [
-    ...Object.values(row.moves ?? {}), ...(row.repeat === 'Once' ? [scheduledDate(row, row.day)] : []),
-  ];
-  return state.tasks.find(other => {
-    if (other.id === task.id || other.programme !== task.programme || !overlaps(task, other)) return false;
-    const hasConflict = (date: string) =>
-      occurrencesFor(task, date, end).some(row => occupiesTime(taskStatus(state, task, row.original))) &&
-      occurrencesFor(other, date, end).some(row => occupiesTime(taskStatus(state, other, row.original)));
-    if ([...candidateDates(task), ...candidateDates(other)].some(hasConflict)) return true;
-    if (task.repeat === 'Once' || other.repeat === 'Once') return false;
-    const start = task.day > other.day ? task.day : other.day;
-    const exceptions = Object.keys(task.moves ?? {}).length + Object.keys(other.moves ?? {}).length +
-      Object.keys(state.taskLogs).filter(key => key.startsWith(task.id + ':') || key.startsWith(other.id + ':')).length;
-    const weeks = exceptions + 1;
-    for (let offset = 0; offset < 7 * weeks; offset++) {
-      const date = addDays(start, offset);
-      if (date > end) break;
-      if (hasConflict(date)) return true;
+  if (!task.time && !task.slots) return;
+  const end = state.programmes.find((p) => p.id === task.programme)!.end;
+  const dates = new Set([...Object.values(task.moves ?? {}), task.day]);
+  const start = state.programmes.find((p) => p.id === task.programme)!.start;
+  if (task.repeat !== 'Once')
+    for (let d = task.day < start ? start : task.day; d <= end; d = addDays(d, 1)) dates.add(d);
+  for (const d of dates) {
+    const candidates = occurrencesFor(task, d, end).filter(
+      (x) => x.task.time && occupiesTime(taskStatus(state, x.task, x.original)),
+    );
+    if (!candidates.length) continue;
+    const others = planOccurrences(state, d, task.programme);
+    for (const x of candidates) {
+      const hit = others.find(
+        (y) => y.task.id !== task.id && overlaps(x.task, y.task) && occupiesTime(taskStatus(state, y.task, y.original)),
+      );
+      if (hit) return hit.task;
     }
-    return false;
-  });
+  }
 }
-
 export const expenseTypes = ['Expense', 'Card purchase', 'Loan interest'] as const;
 export const isExpense = (type: Tx['type']) => (expenseTypes as readonly string[]).includes(type);
 export function postings(tx: Tx): [string, number][] {
   if (tx.type === 'Income' || tx.type === 'Value gain') return [[tx.to, tx.amount]];
   if (isExpense(tx.type) || tx.type === 'Value loss') return [[tx.from, -tx.amount]];
-  return [[tx.from, -tx.amount], [tx.to, tx.amount]];
+  return [
+    [tx.from, -tx.amount],
+    [tx.to, tx.amount],
+  ];
 }
 export function balances(state: Pick<State, 'accounts' | 'transactions'>, day?: string) {
-  const result = Object.fromEntries(state.accounts.map(account => [account.id, account.opening]));
-  for (const tx of state.transactions) if (!day || tx.day <= day) for (const [account, amount] of postings(tx)) {
-    if (Object.hasOwn(result, account)) result[account] += amount;
-  }
+  const result = Object.fromEntries(state.accounts.map((account) => [account.id, account.opening]));
+  for (const tx of state.transactions)
+    if (!day || tx.day <= day)
+      for (const [account, amount] of postings(tx)) {
+        if (Object.hasOwn(result, account)) result[account] += amount;
+      }
   return result;
 }
 export function netWorth(state: Pick<State, 'accounts' | 'transactions'>, day?: string) {
@@ -350,21 +946,33 @@ export function netWorth(state: Pick<State, 'accounts' | 'transactions'>, day?: 
 }
 export function cashFlow(state: Pick<State, 'transactions'>, start: string, end: string) {
   const categories: Record<string, number> = Object.create(null);
-  let income = 0, expenses = 0, investments = 0, debtPaid = 0;
-  for (const tx of state.transactions) if (tx.day >= start && tx.day <= end) {
-    if (tx.type === 'Income') income += tx.amount;
-    if (isExpense(tx.type)) {
-      expenses += tx.amount;
-      categories[tx.category] = (categories[tx.category] ?? 0) + tx.amount;
+  let income = 0,
+    expenses = 0,
+    investments = 0,
+    debtPaid = 0;
+  for (const tx of state.transactions)
+    if (tx.day >= start && tx.day <= end) {
+      if (tx.type === 'Income') income += tx.amount;
+      if (isExpense(tx.type)) {
+        expenses += tx.amount;
+        categories[tx.category] = (categories[tx.category] ?? 0) + tx.amount;
+      }
+      if (tx.type === 'Investment contribution') investments += tx.amount;
+      if (tx.type === 'Debt repayment') debtPaid += tx.amount;
     }
-    if (tx.type === 'Investment contribution') investments += tx.amount;
-    if (tx.type === 'Debt repayment') debtPaid += tx.amount;
-  }
-  return { income, expenses, categories, investments, debtPaid, savingsRate: income ? (income - expenses) / income * 100 : null };
+  return {
+    income,
+    expenses,
+    categories,
+    investments,
+    debtPaid,
+    savingsRate: income ? ((income - expenses) / income) * 100 : null,
+  };
 }
 
 function assertTransactionAccounts(accounts: State['accounts'] | Map<string, Account>, tx: Tx) {
-  const lookup = (id: string) => accounts instanceof Map ? accounts.get(id) : accounts.find(account => account.id === id);
+  const lookup = (id: string) =>
+    accounts instanceof Map ? accounts.get(id) : accounts.find((account) => account.id === id);
   const from = lookup(tx.from);
   const to = lookup(tx.to);
   const funding = ['Bank', 'Cash', 'Savings', 'Emergency fund', 'Business', 'Other asset'];
@@ -389,18 +997,33 @@ function assertRepayment(tx: Tx, before: Record<string, number>) {
   if (tx.amount > -(before[tx.to] ?? 0)) throw new Error('Repayment exceeds the outstanding balance on that date.');
   if (tx.amount > (before[tx.from] ?? 0)) throw new Error('The paying account has insufficient funds on that date.');
 }
-export function validateTransaction(state: Pick<State, 'accounts' | 'transactions' | 'reserve' | 'records' | 'planning'>, tx: Tx, enforceReserve = true) {
+export function validateTransaction(
+  state: Pick<State, 'accounts' | 'transactions' | 'reserve' | 'records' | 'planning'>,
+  tx: Tx,
+  enforceReserve = true,
+) {
   assertTransactionAccounts(state.accounts, tx);
   if (tx.type === 'Debt repayment' || tx.type === 'Card repayment') {
-    const order = state.transactions.findIndex(row => row.id === tx.id);
-    const previous = state.transactions.filter((row, i) => row.day < tx.day || (row.day === tx.day && (order < 0 || i < order)));
+    const order = state.transactions.findIndex((row) => row.id === tx.id);
+    const previous = state.transactions.filter(
+      (row, i) => row.day < tx.day || (row.day === tx.day && (order < 0 || i < order)),
+    );
     const before = balances({ ...state, transactions: previous });
     assertRepayment(tx, before);
-    const personalCash = state.accounts.reduce((sum, account) =>
-      personal(account.type) ? sum + before[account.id] : sum, 0);
-    const paidFromCash = personal(state.accounts.find(a => a.id === tx.from)!.type);
-    const window = cashWindow({...state, transactions:[...previous,tx,...state.transactions.filter(row=>row.id!==tx.id && row.day>tx.day)]},tx.day);
-    if (window.invalid && enforceReserve) throw new Error('Check unpaid bill amounts and overdue schedules before repaying.');
+    const personalCash = state.accounts.reduce(
+      (sum, account) => (personal(account.type) ? sum + before[account.id] : sum),
+      0,
+    );
+    const paidFromCash = personal(state.accounts.find((a) => a.id === tx.from)!.type);
+    const window = cashWindow(
+      {
+        ...state,
+        transactions: [...previous, tx, ...state.transactions.filter((row) => row.id !== tx.id && row.day > tx.day)],
+      },
+      tx.day,
+    );
+    if (window.invalid && enforceReserve)
+      throw new Error('Check unpaid bill amounts and overdue schedules before repaying.');
     const shortfall = state.reserve + window.essential - personalCash + (paidFromCash ? tx.amount : 0);
     if (shortfall > 0 && enforceReserve && tx.type === 'Debt repayment') {
       throw new Error('This repayment would leave less than your protected reserve and essential payments.');
@@ -411,7 +1034,11 @@ export function validateTransaction(state: Pick<State, 'accounts' | 'transaction
 }
 
 export function validateState(input: unknown) {
-  return checkRelations(stateSchema.parse(input));
+  return checkRelations(
+    stateSchema.parse(
+      input && typeof input === 'object' ? { sessions: [], events: [], routines: [], ...input } : input,
+    ),
+  );
 }
 
 // Persisted state is immutable so a failed mutation cannot modify a cached row.
@@ -434,8 +1061,8 @@ export function validateUpdate(before: State, input: State) {
     const schema = stateSchema.shape[key];
     if (schema instanceof z.ZodArray && Array.isArray(incoming)) {
       const old = new Set<object>(before[key] as object[]);
-      const rows = incoming.map(row => old.has(row) ? row : schema.element.parse(row));
-      if (key === 'scoreAudit' && before.scoreAudit.some((item,i) => rows[i] !== item)) {
+      const rows = incoming.map((row) => (old.has(row) ? row : schema.element.parse(row)));
+      if (key === 'scoreAudit' && before.scoreAudit.some((item, i) => rows[i] !== item)) {
         throw new Error('Existing audit revisions are immutable.');
       }
       Object.assign(next, { [key]: rows });
@@ -445,38 +1072,112 @@ export function validateUpdate(before: State, input: State) {
 }
 
 function checkRelations(value: State, before?: State) {
-  for (const key of ['programmes','tasks','habits','habitLogs','scores','accounts','transactions','budgets','goals','records','reminders','checkIns'] as const) {
+  for (const key of [
+    'sessions',
+    'events',
+    'routines',
+    'programmes',
+    'tasks',
+    'habits',
+    'habitLogs',
+    'scores',
+    'accounts',
+    'transactions',
+    'budgets',
+    'goals',
+    'records',
+    'reminders',
+    'checkIns',
+  ] as const) {
     const list = value[key];
-    if (list !== before?.[key] && new Set(list.map(row => row.id)).size !== list.length) throw new Error('Duplicate record identifier.');
+    if (list !== before?.[key] && new Set(list.map((row) => row.id)).size !== list.length)
+      throw new Error('Duplicate record identifier.');
   }
-  const programmeIds = new Set(value.programmes.map(row => row.id));
+  const programmeIds = new Set(value.programmes.map((row) => row.id));
   if (!programmeIds.has(value.active)) throw new Error('The active programme is missing.');
-  for (const key of ['tasks','habits','scores','scoreAudit','goals','records','checkIns'] as const) {
+  for (const key of [
+    'sessions',
+    'events',
+    'routines',
+    'tasks',
+    'habits',
+    'scores',
+    'scoreAudit',
+    'goals',
+    'records',
+    'checkIns',
+  ] as const) {
     if (value.programmes === before?.programmes && value[key] === before[key]) continue;
     for (const row of value[key]) {
       if (!programmeIds.has(row.programme)) throw new Error('A record references a missing programme.');
     }
   }
-  if (value.planning && (value.planning !== before?.planning || value.accounts !== before.accounts)) {
-    const {schedules,statements,terms,bases} = value.planning;
-    const accounts = new Map(value.accounts.map(a=>[a.id,a.type]));
-    const matches = (key:string, types:string[])=>types.includes(accounts.get(key) ?? '');
-    if (new Set(schedules.map(s=>s.id)).size !== schedules.length ||
-      [statements,terms,bases].some(list=>new Set(list.map(r=>r.account)).size!==list.length)) throw new Error('Duplicate finance settings.');
-    if (schedules.some(s=> !personal(accounts.get(s.account) ?? '') ||
-      (s.type==='Debt repayment' ? !matches(s.destination,['Loan','Other liability']) :
-       s.type==='Investment contribution' ? !matches(s.destination,['Investment','EPF']) : !!s.destination)) ||
-      statements.some(r=>!matches(r.account,['Credit card'])) ||
-      terms.some(r=>!matches(r.account,['Credit card','Loan','Other liability'])) ||
-      bases.some(r=>!matches(r.account,['Investment','EPF']))) throw new Error('Check the accounts linked to schedules, cards, debts and investments.');
+  if (value.tasks !== before?.tasks || value.timer !== before?.timer || value.programmes !== before?.programmes) {
+    const tasks = new Map(value.tasks.map((t) => [t.id, t]));
+    const done = new Set<string>();
+    for (const t of value.tasks) {
+      const chain = new Set<string>();
+      let n: Task | undefined = t;
+      while (n && !done.has(n.id)) {
+        if (chain.has(n.id)) throw new Error('Circular task dependency.');
+        chain.add(n.id);
+        if (!n.blockedBy) break;
+        n = tasks.get(n.blockedBy);
+        if (!n || n.programme !== t.programme) throw new Error('Remove the linked dependency first.');
+      }
+      chain.forEach((x) => done.add(x));
+    }
+    const timer = value.timer;
+    if (
+      timer &&
+      (!programmeIds.has(timer.programme) ||
+        (timer.task && (!timer.original || tasks.get(timer.task)?.programme !== timer.programme)))
+    )
+      throw new Error('Finish or discard the linked timer first.');
   }
+  if (value.planning && (value.planning !== before?.planning || value.accounts !== before.accounts)) {
+    const { schedules, statements, terms, bases } = value.planning;
+    const archived = value.planning.history ?? [];
+    if (
+      new Set([...statements, ...archived].map((r) => JSON.stringify([r.account, r.close]))).size !==
+      statements.length + archived.length
+    )
+      throw new Error('Duplicate card statement date.');
+    const accounts = new Map(value.accounts.map((a) => [a.id, a.type]));
+    const matches = (key: string, types: string[]) => types.includes(accounts.get(key) ?? '');
+    if (
+      new Set(schedules.map((s) => s.id)).size !== schedules.length ||
+      [statements, terms, bases].some((list) => new Set(list.map((r) => r.account)).size !== list.length)
+    )
+      throw new Error('Duplicate finance settings.');
+    if (
+      schedules.some(
+        (s) =>
+          !personal(accounts.get(s.account) ?? '') ||
+          (s.type === 'Debt repayment'
+            ? !matches(s.destination, ['Loan', 'Other liability'])
+            : s.type === 'Investment contribution'
+              ? !matches(s.destination, ['Investment', 'EPF'])
+              : !!s.destination),
+      ) ||
+      [...statements, ...(value.planning.history ?? [])].some((r) => !matches(r.account, ['Credit card'])) ||
+      terms.some((r) => !matches(r.account, ['Credit card', 'Loan', 'Other liability'])) ||
+      bases.some((r) => !matches(r.account, ['Investment', 'EPF']))
+    )
+      throw new Error('Check the accounts linked to schedules, cards, debts and investments.');
+  }
+  if (value.records !== before?.records)
+    for (const r of value.records)
+      if (r.kind === 'bills' && r.fields['Paid (minor units)']) validateRecordMoney('bills', r.fields, value.currency);
+  if (value.timer && value.timer.since > 8640000000000000) throw new Error('Invalid focus timer timestamp.');
   if (value.scores !== before?.scores || value.programmes !== before.programmes) checkScores(value);
   if (value.tasks !== before?.tasks || value.taskLogs !== before.taskLogs || value.records !== before.records) {
     checkOccurrences(value, before);
   }
   if (value.habitLogs !== before?.habitLogs || value.habits !== before.habits) {
-    const ids = new Set(value.habits.map(h => h.id));
-    for (const link of value.habitLogs) if (!ids.has(link.habit)) throw new Error('A habit log references a missing habit.');
+    const ids = new Set(value.habits.map((h) => h.id));
+    for (const link of value.habitLogs)
+      if (!ids.has(link.habit)) throw new Error('A habit log references a missing habit.');
   }
   if (value.transactions !== before?.transactions || value.accounts !== before.accounts) checkLedger(value, before);
   return value;
@@ -486,7 +1187,7 @@ function checkScores(value: State) {
   const scoreKeys = new Set<string>();
   for (const score of value.scores) {
     const key = JSON.stringify([score.programme, score.day]);
-    const programme = value.programmes.find(row => row.id === score.programme)!;
+    const programme = value.programmes.find((row) => row.id === score.programme)!;
     if (scoreKeys.has(key)) throw new Error('A date has more than one official score.');
     if (!officialDay(programme, score.day)) throw new Error('An official score falls outside its programme dates.');
     scoreKeys.add(key);
@@ -494,10 +1195,11 @@ function checkScores(value: State) {
 }
 
 function checkOccurrences(value: State, before?: State) {
-  const tasks = new Map(value.tasks.map(row => [row.id,row.programme]));
+  const tasks = new Map(value.tasks.map((row) => [row.id, row.programme]));
   for (const key of Object.keys(value.taskLogs)) {
     const separator = key.lastIndexOf(':');
-    if (separator < 1 || !tasks.has(key.slice(0, separator)) || !validDay(key.slice(separator + 1))) throw new Error('A task occurrence is invalid.');
+    if (separator < 1 || !tasks.has(key.slice(0, separator)) || !validDay(key.slice(separator + 1)))
+      throw new Error('A task occurrence is invalid.');
   }
   if (value.records === before?.records && value.tasks === before.tasks) return;
   const activityKeys = new Set<string>();
@@ -507,8 +1209,15 @@ function checkOccurrences(value: State, before?: State) {
     const occurrence = occurrenceKey(record.plan.task, record.plan.occurrence);
     const key = occurrence + ':' + record.day;
     const minutes = Number(record.fields.Minutes);
-    if (activityKeys.has(key) || (targets.has(occurrence) && targets.get(occurrence) !== record.plan.target) || tasks.get(record.plan.task) !== record.programme ||
-      !Object.values(activityKinds).some(kind => kind === record.kind) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+    if (
+      activityKeys.has(key) ||
+      (targets.has(occurrence) && targets.get(occurrence) !== record.plan.target) ||
+      tasks.get(record.plan.task) !== record.programme ||
+      !Object.values(activityKinds).some((kind) => kind === record.kind) ||
+      !Number.isInteger(minutes) ||
+      minutes < 1 ||
+      minutes > 1440
+    ) {
       throw new Error('A linked activity is invalid or duplicated.');
     }
     activityKeys.add(key);
@@ -516,21 +1225,26 @@ function checkOccurrences(value: State, before?: State) {
   }
 }
 
-type LedgerEnd = { accounts: Account[]; day: string; balances: Record<string,number> };
+type LedgerEnd = { accounts: Account[]; day: string; balances: Record<string, number> };
 const ledgerEnds = new WeakMap<Tx[], LedgerEnd>();
 
 function checkLedger(value: State, before?: State) {
-  const accounts = new Map(value.accounts.map(row => [row.id,row]));
+  const accounts = new Map(value.accounts.map((row) => [row.id, row]));
   const previous = before?.transactions;
   const end = previous && ledgerEnds.get(previous);
   // Only a chronological append can reuse prior validated balances. Replay
   // historical edits, removals and changes to account openings in full.
-  const append = end && end.accounts === value.accounts && previous &&
+  const append =
+    end &&
+    end.accounts === value.accounts &&
+    previous &&
     previous.length < value.transactions.length &&
-    previous.every((row,i) => row === value.transactions[i]) &&
-    value.transactions.slice(previous.length).every(row => row.day >= end.day);
-  const running = append ? {...end.balances} : Object.fromEntries(value.accounts.map(account => [account.id, account.opening]));
-  const ordered = value.transactions.slice(append ? previous.length : 0).sort((a,b)=>a.day.localeCompare(b.day));
+    previous.every((row, i) => row === value.transactions[i]) &&
+    value.transactions.slice(previous.length).every((row) => row.day >= end.day);
+  const running = append
+    ? { ...end.balances }
+    : Object.fromEntries(value.accounts.map((account) => [account.id, account.opening]));
+  const ordered = value.transactions.slice(append ? previous.length : 0).sort((a, b) => a.day.localeCompare(b.day));
   for (const tx of ordered) {
     const from = tx.from && !accounts.has(tx.from);
     const to = tx.to && !accounts.has(tx.to);
@@ -542,7 +1256,11 @@ function checkLedger(value: State, before?: State) {
       if (!Number.isSafeInteger(running[account])) throw new Error('An account balance exceeds the supported range.');
     }
   }
-  ledgerEnds.set(value.transactions, { accounts:value.accounts, day:ordered[ordered.length-1]?.day ?? '', balances:running });
+  ledgerEnds.set(value.transactions, {
+    accounts: value.accounts,
+    day: ordered[ordered.length - 1]?.day ?? '',
+    balances: running,
+  });
 }
 
 // The external file limit must never prevent opening a committed workspace.
@@ -553,6 +1271,8 @@ export function readWorkspace(raw: string) {
 export function validateRecordMoney(kind: string, fields: Record<string, string>, currency: Currency) {
   if (kind === 'bills') {
     const value = fields['Amount (minor units)'];
+    const paid = Number(fields['Paid (minor units)'] || 0);
+    if (!Number.isSafeInteger(paid) || paid < 0 || paid > Number(value)) throw new Error('Check the paid amount.');
     if (!value || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
       throw new Error('Enter a whole bill amount in minor units.');
     }
@@ -573,9 +1293,10 @@ export function parseBackup(raw: string) {
 }
 
 export function habitHistory(state: Pick<State, 'habitLogs'>, habit: Habit, end: string, days = 28) {
-  const logs = new Map(state.habitLogs.filter(row => row.habit === habit.id).map(row => [row.day, row.status]));
-  const history = Array.from({ length: days }, (_, i) => addDays(end, i - days + 1)).map(day => ({
-    day, status: logs.get(day) ?? (day >= habit.start && habit.weekdays.includes(weekday(day)) ? 'Unreported' : 'Rest'),
+  const logs = new Map(state.habitLogs.filter((row) => row.habit === habit.id).map((row) => [row.day, row.status]));
+  const history = Array.from({ length: days }, (_, i) => addDays(end, i - days + 1)).map((day) => ({
+    day,
+    status: logs.get(day) ?? (day >= habit.start && habit.weekdays.includes(weekday(day)) ? 'Unreported' : 'Rest'),
   }));
   let current = 0;
   for (const row of [...history].reverse()) {

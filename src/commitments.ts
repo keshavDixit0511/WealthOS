@@ -42,8 +42,9 @@ export function cashEvents(data: CashData, today: string, end: string) {
   for (const r of data.records) {
     if (r.kind !== 'bills' || r.fields.State === 'Paid' || r.day > end) continue;
     const raw = r.fields['Amount (minor units)'];
-    const amount = Number(raw);
-    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(amount)) {
+    const paid = Number(r.fields['Paid (minor units)'] || 0);
+    const amount = Number(raw) - paid;
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(amount) || amount < 0 || paid < 0) {
       invalid = true;
       continue;
     }
@@ -81,7 +82,7 @@ export function cashEvents(data: CashData, today: string, end: string) {
         day,
         title: rule.title,
         id: rule.id,
-        amount: income ? rule.amount : -rule.amount,
+        amount: (income ? 1 : -1) * (rule.amount - (day === rule.day ? (rule.paid ?? 0) : 0)),
         essential: rule.essential,
       });
       day = nextDue({ ...rule, day });

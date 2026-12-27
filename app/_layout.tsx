@@ -1,4 +1,9 @@
-import { reminderRoutes } from '../src/domain';
+import {localClock,settings,statusChange} from '../src/productivity'
+import {inQuietHours} from '../src/reminder-plan'
+import {planOccurrences,actionableTask,taskStatus, reminderRoutes } from '../src/domain'
+import {snooze, onReminderOpen, refreshReminders, requestReminderPermission } from '../src/notify'
+import {usePlanner, PlannerNotice, PlannerProvider } from '../src/planner'
+import {TimerBar} from '../src/focus'
 import { Fraunces_700Bold } from '@expo-google-fonts/fraunces';
 import { Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
@@ -12,9 +17,7 @@ import { DialogProvider, Run, useDialog } from '../src/forms';
 import { readData } from '../src/persistence';
 import { exportFile } from '../src/files';
 import { unlockDevice } from '../src/lock';
-import { onReminderOpen, refreshReminders, requestReminderPermission } from '../src/notify';
 import { useData, useStore } from '../src/store';
-import { PlannerNotice, PlannerProvider } from '../src/planner';
 import { Badge, Button, Card, Icon, Row, Txt, fonts, styles, useTheme, type IconName } from '../src/ui';
 import { ProfileEditor } from './more';
 
@@ -86,7 +89,7 @@ function PrivacyGate() {
   </DialogProvider></PlannerProvider>;
 }
 function Workspace() {
-  const data = useData('profile', 'reminders', 'reminderPermission', 'quietStart', 'quietEnd', 'accounts','records','transactions','planning');
+  const data = useData('profile', 'reminders', 'reminderPermission', 'quietStart', 'quietEnd', 'accounts','records','transactions','planning','prefs','tasks','taskLogs','timer','programmes','active');
   const save = useStore(state => state.save);
   const actions = useActions();
   const router = useRouter();
@@ -98,6 +101,9 @@ function Workspace() {
   const billLedger=data.planning?.notify && data.transactions;
   const billRecords=data.planning?.notify && data.records;
   const billAccounts=data.planning?.notify && data.accounts;
+  const planner=usePlanner()
+  const move=useRef(planner.move)
+  useEffect(()=>{move.current=planner.move},[planner.move])
   const latest = useRef(data);
   useEffect(() => { latest.current = data; }, [data]);
   useEffect(() => {
@@ -105,12 +111,26 @@ function Workspace() {
     const subscription = AppState.addEventListener('change', appState => {
       if (appState === 'active') void refreshReminders(latest.current).catch(() => setNotice('Reminders could not refresh. Check notification permission in More.'));
     });
-    const unsubscribe = onReminderOpen(route => { if (routes.includes(route)) router.navigate(route as Href); });
+    const unsubscribe = onReminderOpen((route,action,link)=>{
+ if(!routes.includes(route))return
+ if(!link){router.navigate(route as Href);return}
+ const {data:s,save}=useStore.getState()
+ const row=planOccurrences(s,link.date).find(r=>r.task.id===link.task&&r.original===link.original)
+ if(!row||!actionableTask(taskStatus(s,row.task,row.original)))return
+ const minutes=settings(s).snooze
+ if(action==='later'){
+ if(inQuietHours(localClock(s.profile.zone,new Date(Date.now()+minutes*60000)),s.quietStart,s.quietEnd)){setNotice('This snooze falls during quiet hours.');return}
+ void snooze(link.task+link.original,'Task reminder',route,minutes).catch(()=>setNotice('Could not snooze.'));return
+ }
+ router.navigate({pathname:'/plan',params:{day:link.date}})
+ if(action==='done')void save(s=>statusChange(s,row,'Completed','Reminder')).catch(e=>setNotice(e.message))
+ if(action==='move')move.current(row)
+ });
     return () => { subscription.remove(); unsubscribe(); };
   }, [router]);
   useEffect(() => {
     void refreshReminders(latest.current).then(() => setNotice('')).catch(() => setNotice('Reminders could not refresh. Check notification permission in More.'));
-  }, [data.reminders, data.reminderPermission, data.profile.zone, data.quietStart, data.quietEnd, data.planning, billLedger, billRecords, billAccounts]);
+  }, [data.reminders, data.reminderPermission, data.profile.zone, data.quietStart, data.quietEnd, data.planning, billLedger, billRecords, billAccounts,data.prefs,data.timer,data.tasks,data.taskLogs,data.active,data.programmes]);
   useEffect(() => {
     if (Platform.OS !== 'web' && !data.profile.onboarded && !autoOpen.current && !data.profile.lock) {
       autoOpen.current = true;
@@ -122,6 +142,7 @@ function Workspace() {
     {!!notice && <Txt variant="small" color={c.bad} style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, backgroundColor: c.panel }}>{notice}</Txt>}
     <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, lazy: true }}
       tabBar={({ state }) => <View style={{ paddingBottom: Math.max(insets.bottom, 7), backgroundColor: c.panel, borderTopColor: c.line, borderTopWidth: 1, alignItems: 'center' }}>
+        <TimerBar/>
         <View style={{ maxWidth: 600, width: '100%', flexDirection: 'row', paddingHorizontal: 8, paddingTop: 7 }}>
           {tabNames.map(item => state.routes.find(route => route.name === item.name)!).map(route => {
             const tab = tabNames.find(tab => tab.name === route.name)!;
@@ -141,7 +162,7 @@ function Workspace() {
 
       {tabNames.map(tab => <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.label }} />)}
     </Tabs>
-    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: 76 + Math.max(insets.bottom, 7), width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 19, alignItems: 'flex-end', gap: 9 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: (data.timer?119:76) + Math.max(insets.bottom, 7), width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 19, alignItems: 'flex-end', gap: 9 }}>
       <PlannerNotice />
       <Pressable accessibilityRole="button" accessibilityLabel="Log activity" onPress={actions.quick}
         style={({ pressed }) => ({ height: 54, width: 54, flexDirection: 'row', gap: 5, alignItems: 'center',

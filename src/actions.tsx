@@ -1,3 +1,5 @@
+import {duplicateCommitment} from './reconcile'
+import {draft} from './productivity'
 import { merchantCategories } from './money';
 import { AttachmentEditor } from './attachment-editor';
 import { deleteAttachment } from './attachments';
@@ -12,7 +14,7 @@ import { modules, validateFields, type Field as ModuleField, type ModuleKey } fr
 import { choose, Form, input, useDialog, type FormField } from './forms';
 import { useData, useStore } from './store';
 import { displayTime, usePlanner } from './planner';
-import { Badge, Button, Card, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
+import { Badge, Button, Card, Field, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
 
 const note = (key = 'notes', label = 'Notes') => input(key, label, { multiline: true });
 const date = (key = 'day', label = 'Date (YYYY-MM-DD)') => input(key, label, { placeholder: 'YYYY-MM-DD' });
@@ -44,20 +46,32 @@ export function useActions() {
 function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
   const save = useStore(state => state.save);
   const [advanced, setAdvanced] = useState(false);
+  const data=useData('active','tasks')
+  const [search,filter]=useState('')
+  const choices=data.tasks.filter(t=>t.programme===(existing?.programme??data.active)&&t.id!==existing?.id&&!t.inbox)
+  const labels=choices.map((t,i)=>t.title+' · '+(i+1))
+  const shown=labels.filter(x=>x.toLowerCase().includes(search.toLowerCase())).slice(0,30)
+  const current=labels[choices.findIndex(t=>t.id===existing?.blockedBy)]
+  if(current&&!shown.includes(current))shown.unshift(current)
   const values: Record<string, string> = existing ? {
+    fixed:existing.fixed?'Fixed':'Flexible',deadline:existing.deadline??'',steps:existing.steps?.join('\n')??'',days:existing.days?.join(',')??'',interval:String(existing.interval??2),blockedBy:labels[choices.findIndex(t=>t.id===existing.blockedBy)]??'None',
     title: existing.title, pillar: existing.pillar, day: existing.day, time: existing.time,
     end: existing.end, priority: existing.priority, status: existing.status, repeat: existing.repeat,
     minutes: String(existing.minutes), actual: String(existing.actual), eligibility: existing.eligibility ? 'Yes' : 'No',
     goal: existing.goal, dependency: existing.dependency, notes: existing.notes,
   } : { day, priority: 'Medium' };
   return <Form fields={[input('title', 'Task title'), selectPillar, date(), hms('time', 'Start time (optional)'), num('minutes', 'Planned minutes (optional)'), hms('end', 'End time (optional)'),
-    choose('priority', ['High', 'Medium', 'Low'], 'Priority'), choose('status', statuses, 'Status'), choose('repeat', ['Once', 'Daily', 'Weekdays', 'Weekly'], 'Repeat'),
+    choose('priority', ['High', 'Medium', 'Low'], 'Priority'), choose('status', statuses, 'Status'), choose('repeat', ['Once', 'Daily', 'Weekdays', 'Weekly','Monthly','Custom','Interval'], 'Repeat'),
+    input('days','Weekdays · 0 Sun to 6 Sat, comma separated'),num('interval','Every N days'),date('deadline','Deadline (optional)'),choose('fixed',['Flexible','Fixed'],'Scheduling'),input('steps','Subtasks · one per line',{multiline:true}),choose('blockedBy',['None',...shown],'Wait for'),
     num('actual', 'Actual minutes'), choose('eligibility', yesNo, 'Eligible for score'), input('goal', 'Associated goal'), input('dependency', 'Dependency'), note()]}
-    visible={field => advanced || ['title', 'pillar', 'day', 'time', 'minutes'].includes(field.key)}
+    visible={(field,v) => advanced ? (field.key==='days'?v.repeat==='Custom':field.key==='interval'?v.repeat==='Interval':true) : ['title', 'pillar', 'day', 'time', 'minutes'].includes(field.key)}
     values={values}
     done={values => save(state => {
-      const row = taskSchema.parse({ ...values, id: existing?.id ?? uid(), programme: existing?.programme ?? state.active,
+      const row = taskSchema.parse({ ...existing,...values,inbox:false,deadline:values.deadline||undefined,steps:values.steps.split('\n').map(x=>x.trim()).filter(Boolean),checked:values.steps===existing?.steps?.join('\n')?existing.checked:undefined,blockedBy:choices[labels.indexOf(values.blockedBy)]?.id,days:values.days?values.days.split(',').map(Number):[],interval:Number(values.interval||2),fixed:values.fixed==='Fixed', id: existing?.id ?? uid(), programme: existing?.programme ?? state.active,
         moves: state.tasks.find(task => task.id === existing?.id)?.moves, actual: Number(values.actual), minutes: Number(values.minutes), eligibility: values.eligibility === 'Yes' });
+      if(row.blockedBy&&['In progress','Completed','Partially completed'].includes(row.status))throw new Error('Set a planned status and complete the dependency first.')
+      if(existing&&state.timer?.task===existing.id)throw new Error('End the active timer before editing this task.')
+      if(existing&&(existing.day!==row.day||row.repeat!==existing.repeat)&&(existing.moves||existing.slots||state.records.some(r=>r.plan?.task===existing.id)||Object.keys(state.taskLogs).some(k=>k.startsWith(existing.id+':'))))throw new Error('Use Move to preserve logged occurrences. Duplicate to start a new series.')
       const collision = findOverlap(state, row);
       if (collision) throw new Error('Schedule overlaps with ' + collision.title + '.');
       return { ...state, tasks: replace(state.tasks, row) };
@@ -66,6 +80,7 @@ function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
       taskLogs: Object.fromEntries(Object.entries(state.taskLogs).filter(([key]) => !key.startsWith(existing.id + ':'))),
       records: state.records.map(row => row.plan?.task === existing.id ? { ...row, plan: undefined } : row),
     })) : undefined}>
+    {advanced&&choices.length>30&&<Field label="Filter dependencies · first 30 matches" value={search} onChangeText={filter}/>}
     <Button label={advanced ? 'Fewer options' : 'More options'} mode="text" onPress={() => setAdvanced(!advanced)} />
   </Form>;
 }
@@ -209,7 +224,7 @@ function ScoreEditor({ day }: { day: string }) {
   </Form>;
 }
 function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
-  const data = useData('active', 'checkIns', 'scores', 'programmes', 'tasks', 'taskLogs', 'records', 'currency', 'transactions');
+  const data = useData('active', 'checkIns', 'scores', 'programmes', 'tasks', 'taskLogs', 'records', 'currency', 'transactions','prefs');
   const actions = useActions();
   const { c } = useTheme();
   const id = data.active + ':' + day + ':' + kind;
@@ -239,7 +254,7 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
     <Badge label={labelDate(day)} />
     {kind === 'Morning briefing' ? <Card>
       <Txt variant="small" color={c.sub}>Yesterday’s score · {yesterday ? (scoreValue(yesterday).percentage ?? 'Unreported') : 'Unreported'}</Txt>
-      <Txt variant="small" color={c.sub}>Month-to-date expenses · {formatMoney(flow.expenses, data.currency)}</Txt>
+      <Txt variant="small" color={c.sub}>Month-to-date expenses · {data.prefs?.privacy?'••••':formatMoney(flow.expenses, data.currency)}</Txt>
       {tasks.slice(0, 5).map(({ task, original }) => <Row key={task.id + original} title={task.title} body={[task.time, pillars[task.pillar].short].filter(Boolean).join(' · ')} />)}
       {!tasks.length && <Txt variant="small" color={c.sub}>No tasks are scheduled for this day.</Txt>}
     </Card> : kind === 'Afternoon checkpoint' || kind === 'Nightly debrief' ? <Card>
@@ -248,7 +263,7 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
     </Card> : <Card>
       <Txt variant="small">Average performance · {avg.average === null ? 'Unreported' : avg.average + '%'}</Txt>
       <Txt variant="small" color={c.sub}>{avg.count} of {avg.days} eligible days reported</Txt>
-      <Txt variant="small" color={c.sub}>Month-to-date income {formatMoney(flow.income, data.currency)} · expenses {formatMoney(flow.expenses, data.currency)}</Txt>
+      <Txt variant="small" color={c.sub}>Month-to-date income {data.prefs?.privacy?'••••':formatMoney(flow.income, data.currency)} · expenses {data.prefs?.privacy?'••••':formatMoney(flow.expenses, data.currency)}</Txt>
     </Card>}
   </Form>;
 }
@@ -261,14 +276,20 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
     if (typeof item === 'string') return input(key, item, { multiline: /notes|evidence|details|lessons|impact|entry|content|milestones/i.test(item) });
     return item.options ? choose(key, ['Unspecified', ...item.options], item.name) : num(key, item.name);
   });
-  return <Form fields={[input('title', 'Title'), date(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f)]}
+  return <Form fields={[input('title', 'Title'), date(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f),...(kind==='bills'?[num('paid','Already paid ('+data.currency+')')]:[])]}
     visible={field => !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
     values={{ title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
       ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])),
-    ...(kind==='bills' ? {f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes'}:{}) }}
+    ...(kind==='bills' ? {paid:String(Number(existing?.fields['Paid (minor units)']||0)/unitScale(data.currency)),f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes'}:{}) }}
     done={values => save(state => {
       const raw = Object.fromEntries(fields.map(field => [field.label!, values[field.key] === 'Unspecified' ? '' : values[field.key]]));
-      if(kind==='bills')raw['Amount (minor units)']=String(amountMinor(values.f0,state.currency));
+      if(kind==='bills'){
+      const amount=amountMinor(values.f0,state.currency)
+      raw['Amount (minor units)']=String(amount)
+      raw['Paid (minor units)']=String(amountMinor(values.paid||'0',state.currency))
+      if(+raw['Paid (minor units)']===amount)raw.State='Paid'
+      if(raw.State!=='Paid'&&duplicateCommitment(state,values.title,values.day,amount,existing?.id??''))throw new Error('This payment is already scheduled.')
+      }
       validateFields(kind, raw);
       validateRecordMoney(kind, raw, state.currency);
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
@@ -316,6 +337,7 @@ function QuickAdd() {
   ];
   return <>
     <Card>{(all ? rows : rows.slice(0, 3)).map(row => <Row key={row.title} title={row.title} icon={row.icon} onPress={row.callback} />)}</Card>
+    <Button label="Capture to inbox" mode="secondary" onPress={()=>show('Inbox',<Form fields={[input('title','Task title')]} done={v=>useStore.getState().save(s=>({...s,tasks:[...s.tasks,{...draft(s,day,v.title),inbox:true}]}))}/> )}/>
     {!all && <Button label="All log types" mode="text" onPress={() => setAll(true)} />}
     {!!tasks.length && <Button label="Log a planned task" mode="secondary" onPress={() => show('Log a planned task', <Card>
       {tasks.map(row => <Row key={row.task.id + row.original} title={row.task.title} body={displayTime(row.task.time)}

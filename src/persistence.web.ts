@@ -24,12 +24,20 @@ const request = <T>(req: IDBRequest<T>) =>
 let connection: Promise<IDBDatabase> | undefined;
 function database() {
   if (!connection) {
-    const open = indexedDB.open('wealth-os', 1);
+    const open = indexedDB.open('wealth-os', 2);
     open.onupgradeneeded = () => {
-      open.result.createObjectStore('meta');
+      if (!open.result.objectStoreNames.contains('meta')) open.result.createObjectStore('meta');
       for (const table of tables) {
+        if (open.result.objectStoreNames.contains(table)) {
+          if (table === 'tasks') open.transaction!.objectStore('tasks').createIndex('dependency', 'blockedBy');
+          continue;
+        }
         const store = open.result.createObjectStore(table, { keyPath: 'id' });
         store.createIndex('position', 'position');
+        if (table === 'tasks') store.createIndex('dependency', 'blockedBy');
+        if (table === 'focus_sessions') store.createIndex('focusDay', ['programme', 'day']);
+        if (table === 'task_events') store.createIndex('byTask', ['task', 'original']);
+        if (table === 'routines') store.createIndex('programme', 'programme');
         if (table === 'transactions') store.createIndex('recent', ['day', 'reversePosition']);
         if (table === 'records') store.createIndex('byKind', ['programme', 'kind', 'day', 'reversePosition']);
       }
@@ -95,9 +103,9 @@ function apply(tx: IDBTransaction, before: State | null, next: State) {
     const store = tx.objectStore(table);
     for (const key of remove) store.delete(key);
     for (const row of put) {
-      if (table === 'transactions' || table === 'records') {
-        const { day, programme, kind } = JSON.parse(row.payload);
-        store.put({ ...row, day, programme, kind, reversePosition: -row.position });
+      if (['tasks', 'transactions', 'records', 'focus_sessions', 'task_events', 'routines'].includes(table)) {
+        const { day, programme, kind, task, original, blockedBy } = JSON.parse(row.payload);
+        store.put({ ...row, day, programme, kind, task, original, blockedBy, reversePosition: -row.position });
       } else store.put(row);
     }
   }

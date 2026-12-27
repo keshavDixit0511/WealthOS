@@ -1,5 +1,13 @@
 # Database schema and migrations
 
+## v1.7 planner and payment history
+
+SQLite version 3 adds ordered `focus_sessions`, `task_events` and `routines` tables. Indexes cover sessions by programme and day, events by task and original occurrence, task dependencies and routine programmes. Upgrading version 2 creates these structures and validates the decoded workspace inside an exclusive transaction. Existing records, revisions, score history and recovery copies stay in place. IndexedDB version 2 adds the corresponding stores and secondary indexes during the version change transaction.
+
+The profile keeps the current timer, accumulated duration and start timestamp. Local preferences include work hours, capacity, buffers, focus targets, alert settings and Home visibility. Tasks retain per-occurrence dates, time and duration overrides and checklist progress. The original occurrence remains the identifier for linked activity. Completed sessions are separate rows even when they share a daily tracker total. Calendar and review caches use immutable input references and are rebuilt on demand.
+
+Cash planning retains earlier card statements and cancelled subscriptions. Amounts already paid on a schedule or bill use integer minor units. Approving a statement match updates the commitment and ledger in one store transaction. Portable JSON remains at version 1. Older files get empty collections during validation. Use a current reader to avoid losing newer fields.
+
 ## v1.6 financial settings
 
 The optional `planning` field in the profile stores schedules, the latest statement for each card, APRs in integer basis points, payment minimums, opening investment costs and alert preferences. References must point to compatible accounts. Each schedule has a next date and an original day-of-month anchor. Confirming an occurrence advances the cursor and saves a normal ledger transaction in one commit. Skipping only advances the cursor. Old workspaces open with no schedules. Restoring a v1.5 backup clears newer settings absent from the file. SQLite remains at version 2 and JSON at version 1. Avoid reopening v1.6 data in older clients that discard these optional fields.

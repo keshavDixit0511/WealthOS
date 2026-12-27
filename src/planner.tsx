@@ -1,3 +1,4 @@
+import {blocked,statusChange} from './productivity'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import {
@@ -11,7 +12,7 @@ import { Button, Card, Field, Icon, Row, Txt, styles, useTheme } from './ui';
 type Feedback = { title: string; detail?: string; undo?: () => Promise<void> };
 const PlannerFeedback = createContext<{ notice: Feedback | null; announce: (message: Feedback | null) => void } | null>(null);
 
-function usePlannerFeedback() {
+export function usePlannerFeedback() {
   const feedback = useContext(PlannerFeedback);
   if (!feedback) throw new Error('Planner feedback provider is missing.');
   return feedback;
@@ -77,7 +78,7 @@ export function usePlanner() {
           delete taskLogs[key];
           if (taskStatus({ ...state, taskLogs }, current, original) === 'Completed') taskLogs[key] = 'In progress';
         } else taskLogs[key] = 'Completed';
-        return { ...state, taskLogs };
+        return statusChange(state,{task,original,date:task.moves?.[original]??original},taskLogs[key]??taskStatus({...state,taskLogs},current,original));
       });
     },
   };
@@ -113,7 +114,11 @@ function LinkedLog({ row }: { row: TaskOccurrence }) {
     <Button label={pending ? 'Saving…' : 'Save progress'} disabled={!valid || pending} onPress={() => {
       setPending(true);
       setError('');
-      void save(state => savePlannedActivity(state, task.id, original, Number(minutes), todayKey(state.profile.zone)))
+      void save(state => {
+        const dep=blocked(state,row);if(dep)throw new Error('Finish '+dep+' first.')
+        const next=savePlannedActivity(state,task.id,original,Number(minutes),todayKey(state.profile.zone))
+        return taskStatus(next,task,original)==='Completed'?statusChange(next,row,'Completed','Logged time'):next
+      })
         .then(() => { close(); announce({ title: 'Progress saved', detail: minutes + ' min linked to ' + task.title }); })
         .catch(error => setError(readable(error))).finally(() => setPending(false));
     }} />
@@ -131,12 +136,16 @@ function MoveTask({ row }: { row: TaskOccurrence }) {
   const [custom, setCustom] = useState(false);
   const { task, original, date } = row;
   const tomorrow = addDays(today, 1);
-  const move = async (destination: string) => {
-    await save(state => movePlannedTask(state, task.id, original, date, destination));
+  const move = async (destination: string,time=task.time,reason="") => {
+    await save(state => movePlannedTask(state, task.id, original,date,destination,false,time,reason));
+    const snapshot=useStore.getState().data.tasks
     announce({
       title: destination === tomorrow ? 'Moved to tomorrow' : 'Task rescheduled',
-      detail: labelDate(destination, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + displayTime(task.time),
-      undo: () => save(state => movePlannedTask(state, task.id, original, destination, date, true)),
+      detail: labelDate(destination, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + displayTime(time),
+      undo: () => save(state => {
+        if(state.tasks!==snapshot)throw new Error('The schedule changed.')
+        return movePlannedTask(state,task.id,original,destination,date,true,task.time)
+      }),
     });
   };
   return <>
@@ -147,8 +156,8 @@ function MoveTask({ row }: { row: TaskOccurrence }) {
       void move(tomorrow).then(close).catch(error => setError(readable(error))).finally(() => setBusy(false));
     }} />}
     {!!error && <Txt variant="small" color={c.bad}>{error}</Txt>}
-    {!custom && <Button label="Choose a date" mode="secondary" disabled={busy} onPress={() => setCustom(true)} />}
-    {custom && <Form fields={[input('day', 'New date (YYYY-MM-DD)')]} values={{ day: addDays(date, 1) }}
-      footer="Move to selected date" done={values => move(values.day)} />}
+    {!custom && <Button label="Change date or time" mode="secondary" disabled={busy} onPress={() => setCustom(true)} />}
+    {custom && <Form fields={[input('day', 'New date (YYYY-MM-DD)'),input('time','New time (HH:mm)'),input('reason','Reason')]} values={{day:date,time:task.time}}
+      footer="Move to selected date" done={values => move(values.day,values.time,values.reason)} />}
   </>;
 }

@@ -21,7 +21,7 @@ export function hasMoney(s: State) {
   const plan = s.financePlan;
   return (
     s.planning?.schedules.length ||
-    s.planning?.statements.length ||
+    s.planning?.statements.length || s.planning?.history?.length || s.planning?.cancelled?.length ||
     s.planning?.bases.length ||
     s.planning?.terms.length ||
     s.transactions.length ||
@@ -82,7 +82,8 @@ export function backupSummary(data: State) {
     scores: data.scores.length,
     revisions: data.scoreAudit.length,
     schedules: data.planning?.schedules.length ?? 0,
-    statements: data.planning?.statements.length ?? 0,
+    statements: (data.planning?.statements.length??0)+(data.planning?.history?.length??0),
+    sessions:data.sessions.length,events:data.events.length,routines:data.routines.length,
     attachments:
       data.transactions.filter((t) => t.attachment).length + data.records.filter((r) => r.fields['Local photo']).length,
   };

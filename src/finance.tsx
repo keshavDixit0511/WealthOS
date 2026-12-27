@@ -1,3 +1,4 @@
+import {matches,reconcile} from './reconcile'
 import { CashPlan, PlanSettings } from './cash-plan';
 import { Cards, Investments, Payoff } from './portfolio';
 import { cashWindow } from './commitments';
@@ -193,10 +194,10 @@ export function Finance({section,set}:Navigation) {
   </>;
 }
 export function GoalCard({ goal }: { goal: State['goals'][number] }) {
-  const data = useData('currency');
+  const data = useData('currency','prefs');
   const actions = useActions();
   const { c } = useTheme();
-  const format = (amount: number) => goal.unit === 'money' ? formatMoney(amount, data.currency) : amount + (goal.unit ? ' ' + goal.unit : '');
+  const format = (amount: number) => goal.unit === 'money' ? data.prefs?.privacy?'••••':formatMoney(amount, data.currency) : amount + (goal.unit ? ' ' + goal.unit : '');
   const gap = Math.max(0, goal.target - goal.current);
   const months = goal.monthly > 0 ? Math.ceil(gap / goal.monthly) : null;
   return <Card onPress={() => actions.goal(goal)}>
@@ -240,18 +241,34 @@ function StatementImport({ selected = '' }: { selected?: string }) {
   const { show } = useDialog();
   const data = useData('currency');
   const [text, setText] = useState(selected);
+  const [review,setReview]=useState<{base:State,rows:State['transactions']}>();
+  const [choices,pick]=useState<Record<string,string>>({})
+  let preview=review?.base
+  const options=review?.rows.map(t=>{
+    const items=matches(preview!,t)
+    const selected=items.find(x=>x.key===choices[t.id])
+    if(selected)preview=reconcile(preview!,t,selected.key)
+    return {t,items,selected}
+  })
   const [status, setStatus] = useState('');
   const { c } = useTheme();
   return <>
     <Txt variant="small" color={c.sub}>Headers: date, title, type, amount, from, to, category, reference. Use exact account names and transaction types, positive amounts, and YYYY-MM-DD dates. Reference is optional. Historical repayments are imported even when below reserve. Review warnings after import.</Txt>
     <Run label="Choose CSV file" run={async () => { const raw = await importFile(); if (raw !== null) show('Import statement', <StatementImport key={uid()} selected={raw} />); }} />
-    <Field label="Statement CSV" multiline value={text} onChangeText={setText} />
-    <Run label="Import transactions" run={async () => {
+    <Field label="Statement CSV" multiline value={text} onChangeText={x=>{setText(x);setReview(undefined);setStatus('')}} />
+    {review&&<Card><Section title="Review payments"/><Txt>Choose one commitment per payment. Unmatched rows import as ledger entries only.</Txt>
+    {options?.map(({t,items,selected})=>items.length?<View key={t.id} style={styles.stack}><Txt>{t.day} · {t.title} · {formatMoney(t.amount,data.currency)}</Txt>{items.map(m=><Button key={m.key} mode={selected===m?'gold':'secondary'} label={(selected===m?'✓ ':'')+m.key.split(' ')[0]+' · '+m.title+' · '+m.day+' · '+formatMoney(m.due-t.amount,data.currency)+' left'} onPress={()=>pick({...choices,[t.id]:selected===m?'':m.key})}/>)}</View>:null)}
+    </Card>}
+    {review&&<Txt variant="small">{options?.filter(x=>x.selected).length} matched of {review.rows.length} new transactions</Txt>}
+    <Run success="" label={review?'Confirm import':'Import transactions'} run={async () => {
       const rows = parseCsv(text).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       if (!rows.length) throw new Error('No CSV rows found.');
       let imported = 0;
       const warnings: string[] = [];
-      await useStore.getState().save(state => {
+      const base=useStore.getState().data
+      if(review&&review.base!==base){setReview(undefined);throw new Error('Data changed. Review again.')}
+      const candidates:State['transactions']=[]
+      const build=(state:State)=>{
         const transactions = [...state.transactions];
         const duplicate = duplicateDetector(transactions);
         for (const item of rows) {
@@ -265,13 +282,24 @@ function StatementImport({ selected = '' }: { selected?: string }) {
             from: lookup(item.from), to: lookup(item.to), category: item.category || 'Miscellaneous', subcategory: '', payment: '', notes: '',
             recurring: false, essential: true, source: item.reference || '' });
           if (duplicate(tx)) continue;
+          candidates.push(tx)
           const shortfall = validateTransaction({ ...state, transactions }, tx, false);
           if (shortfall) warnings.push(tx.day + ' · ' + tx.title + ' left cash ' + formatMoney(shortfall, state.currency) + ' below reserve and essential bills.');
           transactions.push(tx);
           imported++;
         }
         return { ...state, transactions };
-      });
+      }
+      build(base)
+      if(!review&&candidates.some(t=>matches(base,t).length)){
+        setReview({base,rows:candidates});pick({});setStatus('Review matches, then confirm the import.');return
+      }
+      await useStore.getState().save(s=>{
+        if(s!==base)throw new Error('Reopen this import. Data changed.')
+        const updated=preview??base
+        return {...updated,transactions:[...s.transactions,...(options?.map(({t,selected})=>selected?{...t,notes:'Matched '+selected.title+' · '+selected.day}:t)??candidates)]}
+      })
+      setReview(undefined)
       setStatus(imported + ' imported · ' + (rows.length - imported) + ' duplicates skipped' + (warnings.length ? '\n' + warnings.join('\n') : ''));
     }} />
     {!!status && <Txt color={c.good}>{status}</Txt>}

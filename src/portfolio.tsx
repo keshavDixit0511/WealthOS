@@ -1,3 +1,4 @@
+import { saveStatement } from './reconcile';
 import { useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -62,7 +63,7 @@ function StatementEditor({
             minimum: amountMinor(v.minimum, currency),
             limit: amountMinor(v.limit, currency),
           });
-          return { ...p, statements: edit(p.statements, account.id, row) };
+          return saveStatement(p, row);
         })
       }
       remove={existing ? () => updatePlan((p) => ({ ...p, statements: edit(p.statements, account.id) })) : undefined}
@@ -128,6 +129,16 @@ export function Cards({ today, values }: Props) {
                 )}
               </>
             )}
+            {planning?.history
+              ?.filter((r) => r.account === a.id)
+              .sort((x, y) => y.close.localeCompare(x.close))
+              .map((r) => (
+                <Row
+                  key={r.close}
+                  title={'Closed · ' + r.close}
+                  body={money(r.balance) + ' · due ' + r.due + ' · minimum ' + money(r.minimum)}
+                />
+              ))}
             <View style={styles.wrap}>
               <Button
                 label={card ? 'Update statement' : 'Add statement'}
