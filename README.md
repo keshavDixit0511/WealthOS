@@ -6,24 +6,24 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 **React Native · Expo Router · TypeScript · Zustand · Zod · SQLite**
 
-## What changed in v1.8
+## Start with one thing in v2.2
 
-- **Track → Career** connects a role target, roadmap, courses, practice reviews, interviews, projects and applications to planned work.
-- **Track → Finance → Money tools & monthly report** compares balances, shows recurring costs and models salary changes. Open a ledger entry to split a purchase, record a refund or review a matched payment.
-- **Home** includes search and an offline coach. **Plan → Plan week** schedules tasks on selected days and helps recover overdue work.
-- **More → Settings → Backup and restore** adds encrypted export and a workspace health check.
+- **Today → Add** saves a task, habit, activity or expense. A new install starts empty, follows the device theme and uses the device time zone.
+- **Plans → Make a plan** lets you name an action, pick days and check the result. Choose **Plan dates** for a fixed challenge. A habit can grow into a plan with more actions.
+- **History** shows the week. Choose a date to check or correct an entry. The month view separates planned days from days you logged.
+- **More → Personalise Today** changes section order, visibility and one favourite shortcut. Advanced tools are under **More → All tools**.
 
 ## Plan a week
 
-In **Plan**, set daily capacity and review seven-day recovery suggestions. Use **Routines** to prepare repeatable blocks and **Hourly** to move a single occurrence. Start a focus session from Home, then open **Insights → Productivity** to compare planned and actual time. Everything works locally.
+In **More → All tools → Planner**, set daily capacity and review seven-day recovery suggestions. Use **Routines** to prepare repeatable blocks and **Hourly** to move a single occurrence. Start a focus session from **More → All tools → Focus**, then open **Insights → Productivity** to compare planned and actual time. Everything works locally.
 
 ## Plan a salary cycle
 
-Open **Track → Finance → Cash plan**, add a salary and upcoming payments, and review the next 30, 60 or 90 days. Confirm entries after they post. The [user guide](./docs/USER_GUIDE.md) covers statements, payoff scenarios, returns and backup verification.
+Open **More → Finance → Cash plan**, add a salary and upcoming payments, and review the next 30, 60 or 90 days. Confirm entries after they post. The [user guide](./docs/USER_GUIDE.md) covers statements, payoff scenarios, returns and backup verification.
 
 ## Try a study session
 
-1. Add a 30-minute Java study session in **Plan**.
+1. Add a 30-minute Java study session in **Planner**.
 2. If you finish after 25 minutes, use **Log time** to record the actual duration. The linked entry updates the task and the tracker together.
 3. Open **Insights** to see those 25 minutes in your weekly study total.
 
@@ -51,7 +51,7 @@ npm ci
 npm run web
 ```
 
-The starter programme covers January through December of the current year (2027 at the earliest) and defaults to INR and Asia/Kolkata. Enter your opening balances in **Finance → Accounts** before relying on the totals. To restore a local backup, open **More → Settings → Backup and restore**.
+A first expense can use Cash. Confirm your currency before saving. Enter your opening balances in **Finance → Accounts** before relying on the totals. To restore a local backup, open **More → Backup & recovery**.
 
 ## Run from source
 
@@ -98,10 +98,10 @@ To run the browser version, use `npm run web`. To export static assets, use `npm
 
 ## Signed Android preview update
 
-For the separate Android preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the trusted v1.7 preview APK. Run `bash scripts/build-preview.sh` from the repository root.
+For the separate Android preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the trusted v2.1 preview APK. Run `bash scripts/build-preview.sh` from the repository root.
 
 The script updates generated Android release files to use `app.wealthos.tracker.preview`, the preview scheme and a versioned launcher label. It verifies the new APK against the previous one and writes the result to the parent directory or `WEALTH_OUTPUT_DIR`. Keep a secure, separate backup of the signing material. The original production package uses a different certificate.
 
 ## Public build profile
 
-Set `EXPO_PUBLIC_WEALTH_STARTER_TEMPLATE=0` before building to start with an empty programme and onboarding. To configure a reusable signing identity on your own machine, create a key with `keytool -genkeypair -keystore wealth-os-release.jks -alias wealth-os -keyalg RSA -keysize 4096 -validity 10000`. Configure the release signing block in your Android build to use that key and read its passwords from private local Gradle properties or your build environment, then rerun the release build. Verify the result with `apksigner verify --verbose path/to/app-release.apk`.
+To configure a reusable signing identity on your own machine, create a key with `keytool -genkeypair -keystore wealth-os-release.jks -alias wealth-os -keyalg RSA -keysize 4096 -validity 10000`. Configure the release signing block in your Android build to use that key and read its passwords from private local Gradle properties or your build environment, then rerun the release build. Verify the result with `apksigner verify --verbose path/to/app-release.apk`.

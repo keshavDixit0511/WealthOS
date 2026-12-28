@@ -9,7 +9,7 @@ import { dateInput, timeInput, Form, input, readable, useDialog } from './forms'
 import { useData, useStore } from './store';
 import { Button, Card, Field, Icon, Row, Txt, styles, useTheme } from './ui';
 
-type Feedback = { title: string; detail?: string; undo?: () => Promise<void> };
+type Feedback = { title: string; undone?: string; detail?: string; undo?: () => Promise<void> };
 const PlannerFeedback = createContext<{ notice: Feedback | null; announce: (message: Feedback | null) => void } | null>(null);
 
 export function usePlannerFeedback() {
@@ -48,8 +48,8 @@ export function PlannerNotice() {
     {notice.undo && <Button label="Undo" disabled={busy} onPress={() => {
       if (!notice.undo) return;
       setBusy(true);
-      void notice.undo().then(() => announce({ title: 'Original date restored' }))
-        .catch(error => announce({ title: 'Could not undo move', detail: readable(error) })).finally(() => setBusy(false));
+      void notice.undo().then(() => announce({ title: notice.undone ?? 'Undone' }))
+        .catch(error => announce({ title: 'Could not undo', detail: readable(error) })).finally(() => setBusy(false));
     }} />}
   </View>;
 }
@@ -140,6 +140,7 @@ function MoveTask({ row }: { row: TaskOccurrence }) {
     await save(state => movePlannedTask(state, task.id, original,date,destination,false,time,reason));
     const snapshot=useStore.getState().data.tasks
     announce({
+      undone: 'Original date restored',
       title: destination === tomorrow ? 'Moved to tomorrow' : 'Task rescheduled',
       detail: labelDate(destination, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + displayTime(time),
       undo: () => save(state => {

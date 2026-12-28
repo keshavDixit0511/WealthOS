@@ -47,6 +47,7 @@ export const modules = {
   sleep: { name: 'Sleep log', pillar: 'discipline', icon: 'moon-outline', fields: ['Bedtime', 'Wake time', number('Hours', 0, 24), 'Notes'] },
   screen: { name: 'Screen time', pillar: 'discipline', icon: 'phone-portrait-outline', fields: [number('Total minutes', 0, 1440), number('Recreational minutes', 0, 1440), 'Notes'] },
   focus: { name: 'Deep work sessions', pillar: 'discipline', icon: 'timer-outline', fields: ['Focus topic', number('Minutes', 1, 1440), 'Distractions', 'Notes'] },
+  dailyActivity: { name: 'Activities', pillar: 'discipline', icon: 'walk-outline', fields: ['Time', number('Minutes', 1, 1440), 'Notes'] },
   journal: { name: 'Journal', pillar: 'discipline', icon: 'create-outline', fields: ['Entry', 'Lessons', 'Next action'] },
   schedule: { name: 'Routine templates', pillar: 'discipline', icon: 'list-outline', fields: ['Time', 'Activity', 'Repeat', 'Notes'] },
   roadmap: { name: 'Roadmap milestones', pillar: 'career', icon: 'map-outline', fields: ['Pillar', 'Period', 'Milestones', 'Notes'] },

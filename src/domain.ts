@@ -1,3 +1,4 @@
+import { dailySchema } from './daily/schema.ts';
 import { addDays, diffDays } from './dates.ts';
 import { cashWindow, personal } from './commitments.ts';
 import { modules, validateFields, type ModuleKey } from './catalog.ts';
@@ -163,6 +164,7 @@ export const taskSchema = z
     end: z.union([z.literal(''), timeSchema]),
     priority: z.enum(['High', 'Medium', 'Low']),
     status: z.enum(statuses),
+    paused: daySchema.optional(),
     routine: id.optional(),
     blockedBy: id.optional(),
     prerequisites: z.array(id).optional(),
@@ -208,6 +210,7 @@ export const taskSchema = z
   .refine((t) => t.repeat !== 'Custom' || !!t.days?.length, 'Choose at least one weekday.')
   .refine((row) => !row.end || (!!row.time && row.end > row.time), 'End time must be after start time.');
 export const habitSchema = z.object({
+  paused: daySchema.optional(),
   id,
   programme: id,
   title: name,
@@ -503,6 +506,7 @@ const prefsSchema = z
   })
   .refine((p) => p.end > p.start, 'Work must end after it starts.');
 export const stateSchema = z.object({
+  daily: dailySchema.optional(),
   version: z.literal(1),
   prefs: prefsSchema.optional(),
   timer: focusBase
@@ -736,6 +740,7 @@ export const occurrenceKey = (task: string, original: string) => task + ':' + or
 export const scheduledDate = (task: Task, original: string) => task.moves?.[original] ?? original;
 
 function occurrencesFor(task: Task, date: string, end: string): TaskOccurrence[] {
+  if (task.paused && task.paused <= date) return [];
   const originals = Object.entries(task.moves ?? {})
     .filter(([, destination]) => destination === date)
     .map(([original]) => original);

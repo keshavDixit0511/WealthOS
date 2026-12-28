@@ -1,11 +1,21 @@
 # User guide
 
-1. Open **Home** for the next commitment and today’s three priorities. Check off a task or tap an unfinished priority’s title to record actual minutes in its pillar tracker.
-2. Use **Plan** to add a task and switch between **Day**, **Week** and **Month**. Open a task to move it. **Move task → Tomorrow** keeps the original time. **Undo** restores the prior slot if it is still available. A move changes just the selected occurrence of a recurring task. **Goals & routines** opens the wider calendar, habits, plans and check-ins.
-3. Use the floating **+** on any of the five tabs. You can log an unplanned activity or choose **Log a planned task**. Saving a linked entry updates both places. Editing minutes on the same day updates that day’s entry. Logging again on a later day preserves both dates.
-4. **Insights** shows performance over seven days, 30 days or the current calendar year. Missing reports appear as dashes. Scroll down for study minutes and recent activity. Open **Programme** for performance scoring, reporting coverage, financial trends and exports.
-5. Review opening assets and debts under **Track → Finance → Accounts**. Use the grid button to switch pillars. Negative balances represent liabilities. Use a card purchase for card spending and a card repayment for paying down the card.
-6. Under **More → Settings**, open your profile to change **Theme** or time zone. **Programmes** lets you activate or create a programme. Notifications, app lock, and backup and restore are also in Settings.
+## Your first day
+
+1. Tap **Add**, type something such as “Call Mum” and tap **Add task**. To repeat it, choose **Habit** before saving. Tap a circle to mark it done.
+2. To build a routine, open **Plans → Make a plan**. Enter “Walk after breakfast”, leave **Tick it off** selected and tap **Next**. Tap **Choose days** and select Monday, Wednesday and Friday.
+3. For a challenge, open **Plan dates**, set a start date and choose **Duration**. Enter 30 and tap **Use these dates**. The first day counts. Otherwise keep **No end**.
+4. Tap **Review**. You can give the plan a name or add another action such as “Read” for 10 minutes on any three days each week. Tap **Start plan** when ready.
+5. Open **Today** to see what is due. Tap an action name to change its total, skip or set a reminder. For a break, open the plan in **Plans** and choose **Pause plan**. Resuming keeps your previous entries.
+6. In **History**, tap the action name to choose a different one. Tap a date to see that day's entries. **More → Personalise Today** lets you hide or rearrange sections without deleting anything.
+
+## Advanced tools
+
+Open **More → All tools** for Planner, Annual dashboard, Insights and specialist trackers. On upgrade, **Review items** offers to pause unchanged starter tasks and habits. Nothing is selected for you. You can revisit this choice under **More → Manage starter items**.
+
+1. **Insights** shows performance over seven days, 30 days or the current calendar year. Missing reports appear as dashes. Scroll down for study minutes and recent activity. Open **Programme** for performance scoring, reporting coverage, financial trends and exports.
+2. Review opening assets and debts under **More → Finance → Accounts**. Use the grid button to switch pillars. Negative balances represent liabilities. Use a card purchase for card spending and a card repayment for paying down the card.
+3. Under **More → Settings & privacy**, open your profile to change **Theme** or time zone. **Programmes** lets you activate or create a programme. Notifications, app lock, and backup and restore are also in Settings.
 7. Save a private local backup before replacing the workspace. Restoring replaces existing records and disables reminders.
 
 ## Dates and times
@@ -86,7 +96,7 @@ Set currency before entering money. For the planned monthly surplus use **SIP** 
 
 **Cash plan** groups subscription renewals. After cancelling with the provider, open the schedule and choose **Track cancellation** to remove future renewals and keep a dated record. **Hide amounts** covers Finance and masks summary amounts. It does not encrypt backups or remove amounts from exports.
 
-1. Verify bank, cash and savings openings in **Track → Finance → Accounts**. Enter loans and cards as negative balances. Set the protected reserve in **Edit targets**.
+1. Verify bank, cash and savings openings in **More → Finance → Accounts**. Enter loans and cards as negative balances. Set the protected reserve in **Edit targets**.
 2. Open **Cash plan → New schedule** and select **Salary**. Set the next payday, frequency, deposit amount and destination. Add regular expenses, subscriptions, loan principal and investment contributions separately. The salary target under **Edit targets** remains a budget assumption.
 3. Tap a schedule to record the actual amount and posting date. A partial expense or subscription keeps the unpaid balance due. Choose **Skip** only for an already posted payment that has not advanced the schedule. A monthly payment on the 31st falls on the last day of shorter months and returns to the 31st when possible. Undo a linked payment before changing the posted amount, date or accounts. Edit the next date to undo a skip.
 4. Add each obligation only once. Use **Add bill** for a one-off bill and mark it paid when posted. Enter ordinary currency units, for example 125.50 for ₹125.50. Enter loan interest separately from principal. The recurring label on a transaction alone creates no schedule.

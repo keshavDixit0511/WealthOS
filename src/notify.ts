@@ -62,7 +62,7 @@ export function refreshReminders(state: AlertState) {
             title: reminder.title,
             body: 'Open your WEALTH OS programme.',
             categoryIdentifier: link ? 'wealthTask' : undefined,
-            data: { route: reminder.route, ...link },
+            data: { route: reminder.route, ...link, daily: reminder.id.startsWith('daily-') ? reminder.id.slice(6) : undefined },
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -84,17 +84,18 @@ export const snooze = (id: string, title: string, route: string, minutes = 15) =
       channelId: 'wealth-reminders',
     },
   });
-export function onReminderOpen(callback: (route: string, action: string, link?: TaskLink) => void) {
+export function onReminderOpen(callback: (route: string, action: string, link?: TaskLink, daily?: string) => void) {
   const read = (response: Notifications.NotificationResponse | null) => {
     const route = response?.notification.request.content.data?.route;
     if (typeof route === 'string' && response) {
-      const { task, original, date } = response.notification.request.content.data ?? {};
+      const { task, original, date, daily } = response.notification.request.content.data ?? {};
       callback(
         route,
         response.actionIdentifier,
         typeof task === 'string' && typeof original === 'string' && typeof date === 'string'
           ? { task, original, date }
           : undefined,
+        typeof daily === 'string' ? daily : undefined,
       );
       Notifications.clearLastNotificationResponse();
     }

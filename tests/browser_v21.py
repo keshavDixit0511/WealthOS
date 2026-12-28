@@ -9,7 +9,7 @@ base = sys.argv[1] if len(sys.argv)>1 else "http://127.0.0.1:4321"
 output = Path(sys.argv[2]) if len(sys.argv)>2 else None
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which("chromium"), args=["--no-sandbox"])
-    page = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+    page = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,timezone_id="Asia/Kolkata")
     page.set_default_timeout(10000)
     errors=[]
     page.on("pageerror",lambda e:errors.append(str(e)))
@@ -29,7 +29,7 @@ with sync_playwright() as pw:
             expect(page.get_by_role("textbox", name=label, exact=True).last).to_have_value(text)
 
         page.goto(base)
-        click("Plan", "tab")
+        page.goto(base + "/plan")
         click("Add task")
         date = "Date (YYYY-MM-DD)"
         start = "Start time (optional)"
@@ -77,14 +77,14 @@ with sync_playwright() as pw:
         click("Choose date · Jump to date")
         click("Tomorrow")
         check("Jump to date", "2027-01-07")
-        click("Track", "tab")
+        page.goto(base + "/track")
         click("Choose month · Month (YYYY-MM)")
         click("Next year")
         click("Mar")
         check("Month (YYYY-MM)", "2028-03")
         click("Budget")
         check("Budget month (YYYY-MM)", "2028-03")
-        click("More", "tab")
+        page.goto(base + "/more")
         click("Settings")
         click("Notifications and quiet hours")
         click("New reminder")

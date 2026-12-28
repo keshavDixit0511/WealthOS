@@ -40,7 +40,7 @@ function calculateDay(s: State, day: string) {
   const habits = s.habits.filter(
     (h) =>
       h.programme === s.active &&
-      h.start <= day &&
+      (!h.paused || h.paused > day) && h.start <= day &&
       h.weekdays.includes(weekday(day)) &&
       !['Rest', 'Excused'].includes(logs.get(h.id) ?? ''),
   );

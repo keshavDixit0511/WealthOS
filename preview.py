@@ -32,7 +32,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             with file.open("rb") as opened:
                 self.copyfile(opened, self.wfile)
             return
-        if path.rstrip("/") in {"/plan", "/track", "/insights", "/more"}:
+        if path.rstrip("/") in {"/plans", "/history", "/dashboard", "/plan", "/track", "/insights", "/more"}:
             self.path = "/"
         super().do_GET()
 

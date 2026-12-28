@@ -124,7 +124,7 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
   const perDay = new Map<string,number>();
   for (const item of actual) perDay.set(item.date,(perDay.get(item.date)??0)+1);
   const logs = new Map(data.habitLogs.filter(row=>row.day===day).map(row=>[row.habit,row]));
-  const habits = data.habits.filter(item => item.programme === data.active && item.start <= day && item.weekdays.includes(weekday(day)));
+  const habits = data.habits.filter(item => item.programme === data.active && (!item.paused || item.paused > day) && item.start <= day && item.weekdays.includes(weekday(day)));
   const roadmap = data.records.filter(row => row.programme === data.active && ['roadmap', 'schedule'].includes(row.kind) &&
     (range === 'Roadmap' || row.day >= start && row.day <= end)).filter(row => row.title.toLowerCase().includes(search.toLowerCase())).sort((a, b) => a.day.localeCompare(b.day));
   const changeOccurrence = ({ task, original, date }: TaskOccurrence) => show(task.title, <Form fields={[choose('status', statuses, 'Occurrence status')]}

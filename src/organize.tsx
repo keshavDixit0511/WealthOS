@@ -161,7 +161,7 @@ export function HomeExtras({ today, open }: { today: string; open: (day: string)
   const plan = capacity(s, today);
   const overdue = useMemo(() => backlog(s, today), [s, today]);
   const habits = s.habits.filter(
-    (h) => h.programme === s.active && h.start <= today && h.weekdays.includes(weekday(today)),
+    (h) => h.programme === s.active && (!h.paused || h.paused > today) && h.start <= today && h.weekdays.includes(weekday(today)),
   );
   return (
     <>

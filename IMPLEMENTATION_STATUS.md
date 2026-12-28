@@ -3,7 +3,7 @@
 | Phase | Status |
 |---|---|
 | Foundation | Expo Router tab shell, strict TypeScript, dark/light/system theme, reduced-motion-aware progress, validated SQLite persistence and editable annual programme. |
-| Daily planner | Home, Plan, Track, Insights and More tabs in light, dark and system modes. Linked activity updates task progress and pillar history, quick move and Undo work by occurrence, and + Log opens on every tab. Home includes a spotlight for the next commitment, a daily score ring and a tappable seven-day overview. Wider calendar, goals, habits, score snapshots and reports remain available. |
+| Daily planner | Today, Plans and History with optional personal routines. More retains the annual dashboard, calendar, trackers, goals, scoring and advanced tools. |
 | Finance | Signed ledger with accounts, expenses, transfers, credit cards, investments, debt and net worth. Budget comparisons, reserve check, goal calculators and statement import. |
 | Career | Editable baseline and skill matrix, study/DSA/course/project/certification/experience/application registers, and course CSV import. |
 | Fitness | Exercise library, workout, food, measurements, recovery and supplement registers, plus private native photo data path. |
@@ -13,6 +13,13 @@
 | QA | Domain, migration, lint, strict type and browser verification. See [Test plan](TEST_PLAN.md) for native device coverage. |
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
+
+## v2.2.0 daily tracking and personal programmes
+
+- A new installation opens to an empty Today in the device theme. Add accepts a task, habit, activity or expense. More holds layout controls, search, advanced tools, reminders and recovery.
+- Plans supports custom units, timed actions, flexible weekly targets, selected weekdays, optional dates and editable examples. Users can move one occurrence, pause, extend, copy or repeat a plan. History retains earlier schedules, partial totals and corrections.
+- Existing users can pause unchanged starter tasks and habits. The review starts with nothing selected. Existing annual programmes and scores remain available.
+- Verified 87 automated tests, strict TypeScript, lint, web and iOS exports, a signed Android preview with version code 13 and the v2.1 preview certificate, and browser flows at 390 and 320 pixels. Browser checks covered the example plan, local reload, reminder denial, repeat, old workspace migration, search, backup and date pickers. Physical Android, accessibility services and timed sessions with new users remain unverified.
 
 ## v2.1.0 date and time entry
 

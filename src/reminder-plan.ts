@@ -1,3 +1,4 @@
+import { pending } from './daily/plans.ts';
 import { fieldDue } from './learning.ts';
 import { duration, localClock } from './productivity.ts';
 import { diffDays, validDay, planOccurrences, taskStatus, span, actionableTask } from './domain.ts';
@@ -91,11 +92,13 @@ export function withBillReminders(state: NotificationState, now: Date) {
 }
 
 export type AlertState = NotificationState &
-  Pick<State, 'active' | 'programmes' | 'tasks' | 'taskLogs' | 'prefs' | 'timer'>;
+  Pick<State, 'daily' | 'active' | 'programmes' | 'tasks' | 'taskLogs' | 'prefs' | 'timer'> & Partial<Pick<State,'habits'>>;
 export type TaskLink = { task: string; original: string; date: string };
 export function alertsForDevice(state: AlertState, now: Date) {
   type Alert = ReturnType<typeof reminderPlan>[number] & { link?: TaskLink };
-  const normal: Alert[] = reminderPlan(withBillReminders(state, now), now);
+  const muted = new Set(state.habits?.filter(h=>h.paused).map(h=>h.title));
+  const normal: Alert[] = reminderPlan(withBillReminders({...state,reminders:state.reminders.filter(r=>
+    !(r.id.startsWith('check-') && muted.has(r.title)))}, now), now);
   const extra: Alert[] = [];
   const zone = state.profile.zone;
   function add(at: number, id: string, title: string, link?: TaskLink) {
@@ -124,6 +127,19 @@ export function alertsForDevice(state: AlertState, now: Date) {
               : '/',
       },
     });
+  }
+  const localDay = todayKey(zone,now);
+  for (const plan of state.daily?.plans ?? []) {
+    for (const a of plan.actions) {
+      if (!a.reminder) continue;
+      for (let i=0; i<54; i++) {
+        const day=addDays(localDay,i);
+        if (plan.end && day>plan.end) break;
+        if (!pending(plan,a,day)) continue;
+        const at=a.snoozed && todayKey(zone,new Date(a.snoozed))===day ? a.snoozed : zonedTime(day,a.reminder,zone);
+        add(at,'daily-'+a.id,state.profile.lock || state.prefs?.privacy?'Plan reminder':a.title);
+      }
+    }
   }
   const t = state.timer;
   if (state.prefs?.focusAlerts && t?.since && duration(t)) {

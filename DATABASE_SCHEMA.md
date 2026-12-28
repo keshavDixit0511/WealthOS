@@ -1,5 +1,11 @@
 # Database schema and migrations
 
+## v2.2 personal programmes
+
+The optional `daily` property in the profile payload stores the Today layout, starter review choice and personal plans. Each action keeps its own schedule, earlier configurations, date moves and day totals. An absent log means no entry, −1 means skipped and positive numbers track checks, counts or minutes. Plans belong to the workspace and can span annual programme boundaries. No new table or schema migration is needed.
+
+Quick entries reuse tasks, records and transactions. A linked activity carries an action ID and updates its total in the same local write. Legacy tasks and habits may have a pause date. A backup created in v2.2 needs v2.2 or later to preserve these fields.
+
 ## v2.0 local recovery
 
 SQLite version 5 adds a key-value table named `safety`. IndexedDB keeps the same values under `safety:` keys in the existing metadata store. The first normal write of each programme-local day records the prior workspace in the same transaction. The seven most recent editing days and up to 100 deleted items are independent of the exported document. Restoring a single item validates the updated workspace and removes the recovered entry atomically. Full replacement clears the deleted list. Erase clears all recovery data.
@@ -42,7 +48,7 @@ The application stores one row per entity with an ID, a stable ordering position
 2. SQLite reads and validates the old workspace inside an exclusive transaction. It creates the new tables and indexes, batches inserts and reads the rows back. It checks all collections, order, balances and complete reconstructed state. Only after verification does it drop the old row and commit the new version. A failed migration rolls back. Newer schema versions are rejected.
 3. On the web, IndexedDB imports the old workspace and previous recovery file together. The original localStorage entries are removed only after successful verification and commit. Open the same origin and browser profile to access existing data.
 4. Startup validates the full workspace. A normal edit validates new rows and affected relationships. Mutation of audit history is blocked. An earlier ledger edit triggers chronological replay. A strictly appended batch can reuse validated ending balances. Every write checks the revision before committing.
-5. Use **More → Settings → Backup and restore** to replace data or recover a previous workspace. Restore retains the current device lock, disables reminders and saves the previous state atomically. Native recovery keeps attachment references on that installation. Browser recovery holds one previous workspace. Explicit erase clears these recovery copies.
+5. Use **More → Backup & recovery** to replace data or recover a previous workspace. Restore retains the current device lock, disables reminders and saves the previous state atomically. Native recovery keeps attachment references on that installation. Browser recovery holds one previous workspace. Explicit erase clears these recovery copies.
 
 ## Query paths
 

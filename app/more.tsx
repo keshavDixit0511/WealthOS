@@ -31,7 +31,7 @@ export default function More() {
       <Row title="Settings" icon="settings-outline" onPress={() => show('Settings', <Settings />)} /></Card>
   </Screen>;
 }
-function Settings() {
+export function Settings() {
   const data = useData('profile', 'active', 'programmes', 'scoreAudit', 'reminderPermission');
   const save = useStore(state => state.save);
   const { show } = useDialog();
@@ -163,7 +163,7 @@ function ReminderEditor({ existing }: { existing?: State['reminders'][number] })
       await snooze(existing.id, existing.title, existing.route,minutes); }} />}
   </Form>;
 }
-function Backup() {
+export function Backup() {
   const {show}=useDialog();
   const [local, setLocal] = useState<Awaited<ReturnType<typeof localHistory>>>();
   const privacy = useStore(x => x.data.prefs?.privacy);

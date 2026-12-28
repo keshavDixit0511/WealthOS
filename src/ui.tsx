@@ -1,7 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet,
   Text, TextInput, View, useColorScheme, useWindowDimensions, type TextInputProps, type ViewStyle,
@@ -12,8 +12,8 @@ import * as Haptics from 'expo-haptics';
 import { useStore } from './store';
 
 const palettes = {
-  dark: { bg: '#101412', panel: '#1D211F', muted: '#252A26', line: '#393F39', text: '#FFF8E9', sub: '#C5C9BE', gold: '#AAF596', tint: '#32482C', ink: '#11261B', good: '#B6ED91', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
-  light: { bg: '#FCF8F0', panel: '#FEFAF2', muted: '#F0EEDF', line: '#E3DECF', text: '#0C2016', sub: '#4D6259', gold: '#064629', tint: '#E5EED4', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#F0EEDF', warm: '#F6DFB1', warmText: '#6A400A' },
+  dark: { bg: '#0D1B17', panel: '#182D26', muted: '#213B32', line: '#365046', text: '#F5F8F2', sub: '#C5C9BE', gold: '#B8ECA5', tint: '#2B4B38', ink: '#11261B', good: '#B6ED91', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
+  light: { bg: '#FAF9F4', panel: '#FFFFFF', muted: '#EDF0E9', line: '#D7E3DB', text: '#102F2A', sub: '#48635B', gold: '#055344', tint: '#E1F1E5', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#EDF0E9', warm: '#F6DFB1', warmText: '#6A400A' },
 };
 export type Palette = typeof palettes.dark;
 export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_600SemiBold', bold: 'Manrope_700Bold', heavy: 'Manrope_800ExtraBold', title: 'Fraunces_700Bold' };
@@ -100,7 +100,7 @@ export function Card({ children, style, onPress, label }: { children: ReactNode;
 }
 export function Hero({ children }: { children: ReactNode }) {
   const { c, dark } = useTheme();
-  return <LinearGradient colors={dark ? ['#263C31', '#1B2B24', c.panel] : ['#F0EEDF', '#F5F7F1', c.panel]}
+  return <LinearGradient colors={dark ? ['#263C31', '#1B2B24', c.panel] : ['#EDF0E9', '#F5F7F1', c.panel]}
     start={{ x: 0.08, y: 0 }} end={{ x: 0.9, y: 1 }}
     style={[styles.card, { padding: 20, borderColor: c.line, overflow: 'hidden', borderRadius: 22 }]}>
     <View pointerEvents="none" style={{ position: 'absolute', height: 282, width: 282, borderRadius: 141, borderWidth: 1, borderColor: c.gold + '22', right: -86, top: -108 }} />
@@ -168,18 +168,28 @@ export function Segments({ options, value, select }: { options: readonly string[
     </Pressable>;
   })}</View>;
 }
+const SheetBack = createContext<{ current: (() => void) | undefined } | null>(null);
+export function useSheetBack(back?: () => void) {
+  const handlerRef = useContext(SheetBack);
+  useEffect(() => {
+    if (!handlerRef) return;
+    handlerRef.current = back;
+    return () => { handlerRef.current = undefined; };
+  }, [handlerRef, back]);
+}
 export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
-  return <Modal visible animationType={reduce ? 'none' : 'slide'} transparent onRequestClose={close}>
+  const back = useRef<(() => void) | undefined>(undefined);
+  return <Modal visible animationType={reduce ? 'none' : 'slide'} transparent onRequestClose={() => (back.current ?? close)()}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center' }}>
       <Pressable accessibilityLabel="Dismiss dialog" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000A5' }]} onPress={close} />
       <View accessibilityViewIsModal style={{ backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, width: '100%', maxWidth: 620,
         borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: '91%', paddingHorizontal: 18, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 14) }}>
         <View style={{ height: 4, width: 36, borderRadius: 3, alignSelf: 'center', marginBottom: 10, backgroundColor: c.line }} />
         <View style={[styles.between, { marginBottom: 12 }]}><Txt variant="heading" style={{ flex: 1 }}>{title}</Txt><IconButton name="close" label="Close dialog" onPress={close} /></View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 13, paddingBottom: 12 }}>{children}</ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 13, paddingBottom: 12 }}><SheetBack.Provider value={back}>{children}</SheetBack.Provider></ScrollView>
       </View>
     </KeyboardAvoidingView>
   </Modal>;

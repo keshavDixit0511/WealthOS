@@ -29,9 +29,13 @@ with sync_playwright() as pw:
     page.goto(base)
 
     def click(name, role="button"):
+        if name == "Next":
+            page.get_by_role(role, name=name, exact=True).scroll_into_view_if_needed()
+            page.wait_for_timeout(500)
         page.get_by_role(role, name=name, exact=True).click()
 
-    click("Track", "tab")
+    click("More")
+    click("Finance")
     assert page.evaluate("localStorage.getItem('wealth-os.workspace.v1')") is None
     click("Activity")
     expect(page.get_by_role("button", name="Coffee 27", exact=True)).to_be_visible()
@@ -49,8 +53,9 @@ with sync_playwright() as pw:
     page.get_by_role("textbox", name="Search records").fill("Lesson 80")
     expect(page.get_by_role("button", name="Lesson 80", exact=True)).to_be_visible()
     page.reload()
-    click("More","tab")
-    click("Settings")
+    page.goto(base)
+    click("More")
+    click("Settings & privacy")
     expect(page.get_by_role("button", name="Migration test")).to_be_visible()
     click("Backup and restore")
     with page.expect_download() as download:

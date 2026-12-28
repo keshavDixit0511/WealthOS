@@ -12,13 +12,16 @@ import { Week } from './organize';
 import { Focus } from './focus';
 const LearningDetail = lazy(() => import('./career').then(m => ({ default: m.LearningDetail })));
 const MoneyTools = lazy(() => import('./financial-tools').then(m => ({ default: m.MoneyTools })));
-export function Compass() {
+const Manage = lazy(() => import('./daily/builder').then(m => ({ default: m.Manage })));
+export function Compass({tools={}}:{tools?:Record<string,()=>void>}) {
   const s = useStore((x) => x.data);
   const [q, set] = useState(''),
     text = useDeferredValue(q.toLowerCase().trim());
   const { show } = useDialog(),
     actions = useActions();
   const results = useMemo(() => search(s, text), [s, text]);
+  const matches = text ? Object.entries(tools).filter(([name])=>name.toLowerCase().includes(text)) : [];
+  const plans = text ? (s.daily?.plans??[]).filter(p=>[p.title,...p.actions.map(a=>a.title)].some(t=>t.toLowerCase().includes(text))) : [];
   function open(hit: typeof results[number]) {
     switch (hit.group) {
       case 'tasks': return actions.task(hit.row.day, hit.row);
@@ -40,7 +43,9 @@ export function Compass() {
         onChangeText={set}
         placeholder="Tasks, tags, learning, habits, goals, transactions"
       />
-      <Txt>{text ? results.length + ' matches' : 'Search across programmes.'}</Txt>
+      <Txt>{text ? results.length + matches.length + plans.length + ' matches' : 'Search across programmes.'}</Txt>
+      {matches.map(([title,go])=><Row key={title} title={title} body="Tool" onPress={go}/>)}
+      {plans.map(p=><Row key={p.id} title={p.title} body="Plan" onPress={()=>show(p.title,<Manage plan={p}/>)}/>)}
       <Page key={text} rows={results} render={hit =>
         <Row key={hit.group + hit.row.id} title={hit.row.title} body={hit.body} onPress={() => open(hit)} />
       } />
