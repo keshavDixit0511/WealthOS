@@ -1,21 +1,23 @@
 # WEALTH OS Android downloads
 
-[Download v1.7.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v1.7.0-android.apk) · [Previous v1.6.0 release](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.6.0-preview.1)
+[Download v1.8.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v1.8.0-android.apk) · [Previous v1.7.0 preview](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.7.0-preview.1)
 
-## Upgrade from WEALTH OS 1.5 or 1.6
+## Update from WEALTH OS 1.5, 1.6 or 1.7
 
-Export a backup from **More → Settings → Backup and restore** and keep photos and receipts separately. Open the APK and choose **Update**. Keep the current app installed.
+Export a backup under **More → Settings → Backup and restore**. Keep a separate copy of photos and receipts if you use plain JSON. Open the APK and tap **Update** without uninstalling your current preview.
 
-This preview shares the package ID and signing certificate of the v1.5 and v1.6 previews. The original v1.2 installation stays separate. Supports Android 7 and later on ARM64 and x86-64. Installation over v1.6 and notification delivery still need testing on a physical phone.
+This build uses the same Android package and signing certificate as the previous preview. The original v1.2 installation stays separate. The APK supports ARM64 and x86-64.
 
 ## What's new
 
-- Review daily capacity, drag tasks to new times and preview a seven-day recovery plan before moving unfinished work.
-- Build routines and manage checklists, dependencies, recurring tasks and deadlines.
-- Start a persistent focus timer from Home. Review focus time, habits and planned versus actual time in **Insights → Productivity**.
-- Match CSV payments to bills and schedules, track partial payments and subscription cancellations, review older card statements and hide finance amounts.
-- Customize Home and configure optional task and timer alerts.
+- Follow a Java roadmap, schedule DSA reviews, track course chapters and compare job offers in **Career**.
+- Reverse new payment matches, split expenses, record refunds, reconcile accounts and explore salary changes in **Finance**. Payments matched before v1.8 still need manual review.
+- Plan a week with reusable tasks, multiple prerequisites, weekend availability and adjustable focus cycles.
+- Search across trackers, customize Home and enable an optional Android widget.
+- Create an encrypted backup with a passphrase. Mobile archives can include attachments within a 20 MB limit.
 
-[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/fc94153a833cc0e9eb486361fbe669c1f3ae8d82)
+All 66 automated tests and six Chromium workflows passed. Physical-device checks remain for installation, the widget, notifications and mobile attachment recovery.
 
-APK SHA-256 `7ab926b80f2351ddab64601c6f95e414cc63fc6b410c8d7ad45254024711b523`
+[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/8f3804d26059650c45834b82eb194ad13ed78a1a)
+
+APK SHA-256 `9f92ea5d438c684b533f7768f27c0344a97ee28696ba043f010bcd879ca7ac29`
