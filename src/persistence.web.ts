@@ -24,12 +24,26 @@ const request = <T>(req: IDBRequest<T>) =>
 let connection: Promise<IDBDatabase> | undefined;
 function database() {
   if (!connection) {
-    const open = indexedDB.open('wealth-os', 2);
+    const open = indexedDB.open('wealth-os', 3);
     open.onupgradeneeded = () => {
       if (!open.result.objectStoreNames.contains('meta')) open.result.createObjectStore('meta');
       for (const table of tables) {
         if (open.result.objectStoreNames.contains(table)) {
-          if (table === 'tasks') open.transaction!.objectStore('tasks').createIndex('dependency', 'blockedBy');
+          const current = open.transaction!.objectStore(table);
+          if (table === 'tasks' && !current.indexNames.contains('dependency'))
+            current.createIndex('dependency', 'blockedBy');
+          if (table === 'records') {
+            current.createIndex('byParent', ['parent', 'kind', 'day']);
+            current.createIndex('due', ['programme', 'due']);
+            const cursor = current.openCursor();
+            cursor.onsuccess = () => {
+              const c = cursor.result;
+              if (!c) return;
+              const data = JSON.parse(c.value.payload);
+              if (data.fields?.['Revision date']) c.update({ ...c.value, due: data.fields['Revision date'] });
+              c.continue();
+            };
+          }
           continue;
         }
         const store = open.result.createObjectStore(table, { keyPath: 'id' });
@@ -39,6 +53,10 @@ function database() {
         if (table === 'task_events') store.createIndex('byTask', ['task', 'original']);
         if (table === 'routines') store.createIndex('programme', 'programme');
         if (table === 'transactions') store.createIndex('recent', ['day', 'reversePosition']);
+        if (table === 'records') {
+          store.createIndex('byParent', ['parent', 'kind', 'day']);
+          store.createIndex('due', ['programme', 'due']);
+        }
         if (table === 'records') store.createIndex('byKind', ['programme', 'kind', 'day', 'reversePosition']);
       }
     };
@@ -104,8 +122,19 @@ function apply(tx: IDBTransaction, before: State | null, next: State) {
     for (const key of remove) store.delete(key);
     for (const row of put) {
       if (['tasks', 'transactions', 'records', 'focus_sessions', 'task_events', 'routines'].includes(table)) {
-        const { day, programme, kind, task, original, blockedBy } = JSON.parse(row.payload);
-        store.put({ ...row, day, programme, kind, task, original, blockedBy, reversePosition: -row.position });
+        const { day, programme, kind, task, original, blockedBy, parent, fields } = JSON.parse(row.payload);
+        store.put({
+          ...row,
+          day,
+          programme,
+          kind,
+          task,
+          original,
+          blockedBy,
+          parent,
+          due: fields?.['Revision date'],
+          reversePosition: -row.position,
+        });
       } else store.put(row);
     }
   }

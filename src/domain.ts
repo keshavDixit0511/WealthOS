@@ -165,6 +165,13 @@ export const taskSchema = z
     status: z.enum(statuses),
     routine: id.optional(),
     blockedBy: id.optional(),
+    prerequisites: z.array(id).optional(),
+    tags: z.array(name).optional(),
+    until: daySchema.optional(),
+    template: z.boolean().optional(),
+    sourceRecord: id.optional(),
+    goalId: id.optional(),
+    stepIds: z.array(id).optional(),
     fixed: z.boolean().optional(),
     deadline: daySchema.optional(),
     inbox: z.boolean().optional(),
@@ -193,6 +200,11 @@ export const taskSchema = z
     goal: z.string(),
     dependency: z.string(),
   })
+  .refine((t) => !t.until || t.until >= t.day, 'Repeat end must be on or after the start.')
+  .refine(
+    (t) => !t.stepIds || (t.stepIds.length === t.steps?.length && new Set(t.stepIds).size === t.stepIds.length),
+    'Check subtask identifiers.',
+  )
   .refine((t) => t.repeat !== 'Custom' || !!t.days?.length, 'Choose at least one weekday.')
   .refine((row) => !row.end || (!!row.time && row.end > row.time), 'End time must be after start time.');
 export const habitSchema = z.object({
@@ -259,24 +271,8 @@ export const accountSchema = z
     (row) => !liabilityTypes.includes(row.type) || row.opening <= 0,
     'Enter liability openings as a negative balance.',
   );
-export const txSchema = z.object({
-  id,
-  day: daySchema,
-  type: z.enum(transactionTypes),
-  amount: uint.positive(),
-  from: z.string(),
-  to: z.string(),
-  title: name,
-  category: name,
-  subcategory: z.string().max(120),
-  essential: z.boolean(),
-  recurring: z.boolean(),
-  notes: note,
-  payment: z.string().max(120),
-  source: z.string().max(600),
-  attachment: z.string().max(100).optional(),
-});
 export const budgetSchema = z.object({
+  carried: uint.optional(),
   id,
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   category: name,
@@ -302,6 +298,12 @@ export const recordSchema = z.object({
   title: name,
   fields: z.record(z.string().max(80), z.string().max(10000)),
   updated: z.string(),
+  parent: id.optional(),
+  links: z.array(id).optional(),
+  attachment: z
+    .string()
+    .regex(/^[a-z0-9-]+\.(jpg|png|webp|pdf)$/)
+    .optional(),
   plan: z.object({ task: id, occurrence: daySchema, target: z.number().int().min(0).max(1440) }).optional(),
 });
 export const reminderRoutes = [
@@ -382,7 +384,45 @@ export const statementSchema = z
   })
   .refine((r) => r.minimum <= r.balance && r.due > r.close, 'Check the minimum amount and due date.');
 export type Statement = z.infer<typeof statementSchema>;
+export const txSchema = z.object({
+  id,
+  day: daySchema,
+  type: z.enum(transactionTypes),
+  amount: uint.positive(),
+  from: z.string(),
+  to: z.string(),
+  title: name,
+  category: name,
+  subcategory: z.string().max(120),
+  essential: z.boolean(),
+  recurring: z.boolean(),
+  notes: note,
+  payment: z.string().max(120),
+  source: z.string().max(600),
+  refundOf: id.optional(),
+  split: z
+    .array(z.object({ category: name, amount: uint.positive() }))
+    .min(2)
+    .optional(),
+  match: z
+    .discriminatedUnion('kind', [
+      z.object({ kind: z.literal('Bill'), bill: id, day: daySchema, amount: uint.positive() }),
+      z.object({
+        kind: z.literal('Schedule'),
+        prior: scheduleSchema,
+        after: scheduleSchema.optional(),
+        amount: uint.positive(),
+      }),
+    ])
+    .optional(),
+  attachment: z.string().max(100).optional(),
+});
 const planningSchema = z.object({
+  rules: z.array(z.object({ merchant: name, category: name })).optional(),
+  funds: z.array(z.object({ id, title: name, target: uint.positive(), saved: uint, day: daySchema })).optional(),
+  reconciled: z
+    .array(z.object({ account: id, day: daySchema, balance: z.number().int().min(-1e12).max(1e12) }))
+    .optional(),
   history: z.array(statementSchema).optional(),
   cancelled: z.array(scheduleSchema.safeExtend({ cancelledOn: daySchema })).optional(),
   schedules: z.array(scheduleSchema).max(500),
@@ -413,6 +453,11 @@ const focusBase = z.object({
   original: daySchema.optional(),
   mode: name,
   distractions: z.array(name),
+  record: id.optional(),
+  cycle: uint.max(12).optional(),
+  rounds: uint.max(12).optional(),
+  short: uint.max(180).optional(),
+  long: uint.max(180).optional(),
   work: uint.max(1440),
   rest: uint.max(180),
 });
@@ -431,6 +476,19 @@ export const prefsDefault = {
 };
 const prefsSchema = z
   .object({
+    offerWeights: z
+      .array(uint.max(100))
+      .length(5)
+      .refine((xs) => xs.reduce((a, b) => a + b, 0) === 100, 'Weights must total 100.')
+      .optional(),
+    weekend: z
+      .object({ start: timeSchema, end: timeSchema, capacity: duration })
+      .refine((p) => p.end > p.start, 'Check weekend hours.')
+      .optional(),
+    order: z.array(name).optional(),
+    targets: z.partialRecord(z.enum(pillarIds), duration).optional(),
+    backupDay: daySchema.optional(),
+    widget: z.boolean().optional(),
     start: timeSchema,
     end: timeSchema,
     capacity: duration,
@@ -460,6 +518,8 @@ export const stateSchema = z.object({
       day: daySchema,
       at: name,
       action: name,
+      planned: uint.optional(),
+      timed: z.boolean().optional(),
       reason: note,
       from: note,
       to: note,
@@ -657,7 +717,7 @@ export function scoreStreaks(state: Pick<State, 'active' | 'scores'>, day: strin
   return { current: last && diffDays(last, day) <= 1 ? count : 0, best };
 }
 export function taskOccurs(row: Task, day: string) {
-  if (row.inbox) return false;
+  if (row.inbox || row.template || (row.until && day > row.until)) return false;
   if (day < row.day) return false;
   if (row.repeat === 'Monthly')
     return (
@@ -784,6 +844,7 @@ export function savePlannedActivity(
   if (status === 'Cancelled' || status === 'Excused') throw new Error('Reopen the task before logging time.');
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Enter 1 to 1,440 whole minutes.');
   const activity = recordSchema.parse({
+    parent: task.sourceRecord,
     ...previous,
     id: previous?.id ?? uid(),
     programme: task.programme,
@@ -795,7 +856,7 @@ export function savePlannedActivity(
     plan: {
       task: taskId,
       occurrence: original,
-      target: activities[0]?.plan?.target ?? project(task, original).minutes,
+      target: activities[0]?.plan?.target ?? plannedMinutes(project(task, original)),
     },
   });
   const taskLogs = { ...state.taskLogs };
@@ -871,6 +932,7 @@ export function movePlannedTask(
 }
 export const clockTime = (m: number) =>
   String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+export const plannedMinutes = (t: Task) => (t.end ? span(t) : t.minutes);
 export const span = (t: Task) => (t.end ? minuteIndex(t.end) - minuteIndex(t.time) : Math.max(1, t.minutes));
 export function atTime(t: Task, time: string) {
   if (time && (!timeSchema.safeParse(time).success || minuteIndex(time) + span(t) > 1439))
@@ -878,7 +940,7 @@ export function atTime(t: Task, time: string) {
   return {
     time,
     end: time && t.end ? clockTime(minuteIndex(time) + span(t)) : '',
-    minutes: t.minutes || (!time && t.end ? span(t) : 0),
+    minutes: !time && t.end ? span(t) : t.minutes,
   };
 }
 export function taskEvent(s: State, t: Task, original: string, action: string, reason = '', from = '', to = ''): State {
@@ -894,6 +956,8 @@ export function taskEvent(s: State, t: Task, original: string, action: string, r
         day: todayKey(s.profile.zone),
         at: new Date().toISOString(),
         action,
+        planned: plannedMinutes(project(t, original)),
+        timed: !!project(t, original).time,
         reason,
         from,
         to,
@@ -944,6 +1008,13 @@ export function balances(state: Pick<State, 'accounts' | 'transactions'>, day?: 
 export function netWorth(state: Pick<State, 'accounts' | 'transactions'>, day?: string) {
   return Object.values(balances(state, day)).reduce((sum, value) => sum + value, 0);
 }
+export function expenseParts(tx: Tx) {
+  return tx.refundOf
+    ? [{ category: tx.category, amount: -tx.amount }]
+    : isExpense(tx.type)
+      ? (tx.split ?? [{ category: tx.category, amount: tx.amount }])
+      : [];
+}
 export function cashFlow(state: Pick<State, 'transactions'>, start: string, end: string) {
   const categories: Record<string, number> = Object.create(null);
   let income = 0,
@@ -952,10 +1023,10 @@ export function cashFlow(state: Pick<State, 'transactions'>, start: string, end:
     debtPaid = 0;
   for (const tx of state.transactions)
     if (tx.day >= start && tx.day <= end) {
-      if (tx.type === 'Income') income += tx.amount;
-      if (isExpense(tx.type)) {
-        expenses += tx.amount;
-        categories[tx.category] = (categories[tx.category] ?? 0) + tx.amount;
+      if (tx.type === 'Income' && !tx.refundOf) income += tx.amount;
+      for (const part of expenseParts(tx)) {
+        expenses += part.amount;
+        categories[part.category] = (categories[part.category] ?? 0) + part.amount;
       }
       if (tx.type === 'Investment contribution') investments += tx.amount;
       if (tx.type === 'Debt repayment') debtPaid += tx.amount;
@@ -981,7 +1052,7 @@ function assertTransactionAccounts(accounts: State['accounts'] | Map<string, Acc
   const invest = (account?: Account) => !!account && investment.includes(account.type);
   const legal = {
     Expense: liquid(from) && !tx.to,
-    Income: liquid(to) && !tx.from,
+    Income: (liquid(to) || (!!tx.refundOf && to?.type === 'Credit card')) && !tx.from,
     Transfer: liquid(from) && liquid(to) && from?.id !== to?.id,
     'Card purchase': from?.type === 'Credit card' && !tx.to,
     'Card repayment': liquid(from) && to?.type === 'Credit card',
@@ -1024,7 +1095,12 @@ export function validateTransaction(
     );
     if (window.invalid && enforceReserve)
       throw new Error('Check unpaid bill amounts and overdue schedules before repaying.');
-    const shortfall = state.reserve + window.essential - personalCash + (paidFromCash ? tx.amount : 0);
+    const shortfall =
+      state.reserve +
+      (state.planning?.funds?.reduce((n, x) => n + x.saved, 0) ?? 0) +
+      window.essential -
+      personalCash +
+      (paidFromCash ? tx.amount : 0);
     if (shortfall > 0 && enforceReserve && tx.type === 'Debt repayment') {
       throw new Error('This repayment would leave less than your protected reserve and essential payments.');
     }
@@ -1114,19 +1190,21 @@ function checkRelations(value: State, before?: State) {
   }
   if (value.tasks !== before?.tasks || value.timer !== before?.timer || value.programmes !== before?.programmes) {
     const tasks = new Map(value.tasks.map((t) => [t.id, t]));
-    const done = new Set<string>();
-    for (const t of value.tasks) {
-      const chain = new Set<string>();
-      let n: Task | undefined = t;
-      while (n && !done.has(n.id)) {
-        if (chain.has(n.id)) throw new Error('Circular task dependency.');
-        chain.add(n.id);
-        if (!n.blockedBy) break;
-        n = tasks.get(n.blockedBy);
-        if (!n || n.programme !== t.programme) throw new Error('Remove the linked dependency first.');
+    const done = new Set<string>(),
+      path = new Set<string>();
+    function visit(t: Task) {
+      if (done.has(t.id)) return;
+      if (path.has(t.id)) throw new Error('Circular task dependency.');
+      path.add(t.id);
+      for (const key of [...(t.prerequisites ?? []), ...(t.blockedBy ? [t.blockedBy] : [])]) {
+        const next = tasks.get(key);
+        if (!next || next.programme !== t.programme) throw new Error('Remove the linked dependency first.');
+        visit(next);
       }
-      chain.forEach((x) => done.add(x));
+      path.delete(t.id);
+      done.add(t.id);
     }
+    value.tasks.forEach(visit);
     const timer = value.timer;
     if (
       timer &&
@@ -1151,6 +1229,7 @@ function checkRelations(value: State, before?: State) {
     )
       throw new Error('Duplicate finance settings.');
     if (
+      value.planning.reconciled?.some((x) => !accounts.has(x.account)) ||
       schedules.some(
         (s) =>
           !personal(accounts.get(s.account) ?? '') ||
@@ -1169,6 +1248,104 @@ function checkRelations(value: State, before?: State) {
   if (value.records !== before?.records)
     for (const r of value.records)
       if (r.kind === 'bills' && r.fields['Paid (minor units)']) validateRecordMoney('bills', r.fields, value.currency);
+  if (value.tasks !== before?.tasks || value.goals !== before?.goals) {
+    const goals = new Map(value.goals.map((x) => [x.id, x.programme]));
+    for (const task of value.tasks)
+      if (task.goalId && goals.get(task.goalId) !== task.programme) throw Error('Choose a goal in this programme.');
+  }
+  if (value.records !== before?.records || value.tasks !== before?.tasks) {
+    const byId = new Map(value.records.map((r) => [r.id, r]));
+    const requiredParents: Record<string, string[]> = {
+      chapter: ['courses'],
+      attempt: ['question', 'dsa'],
+      assessment: ['skills'],
+      ticket: ['projects'],
+      round: ['applications'],
+    };
+    const seenTopics = new Set<string>(),
+      path = new Set<string>();
+    function visitTopic(id: string) {
+      if (seenTopics.has(id)) return;
+      if (path.has(id)) throw Error('Circular roadmap prerequisite.');
+      const r = byId.get(id);
+      if (r?.kind !== 'topic') return;
+      path.add(id);
+      r.links?.forEach(visitTopic);
+      path.delete(id);
+      seenTopics.add(id);
+    }
+    for (const r of value.records) {
+      if (r.kind === 'topic') visitTopic(r.id);
+      if (
+        Object.hasOwn(requiredParents, r.kind) &&
+        !requiredParents[r.kind].includes(byId.get(r.parent ?? '')?.kind ?? '')
+      )
+        throw Error('Choose a compatible learning record.');
+      if (r.parent === r.id || r.links?.includes(r.id)) throw Error('A record cannot link to itself.');
+      if (
+        (r.parent && byId.get(r.parent)?.programme !== r.programme) ||
+        r.links?.some((id) => byId.get(id)?.programme !== r.programme)
+      )
+        throw new Error('This record is linked. Remove its linked items first.');
+      if (['attempt', 'assessment', 'round', 'chapter', 'topic', 'ticket', 'question', 'role'].includes(r.kind))
+        validateFields(r.kind as ModuleKey, r.fields);
+    }
+    for (const t of value.tasks)
+      if (t.sourceRecord && byId.get(t.sourceRecord)?.programme !== t.programme)
+        throw new Error('Remove linked planner tasks first.');
+  }
+  if (value.transactions !== before?.transactions || value.records !== before.records) {
+    const txs = new Map(value.transactions.map((t) => [t.id, t])),
+      refunded = new Map<string, number>();
+    const refundedParts = new Map<string, number>();
+    const bills = new Map(
+      value.records.filter((r) => r.kind === 'bills').map((r) => [r.id, Number(r.fields['Paid (minor units)'] || 0)]),
+    );
+    for (const t of value.transactions) {
+      if (t.match && t.match.amount !== t.amount) throw new Error('Undo the payment match first.');
+      if (t.match?.kind === 'Schedule') {
+        const { prior, after } = t.match;
+        const expected = prior.type === 'Salary' ? 'Income' : prior.type === 'Subscription' ? 'Expense' : prior.type;
+        if (
+          t.type !== expected ||
+          (after && after.id !== prior.id) ||
+          (expected === 'Income' ? t.to !== prior.account : t.from !== prior.account || t.to !== prior.destination)
+        )
+          throw Error('Check the linked schedule.');
+      }
+      if (t.match?.kind === 'Bill') {
+        if (!['Expense', 'Card purchase'].includes(t.type)) throw Error('A bill match needs a purchase.');
+        const balance = (bills.get(t.match.bill) ?? -1) - t.amount;
+        if (balance < 0) throw new Error('Undo linked payments before changing this bill.');
+        bills.set(t.match.bill, balance);
+      }
+      if (t.split && (!isExpense(t.type) || t.split.reduce((a, r) => a + r.amount, 0) !== t.amount))
+        throw new Error('Split amounts must equal the original expense.');
+      if (t.refundOf) {
+        const original = txs.get(t.refundOf);
+        const total = (refunded.get(t.refundOf) ?? 0) + t.amount;
+        if (
+          !original ||
+          !['Expense', 'Card purchase'].includes(original.type) ||
+          t.type !== 'Income' ||
+          t.match ||
+          t.to !== original.from ||
+          t.day < original.day ||
+          total > original.amount
+        )
+          throw new Error('Check the original purchase, date and remaining refundable amount.');
+        const key = JSON.stringify([t.refundOf, t.category]);
+        const part = (refundedParts.get(key) ?? 0) + t.amount;
+        const limit = expenseParts(original)
+          .filter((r) => r.category === t.category)
+          .reduce((n, x) => n + x.amount, 0);
+        if (part > limit)
+          throw Error('Apply the refund to the original category, up to the remaining amount for that category.');
+        refundedParts.set(key, part);
+        refunded.set(t.refundOf, total);
+      }
+    }
+  }
   if (value.timer && value.timer.since > 8640000000000000) throw new Error('Invalid focus timer timestamp.');
   if (value.scores !== before?.scores || value.programmes !== before.programmes) checkScores(value);
   if (value.tasks !== before?.tasks || value.taskLogs !== before.taskLogs || value.records !== before.records) {

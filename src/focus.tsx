@@ -1,7 +1,8 @@
+import { Page } from './history';
 import { useEffect, useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { pillarIds, type State, type TaskOccurrence, todayKey } from './domain';
-import { duration, elapsed, startTimer, finishTimer, settings } from './productivity';
+import { correctSession, duration, elapsed, startTimer, finishTimer, settings } from './productivity';
 import { Button, Card, Row, Txt, useTheme, styles, Progress } from './ui';
 import { Form, choose, input, Run, readable, useDialog } from './forms';
 import { useStore } from './store';
@@ -63,13 +64,21 @@ export function Focus({ row }: { row?: TaskOccurrence }) {
       <Form
         fields={[
           choose('mode', ['Pomodoro', 'Deep work', 'Stopwatch', 'Custom'], '25/5 · 50/10 · open ended · custom'),
+          input('rounds', 'Cycles (1–12)', { numeric: true }),
+          input('long', 'Long break every 4 cycles (min)', { numeric: true }),
           input('work', 'Work minutes', { numeric: true }),
           input('rest', 'Break minutes', { numeric: true }),
           input('title', 'Focus topic'),
           choose('pillar', pillarIds, 'Pillar'),
         ]}
-        values={{ title: 'Focus session', pillar: 'discipline', work: '25', rest: '5' }}
-        visible={(f, v) => (['title', 'pillar'].includes(f.key) ? !row : f.key === 'mode' || v.mode === 'Custom')}
+        values={{ title: 'Focus session', pillar: 'discipline', work: '25', rest: '5', rounds: '1', long: '15' }}
+        visible={(f, v) =>
+          ['title', 'pillar'].includes(f.key)
+            ? !row
+            : ['rounds', 'long'].includes(f.key)
+              ? v.mode === 'Pomodoro'
+              : f.key === 'mode' || v.mode === 'Custom'
+        }
         footer="Start focus"
         done={(v) =>
           save((s) =>
@@ -81,6 +90,9 @@ export function Focus({ row }: { row?: TaskOccurrence }) {
               v.mode === 'Stopwatch' ? 0 : v.mode === 'Pomodoro' ? 5 : v.mode === 'Deep work' ? 10 : +v.rest,
               v.title,
               v.pillar as (typeof pillarIds)[number],
+              Date.now(),
+              +v.rounds,
+              +v.long,
             ),
           )
         }
@@ -97,7 +109,7 @@ export function Focus({ row }: { row?: TaskOccurrence }) {
     <>
       <Card>
         <Txt>
-          {t.phase} · {t.mode}
+          {t.phase} · {t.mode} {t.rounds && ' · ' + t.cycle + '/' + t.rounds}
         </Txt>
         <Txt variant="metric">{display(t, now)}</Txt>
         <Txt>{t.title}</Txt>
@@ -155,6 +167,51 @@ export function FocusCard() {
         onPress={() => show('Focus', <Focus />)}
       />
       <Progress value={Math.min(1, minutes / settings(s).target)} />
+      <Button mode="text" label="Focus history & targets" onPress={() => show('Focus history', <History />)} />
     </Card>
+  );
+}
+function History() {
+  const { data: s, save } = useStore(),
+    { show } = useDialog(),
+    today = todayKey(s.profile.zone);
+  const rows = s.sessions.filter((x) => x.programme === s.active).reverse();
+  return (
+    <>
+      {pillarIds.map((k) => (
+        <Txt key={k}>
+          {k} · {rows.filter((x) => x.day === today && x.pillar === k).reduce((n, x) => n + x.minutes, 0)} /{' '}
+          {s.prefs?.targets?.[k] ?? '—'} min today
+        </Txt>
+      ))}
+      <Txt>Tap a session to correct time. Set targets in Daily preferences.</Txt>
+      {!rows.length && <Txt>Finish a session to see it here.</Txt>}
+      <Page
+        rows={rows}
+        render={(r) => (
+          <Row
+            key={r.id}
+            title={r.title}
+            body={r.day + ' · ' + r.minutes + ' min · ' + r.mode + ' · ' + r.distractions.length + ' distractions'}
+            onPress={() =>
+              show(
+                'Correct session',
+                <Form
+                  fields={[input('minutes', 'Actual minutes', { numeric: true })]}
+                  values={{ minutes: String(r.minutes) }}
+                  done={(v) => save((s) => correctSession(s, r.id, +v.minutes))}
+                >
+                  <Txt>
+                    {r.record || r.task
+                      ? 'Also updates linked activity time.'
+                      : 'Legacy session only. Check independent activity separately.'}
+                  </Txt>
+                </Form>,
+              )
+            }
+          />
+        )}
+      />
+    </>
   );
 }

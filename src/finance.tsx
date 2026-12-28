@@ -1,4 +1,6 @@
-import {matches,reconcile} from './reconcile'
+import {progressFor} from './productivity'
+import {MoneyTools,Rollover} from './financial-tools'
+import {matches,reconcile,paymentLink} from './reconcile'
 import { CashPlan, PlanSettings } from './cash-plan';
 import { Cards, Investments, Payoff } from './portfolio';
 import { cashWindow } from './commitments';
@@ -29,7 +31,7 @@ export function Ledger({section,set,heading}:Navigation & {heading:ReactNode}) {
   const actions = useActions();
   const {show} = useDialog();
   const rows = useMemo(()=>search ? transactions.filter(item=>
-    (item.title+' '+item.category+' '+item.type).toLowerCase().includes(search))
+    (item.title+' '+item.category+' '+item.type+' '+(item.split?.map(x=>x.category).join(' ')??'')).toLowerCase().includes(search))
     .sort((a,b)=>b.day.localeCompare(a.day)) : transactions,[transactions,search]);
   return <History rows={rows} query={ledgerQuery} filter={search} header={<>
     {heading}
@@ -38,7 +40,7 @@ export function Ledger({section,set,heading}:Navigation & {heading:ReactNode}) {
       <Button label="Import statement CSV" mode="secondary" onPress={() => show('Import statement', <StatementImport />)} /></View>
     <Field label="Search transactions" value={filter} onChangeText={setFilter} placeholder="Merchant, category or type" />
   </>} empty={<Empty title="No transactions found" body="Add an actual transaction or import a statement." />}
-    render={row=><Row title={row.title} body={row.day+' · '+row.type+' · '+row.category}
+    render={row=><Row title={row.title} body={row.day+' · '+(row.refundOf?'Refund':row.type)+' · '+(row.split?.map(x=>x.category).join(', ')??row.category)+(row.match?' · Matched':'')}
       icon="receipt-outline" onPress={()=>actions.transaction(undefined,row)} end={<Txt variant="small">{formatMoney(row.amount,currency)}</Txt>}/>}/>;
 }
 
@@ -106,13 +108,15 @@ export function Finance({section,set}:Navigation) {
       <Card style={{backgroundColor:c.tint}} label="Safe to spend" onPress={()=>show('Safe to spend',<>
         <Txt>Personal bank, cash and savings · {money(cash-emergency)}</Txt>
         <Txt>Protected reserve · {money(data.reserve)}</Txt>
+<Txt>Sinking funds · {money(data.planning?.funds?.reduce((n,x)=>n+x.saved,0)??0)}</Txt>
         <Txt>Unpaid bills, statements and planned outflows through {until} · {money(bills)}</Txt>
         <Txt>Emergency funds and expected income are excluded. {payday?'The window includes payday.':'Schedule a salary in Cash plan to use a pay cycle. Until then the window ends this month.'} Only recorded obligations are covered. Mark paid bills promptly.</Txt>
         {available===null&&<Txt>Verify account openings and unpaid bill amounts to see this estimate.</Txt>}
       </>)}><View style={styles.between}><Txt>Safe to spend  ⓘ</Txt><Txt variant="heading">{available===null?'—':money(available)}</Txt></View>
         <Txt variant="small" color={c.sub}>{payday?'Through payday':'Through month end'} · {labelDate(until)} · {money(bills)} committed</Txt>
       </Card>
-      <View style={styles.between}>{tools.map((t,i)=><Card key={t} label={t} style={{flex:1,padding:10,alignItems:'center',gap:5}} onPress={()=>set(t)}>
+      <Button label="Money tools & monthly report" mode="secondary" onPress={()=>show('Money tools',<MoneyTools month={selected}/>)}/>
+<View style={styles.between}>{tools.map((t,i)=><Card key={t} label={t} style={{flex:1,padding:10,alignItems:'center',gap:5}} onPress={()=>set(t)}>
         <Icon name={(['card-outline','trending-down-outline','trending-up-outline'] as const)[i]} color={c.gold}/>
         <Txt variant="small">{t}</Txt>
       </Card>)}</View>
@@ -147,7 +151,7 @@ export function Finance({section,set}:Navigation) {
         <Row title="Investment contributions" end={<Txt>{money(flow.investments)}</Txt>} />
         <Row title="Debt principal paid" end={<Txt>{money(flow.debtPaid)}</Txt>} />
         {Object.entries(flow.categories).sort((a, b) => b[1] - a[1]).map(([category, amount]) => <View key={category} style={{ gap: 4 }}>
-          <View style={styles.between}><Txt variant="small">{category}</Txt><Txt variant="small">{money(amount)}</Txt></View><Progress value={amount / flow.expenses} />
+          <View style={styles.between}><Txt variant="small">{category}</Txt><Txt variant="small">{money(amount)}</Txt></View><Progress value={flow.expenses>0?Math.max(0,Math.min(1,amount / flow.expenses)):0} />
         </View>)}
       </Card>
       <Card>
@@ -164,7 +168,7 @@ export function Finance({section,set}:Navigation) {
       <Section title="Upcoming bills" action={<Button label="Add bill" mode="text" onPress={() => actions.record('bills')} />} />
       <Card><Page rows={data.records.filter(row => row.kind === 'bills' && row.fields.State !== 'Paid').sort((a, b) => a.day.localeCompare(b.day))} render={row =>
         <Row key={row.id} title={row.title} body={row.day + ' · ' + (row.fields.Verification || 'Unverified')} icon="receipt-outline"
-          end={<Txt variant="small">{money(Number(row.fields['Amount (minor units)']) || 0)}</Txt>} onPress={() => actions.record('bills', row)} />}/></Card>
+          end={<Txt variant="small">{money(Number(row.fields['Amount (minor units)']||0)-Number(row.fields['Paid (minor units)']||0))}</Txt>} onPress={() => actions.record('bills', row)} />}/></Card>
     </>}
     {section === 'Accounts' && <>
       <Section title="Financial accounts" action={<Button label="New account" icon="add" onPress={() => actions.account()} />} />
@@ -183,9 +187,9 @@ export function Finance({section,set}:Navigation) {
         <Progress value={row.amount ? row.spent / row.amount : row.spent?1:0} />
         {row.warning&&<Txt variant="small" color={c.bad}>{row.spent>row.amount?money(row.spent-row.amount)+' over budget':money(row.amount-row.spent)+' remaining · warning at '+insight.threshold+'%'}</Txt>}
       </Card>)}
-      {!periodBudget.length && !!previous && <Button mode="secondary" label={'Copy budget from ' + previous} onPress={() => show('Copy budget from ' + previous, <Run label="Copy editable categories" run={() => useStore.getState().save(state => {
+      {!periodBudget.length&&!!previous&&<Rollover month={selected}/>}{!periodBudget.length && !!previous && <Button mode="secondary" label={'Copy budget from ' + previous} onPress={() => show('Copy budget from ' + previous, <Run label="Copy editable categories" run={() => useStore.getState().save(state => {
         if (state.budgets.some(row => row.month === selected)) throw new Error('A budget already exists for this month.');
-        return { ...state, budgets: [...state.budgets, ...state.budgets.filter(row => row.month === previous).map(row => ({ ...row, id: uid(), month: selected }))] };
+        return { ...state, budgets: [...state.budgets, ...state.budgets.filter(row => row.month === previous).map(row => ({ ...row, amount:row.amount-(row.carried??0),carried:0,id: uid(), month: selected }))] };
       })} />)} />}
     </>}
     {section === 'Goals' && <><Section title="Financial goals" action={<Button label="Add goal" icon="add" onPress={() => actions.goal()} />} />
@@ -194,16 +198,17 @@ export function Finance({section,set}:Navigation) {
   </>;
 }
 export function GoalCard({ goal }: { goal: State['goals'][number] }) {
-  const data = useData('currency','prefs');
+  const data = useData('currency','prefs','tasks','records','taskLogs');
+  const current=progressFor(data,goal);
   const actions = useActions();
   const { c } = useTheme();
   const format = (amount: number) => goal.unit === 'money' ? data.prefs?.privacy?'••••':formatMoney(amount, data.currency) : amount + (goal.unit ? ' ' + goal.unit : '');
-  const gap = Math.max(0, goal.target - goal.current);
+  const gap = Math.max(0, goal.target - current);
   const months = goal.monthly > 0 ? Math.ceil(gap / goal.monthly) : null;
   return <Card onPress={() => actions.goal(goal)}>
     <View style={styles.between}><Txt variant="heading" style={{ flex: 1 }}>{goal.title}</Txt><Badge label={pillars[goal.pillar].short} /></View>
-    <Progress value={goal.current / goal.target} />
-    <View style={styles.between}><Txt variant="small">{format(goal.current)} / {format(goal.target)}</Txt><Txt variant="small" color={c.sub}>{goal.date}</Txt></View>
+    <Progress value={current / goal.target} />
+    <View style={styles.between}><Txt variant="small">{format(current)} / {format(goal.target)}</Txt><Txt variant="small" color={c.sub}>{goal.date}</Txt></View>
     <Txt variant="small" color={c.sub}>{format(gap)} remaining{months !== null ? ' · ' + months + ' months at planned contributions' : ''}</Txt>
   </Card>;
 }
@@ -247,7 +252,7 @@ function StatementImport({ selected = '' }: { selected?: string }) {
   const options=review?.rows.map(t=>{
     const items=matches(preview!,t)
     const selected=items.find(x=>x.key===choices[t.id])
-    if(selected)preview=reconcile(preview!,t,selected.key)
+    if(selected){const before=preview!;preview=reconcile(before,t,selected.key);t=paymentLink(before,preview,t,selected.key)}
     return {t,items,selected}
   })
   const [status, setStatus] = useState('');
@@ -279,7 +284,7 @@ function StatementImport({ selected = '' }: { selected?: string }) {
             return matches[0].id;
           };
           const tx = txSchema.parse({ id: uid(), day: item.date, title: item.title, type: item.type, amount: amountMinor(item.amount, data.currency),
-            from: lookup(item.from), to: lookup(item.to), category: item.category || 'Miscellaneous', subcategory: '', payment: '', notes: '',
+            from: lookup(item.from), to: lookup(item.to), category: item.category || state.planning?.rules?.find(x=>x.merchant===item.title.trim().toLowerCase())?.category || 'Miscellaneous', subcategory: '', payment: '', notes: '',
             recurring: false, essential: true, source: item.reference || '' });
           if (duplicate(tx)) continue;
           candidates.push(tx)
@@ -297,7 +302,7 @@ function StatementImport({ selected = '' }: { selected?: string }) {
       await useStore.getState().save(s=>{
         if(s!==base)throw new Error('Reopen this import. Data changed.')
         const updated=preview??base
-        return {...updated,transactions:[...s.transactions,...(options?.map(({t,selected})=>selected?{...t,notes:'Matched '+selected.title+' · '+selected.day}:t)??candidates)]}
+        return {...updated,transactions:[...s.transactions,...(options?.map(({t,selected})=>selected?{...t,notes:t.notes}:t)??candidates)]}
       })
       setReview(undefined)
       setStatus(imported + ' imported · ' + (rows.length - imported) + ' duplicates skipped' + (warnings.length ? '\n' + warnings.join('\n') : ''));

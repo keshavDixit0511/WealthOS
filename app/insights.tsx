@@ -1,9 +1,11 @@
+import {Pressable, View } from 'react-native'
+import {plannedMinutes} from '../src/domain'
+import {isLearning} from '../src/review'
 import {Weekly} from '../src/weekly'
 import { Switch } from '../src/dashboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { worthHistory } from '../src/analytics';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
 import { useActions } from '../src/actions';
 import { modules } from '../src/catalog';
 import { addDays, actionableTask, planOccurrences, activityKinds, linkedActivities, loggedMinutes, taskStatus, weekday, cashFlow, diffDays, formatMoney, labelDate, netWorth, pillarIds, pillars, scoreLabel, scorePeriod, scoreValue, todayKey, type Pillar } from '../src/domain';
@@ -24,7 +26,7 @@ export default function Insights() {
   const {records: entries,active} = data;
   const thisWeek = useMemo(()=>Array.from({ length: 7 }, (_, i) => {
     const date = addDays(start, i);
-    const records = entries.filter(row => row.programme === active && row.kind === 'study' && row.day === date);
+    const records = entries.filter(row => row.programme === active && isLearning(row.kind) && row.day === date);
     return { date, minutes: records.length ? records.reduce((sum, row) => sum + (Number(row.fields.Minutes) || 0), 0) : null };
   }),[active,entries,start]);
   const max = Math.max(1, ...thisWeek.map(row => row.minutes ?? 0));
@@ -38,14 +40,14 @@ export default function Insights() {
       <Section title="Study time" />
       <Txt variant="small" color={c.sub}>This week · {thisWeek.reduce((sum, row) => sum + (row.minutes ?? 0), 0)} min logged</Txt>
       <View style={{ flexDirection: 'row', gap: 4, paddingTop: 5 }}>
-        {thisWeek.map(({ date, minutes }) => <View key={date} accessible accessibilityLabel={labelDate(date) + ', ' + (minutes === null ? 'no study logged' : minutes + ' minutes')}
+        {thisWeek.map(({ date, minutes }) => <Pressable key={date} accessibilityRole="button" onPress={()=>dialog.show(labelDate(date),<><Txt>{minutes??0} learning minutes</Txt>{entries.filter(x=>x.programme===active&&isLearning(x.kind)&&x.day===date).map(x=><Row key={x.id} title={x.title} body={(x.fields.Minutes||0)+' min · '+x.kind}/>)}</>)} accessibilityLabel={labelDate(date) + ', ' + (minutes === null ? 'no study logged' : minutes + ' minutes')}
           style={{ flex: 1, alignItems: 'center', gap: 4 }}>
           <View style={{ height: 62, width: '72%', justifyContent: 'flex-end' }}>
             <View style={{ height: Math.max(2, Math.round(62 * ((minutes ?? 0) / max))), backgroundColor: minutes ? c.gold : c.line, borderRadius: 5 }} />
           </View>
           <Txt variant="small" color={c.sub}>{labelDate(date, { weekday: 'narrow' })}</Txt>
           <Txt variant="small">{minutes === null ? '–' : minutes}</Txt>
-        </View>)}
+        </Pressable>)}
       </View>
     </Card>
     <Card><Section title="Recent activity" />
@@ -100,7 +102,7 @@ function ProgrammeReports({ close }: { close: () => void }) {
   const sum = (kind: string, field: string) => records(kind).reduce((current, row) => current + (Number(row.fields[field]) || 0), 0);
   const snapshots = worthHistory(data,today,days);
   const summary = [
-    ['Career learning', sum('study', 'Minutes') + ' min'],
+    ['Career learning', ['study','dsa','attempt','round','assessment'].reduce((a,k)=>a+sum(k,'Minutes'),0) + ' min'],
     ['DSA solved', records('dsa').filter(row => row.fields.Status === 'Solved').length + ' problems'],
     ['Workout sessions', records('workoutSessions').length + ' sessions'],
     ['Workout set logs', records('workouts').length + ' entries'],
@@ -192,7 +194,7 @@ function Overview({today}:{today:string}) {
   const studyLeft = planOccurrences(data, today).reduce((remaining, {task, original}) => {
     if (task.pillar !== 'career' || !actionableTask(taskStatus(data, task, original))) return remaining;
     const logs = linkedActivities(data, task.id, original);
-    return remaining + Math.max(0, (logs[0]?.plan?.target ?? task.minutes) - loggedMinutes(logs));
+    return remaining + Math.max(0, (logs[0]?.plan?.target ?? plannedMinutes(task)) - loggedMinutes(logs));
   }, 0);
   const actions=useActions();
   return <>

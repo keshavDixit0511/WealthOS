@@ -2,7 +2,7 @@ import {blocked,statusChange} from './productivity'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import {
-  actionableTask, activityStatus, addDays, labelDate, linkedActivities, loggedMinutes, movePlannedTask, occurrenceKey, savePlannedActivity,
+  plannedMinutes,actionableTask, activityStatus, addDays, labelDate, linkedActivities, loggedMinutes, movePlannedTask, occurrenceKey, savePlannedActivity,
   taskStatus, todayKey, type TaskOccurrence,
 } from './domain';
 import { Form, input, readable, useDialog } from './forms';
@@ -98,7 +98,7 @@ function LinkedLog({ row }: { row: TaskOccurrence }) {
   const [minutes, setMinutes] = useState(current?.fields.Minutes ?? '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const target = activities[0]?.plan?.target ?? task.minutes;
+  const target = activities[0]?.plan?.target ?? plannedMinutes(task);
   const valid = /^\d{1,4}$/.test(minutes) && Number(minutes) > 0 && Number(minutes) <= 1440;
   const status = valid ? activityStatus(previousMinutes + Number(minutes), target) : undefined;
   return <>

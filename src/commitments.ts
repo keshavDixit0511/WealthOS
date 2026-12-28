@@ -173,6 +173,7 @@ export function projectCash(data: CashData, today: string, cash: number, reserve
     const day = e.day < today ? today : e.day;
     changes.set(day, (changes.get(day) ?? 0) + e.amount);
   }
+  const protectedCash=reserve+(data.planning?.funds?.reduce((n,x)=>n+x.saved,0)??0)
   let balance = cash;
   const days = Array.from({ length: 91 }, (_, i) => {
     const day = addDays(today, i);
@@ -183,6 +184,6 @@ export function projectCash(data: CashData, today: string, cash: number, reserve
     events,
     days,
     invalid: invalid || days.some((d) => !Number.isSafeInteger(d.balance)),
-    breach: days.find((d) => d.balance < reserve),
+    breach: days.find((d) => d.balance < protectedCash),
   };
 }

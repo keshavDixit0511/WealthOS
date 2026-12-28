@@ -39,3 +39,18 @@ export function clearAttachments() {
   const folder = directory();
   if (folder.exists) folder.delete();
 }
+export async function readPrivate(name:string,limit:number){
+ if(!names.test(name))throw Error('Invalid attachment name.')
+ const file=new File(directory(),name)
+ if(!file.exists||!file.size)throw Error('Missing attachment. Check local files or export data only.')
+ if(file.size>limit)throw Error('Too many attachments for a 20 MB archive. Choose data only.')
+ return file.base64()
+}
+export function writePrivate(name:string,data:string){
+ if(!names.test(name))throw Error('Invalid attachment name.')
+ const folder=directory()
+ folder.create({idempotent:true,intermediates:true})
+ const file=new File(folder,name)
+ file.create({overwrite:false})
+ try{file.write(data,{encoding:'base64'})}catch(e){if(file.exists)file.delete();throw e}
+}

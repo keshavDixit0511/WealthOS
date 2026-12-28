@@ -1,3 +1,4 @@
+import {SecureBackup,backupDay} from '../src/secure-backup'
 import {settings} from '../src/productivity'
 import {diagnostics, requestReminderPermission, snooze } from '../src/notify'
 import { clearAttachments } from '../src/attachments';
@@ -55,7 +56,7 @@ function Settings() {
             if (!await unlockDevice()) throw new Error('Authentication was cancelled.');
             await save(state => ({ ...state, profile: { ...state.profile, lock: !state.profile.lock } }));
           }} /></>)} />
-      <Row title="Backup and restore" body="Export or import a local JSON file" icon="archive-outline" onPress={() => show('Backup and restore', <Backup />)} />
+      <Row title="Backup and restore" body="Encrypted archive, JSON and local recovery" icon="archive-outline" onPress={() => show('Backup and restore', <Backup />)} />
       <Row title="Delete local data" icon="trash-outline" color={c.bad} onPress={() => show('Delete local data', <DeleteData />)} />
     </Card>
   </>;
@@ -121,7 +122,7 @@ export function NotificationsList() {
         if (!enabled && !data.reminderPermission) throw new Error('Notification permission was declined.');
         await save(state => ({ ...state, reminderPermission: enabled }));
       }} />}
-    <Button label="Task & focus alerts" mode="secondary" onPress={()=>show('Alert preferences',<Form fields={[choose('task',['Off','On'],'Upcoming, start and overdue'),input('lead','Advance notice (min)',{numeric:true}),choose('focus',['Off','On'],'Focus and break completion'),input('snooze','Snooze minutes',{numeric:true})]}
+    <Button label="Task & focus alerts" mode="secondary" onPress={()=>show('Alert preferences',<Form fields={[choose('task',['Off','On'],'Tasks, career reviews and weekly backup reminders'),input('lead','Advance notice (min)',{numeric:true}),choose('focus',['Off','On'],'Focus and break completion'),input('snooze','Snooze minutes',{numeric:true})]}
     values={{task:p.alerts?'On':'Off',focus:p.focusAlerts?'On':'Off',lead:String(p.lead),snooze:String(p.snooze)}} done={v=>save(s=>({...s,prefs:{...settings(s),alerts:v.task==='On',focusAlerts:v.focus==='On',lead:+v.lead,snooze:+v.snooze}}))}>
     <Txt>Enable notification permission on your phone. Quiet hours apply to all alerts.</Txt></Form>)}/>
     <Run label="Check notification status" run={async()=>setReport(await diagnostics())}/>
@@ -183,9 +184,10 @@ function Backup() {
     </Form>);
   }
   return <>
+    <SecureBackup/>
     <Txt variant="small" color={c.sub}>JSON is readable and excludes photos and receipts. Keep it private. Backups are validated before export and restore.</Txt>
     <Txt variant="small">{Platform.OS === 'web' ? 'Only the most recent previous workspace is retained.' : 'Recovery copies keep local attachment links.'}</Txt>
-    <Run label="Export local backup" run={async()=>exportFile('wealth-os-backup.json',verifiedBackup(useStore.getState().data),'application/json')}/>
+    <Run label="Export local backup" run={async()=>exportFile('wealth-os-backup.json',verifiedBackup(useStore.getState().data),'application/json').then(backupDay)}/>
     <Run label="Choose backup file" run={async()=>{const raw=await importFile();if(raw!==null)preview(raw);}}/>
     {!!error&&<Txt color={c.bad}>{error}</Txt>}
     {copies.map(item=><Run key={item.id} label={'Recover · '+item.saved} run={async()=>preview(await readRecovery(item.id),item.id)}/>)}

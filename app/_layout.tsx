@@ -1,3 +1,4 @@
+import {snapshot} from '../src/widget'
 import {localClock,settings,statusChange} from '../src/productivity'
 import {inQuietHours} from '../src/reminder-plan'
 import {planOccurrences,actionableTask,taskStatus, reminderRoutes } from '../src/domain'
@@ -99,7 +100,8 @@ function Workspace() {
   const [notice, setNotice] = useState('');
   const autoOpen = useRef(false);
   const billLedger=data.planning?.notify && data.transactions;
-  const billRecords=data.planning?.notify && data.records;
+  const billRecords=data.records;
+  useEffect(()=>{snapshot(useStore.getState().data);return useStore.subscribe(({data})=>snapshot(data))},[]);
   const billAccounts=data.planning?.notify && data.accounts;
   const planner=usePlanner()
   const move=useRef(planner.move)

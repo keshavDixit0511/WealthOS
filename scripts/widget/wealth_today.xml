@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root"
+ android:layout_width="match_parent" android:layout_height="match_parent" android:background="#17483A"
+ android:orientation="vertical" android:gravity="center_vertical" android:padding="14dp">
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="WealthOS   /   Today" android:textColor="#FDD373" android:textSize="16sp" android:textStyle="bold"/>
+ <TextView android:id="@+id/widget_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFF9ED" android:textSize="14sp" android:paddingTop="4dp" />
+</LinearLayout>

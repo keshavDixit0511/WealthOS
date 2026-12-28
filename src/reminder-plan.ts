@@ -1,5 +1,6 @@
+import { fieldDue } from './learning.ts';
 import { duration, localClock } from './productivity.ts';
-import { planOccurrences, taskStatus, span, actionableTask } from './domain.ts';
+import { diffDays, validDay, planOccurrences, taskStatus, span, actionableTask } from './domain.ts';
 import { cashEvents, type CashData } from './commitments.ts';
 import { addDays, todayKey, weekday, type State } from './domain.ts';
 
@@ -106,16 +107,56 @@ export function alertsForDevice(state: AlertState, now: Date) {
       at,
       day,
       link,
-      reminder: { id, day, time, weekday: 0, enabled: true, repeat: 'Once', title, route: link ? '/plan' : '/' },
+      reminder: {
+        id,
+        day,
+        time,
+        weekday: 0,
+        enabled: true,
+        repeat: 'Once',
+        title,
+        route: link
+          ? '/plan'
+          : id.startsWith('review-')
+            ? '/track?pillar=career'
+            : id.startsWith('backup-')
+              ? '/more'
+              : '/',
+      },
     });
   }
   const t = state.timer;
   if (state.prefs?.focusAlerts && t?.since && duration(t)) {
     const end = t.since + duration(t) - t.elapsed;
     add(end, 'timer-' + t.id, t.phase === 'Work' ? 'Focus session complete' : 'Break complete');
-    if (t.phase === 'Work' && t.rest) add(end + t.rest * 60000, 'rest-' + t.id, 'Break complete');
+    if (t.phase === 'Work' && t.rest)
+      add(end + (t.cycle && t.cycle % 4 === 0 ? (t.long ?? 15) : t.rest) * 60000, 'rest-' + t.id, 'Break complete');
   }
   if (state.prefs?.alerts) {
+    const today = todayKey(zone, now);
+    for (const r of state.records) {
+      if (
+        r.programme !== state.active ||
+        !['applications', 'round', 'question', 'dsa', 'topic', 'projects'].includes(r.kind)
+      )
+        continue;
+      const day = fieldDue(r);
+      if (day && day >= today && day <= addDays(today, 30) && validDay(day)) {
+        const label = ['applications', 'round'].includes(r.kind) ? 'Follow-up' : 'Learning review';
+        add(
+          zonedTime(day, '09:00', zone),
+          'review-' + r.id,
+          state.profile.lock || state.prefs.privacy ? label : label + ' · ' + r.title,
+        );
+      }
+    }
+    if (state.prefs.backupDay) {
+      let due = addDays(state.prefs.backupDay, 7);
+      if (due < today) due = addDays(due, 7 * Math.ceil(diffDays(due, today) / 7));
+      if (zonedTime(due, '18:00', zone) <= +now) due = addDays(due, 7);
+      for (let i = 0; i < 4; i++)
+        add(zonedTime(addDays(due, 7 * i), '18:00', zone), 'backup-week-' + i, 'Back up your workspace');
+    }
     for (let i = 0; i < 7; i++) {
       const date = addDays(todayKey(zone, now), i);
       for (const { task, original } of planOccurrences(state, date)) {

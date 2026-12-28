@@ -1,5 +1,13 @@
 # Database schema and migrations
 
+## v1.8 links and reversible payments
+
+SQLite version 4 adds expression indexes for record parent, practice review date, bill and refund references. The version 3 upgrade validates existing rows before advancing the schema version. IndexedDB version 3 adds parent and review indexes and fills review dates on existing records. Both keep prior identifiers and score snapshots. The workspace document remains version 1 with optional additional fields.
+
+Learning records reference parents and related records in the same programme. Tasks support multiple prerequisites, checklist identities, learning and goal references, tags, templates and recurrence cutoffs. Linked focus sessions retain the activity identifier for correction. New payment matches store the applied bill amount or the schedule before and after payment. Refunds reference purchases and split amounts use integer minor units. Optional profile settings hold category rules, sinking funds, statement comparisons, focus preferences, Home order, widget choice and last export day.
+
+An encrypted archive contains the validated workspace and optionally a map of file names to base64 content. The versioned header identifies AES-256-GCM and PBKDF2-HMAC-SHA256 with 600,000 iterations. Every export uses a fresh 16-byte salt and 12-byte nonce. Restore authenticates before parsing and writes files under fresh names before replacing state. Failed restores clean up newly written files. A plain portable JSON export omits file references.
+
 ## v1.7 planner and payment history
 
 SQLite version 3 adds ordered `focus_sessions`, `task_events` and `routines` tables. Indexes cover sessions by programme and day, events by task and original occurrence, task dependencies and routine programmes. Upgrading version 2 creates these structures and validates the decoded workspace inside an exclusive transaction. Existing records, revisions, score history and recovery copies stay in place. IndexedDB version 2 adds the corresponding stores and secondary indexes during the version change transaction.

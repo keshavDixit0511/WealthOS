@@ -7,6 +7,7 @@ import {
   planOccurrences,
   prefsDefault,
   span,
+  plannedMinutes,
   taskEvent,
   taskStatus,
   todayKey,
@@ -24,20 +25,27 @@ import {
 } from './domain.ts';
 
 export const keyOf = (r: Item) => occurrenceKey(r.task.id, r.original);
-export const settings = (s: Pick<State, 'prefs'>) => s.prefs ?? prefsDefault;
+export const settings = (s: Pick<State, 'prefs'>): NonNullable<State['prefs']> => s.prefs ?? prefsDefault;
+export function hours(s: Pick<State, 'prefs'>, date: string) {
+  const p = settings(s);
+  return [0, 6].includes(weekday(date)) && p.weekend ? { ...p, ...p.weekend } : p;
+}
 export const localClock = (zone: string, instant = new Date()) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
     instant,
   );
 export function blocked(s: State, r: Item) {
-  const t = r.task.blockedBy && s.tasks.find((x) => x.id === r.task.blockedBy);
-  if (!t) return '';
-  let day = t.day;
-  if (t.repeat !== 'Once') {
-    day = r.date;
-    for (let i = 0; i <= 365 && day >= t.day && !taskOccurs(t, day); i++) day = addDays(day, -1);
+  for (const id of [...(r.task.prerequisites ?? []), ...(r.task.blockedBy ? [r.task.blockedBy] : [])]) {
+    const t = s.tasks.find((x) => x.id === id);
+    if (!t) continue;
+    let day = t.day;
+    if (t.repeat !== 'Once') {
+      day = t.until && t.until < r.date ? t.until : r.date;
+      for (let i = 0; i <= 365 && day >= t.day && !taskOccurs(t, day); i++) day = addDays(day, -1);
+    }
+    if (day < t.day || taskStatus(s, t, day) !== 'Completed') return t.title;
   }
-  return day >= t.day && taskStatus(s, t, day) === 'Completed' ? '' : t.title;
+  return '';
 }
 export function statusChange(s: State, r: Item, status: Task['status'], reason = ''): State {
   const dep = blocked(s, r);
@@ -60,7 +68,7 @@ export function backlog(s: State, today: string) {
   const rows: Item[] = [];
   const p = s.programmes.find((p) => p.id === s.active)!;
   for (const t of s.tasks) {
-    if (t.programme !== s.active || t.inbox) continue;
+    if (t.programme !== s.active || t.inbox || t.template) continue;
     const dates = new Set(Object.keys(t.moves ?? {}));
     if (t.repeat === 'Once') dates.add(t.day);
     else
@@ -80,7 +88,7 @@ const rank = (a: Item, b: Item) =>
   a.date.localeCompare(b.date);
 const cost = (t: Task) => (t.end ? span(t) : t.minutes || 25);
 export function capacity(s: State, date: string) {
-  const p = settings(s);
+  const p = hours(s, date);
   const rows = planOccurrences(s, date).filter(
     (r) => !['Cancelled', 'Excused', 'Deferred'].includes(taskStatus(s, r.task, r.original)),
   );
@@ -184,7 +192,7 @@ export function split(s: State, r: Item, n: number) {
     t.fixed ||
     !Number.isInteger(n) ||
     n <= 0 ||
-    n >= t.minutes ||
+    n >= plannedMinutes(t) ||
     linkedActivities(s, t.id, r.original).length ||
     !actionableTask(taskStatus(s, t, r.original))
   )
@@ -196,7 +204,11 @@ export function split(s: State, r: Item, n: number) {
     pillar: t.pillar,
     goal: t.goal,
     deadline: t.deadline,
-    minutes: t.minutes - n,
+    minutes: plannedMinutes(t) - n,
+    goalId: t.goalId,
+    prerequisites: t.prerequisites,
+    tags: t.tags,
+    sourceRecord: t.sourceRecord,
     blockedBy: t.blockedBy,
   };
   return taskEvent(
@@ -226,7 +238,14 @@ export function startTimer(
   title: string,
   pillar: Task['pillar'],
   now = Date.now(),
+  rounds = 1,
+  long = 15,
 ): State {
+  if (
+    mode === 'Pomodoro' &&
+    (!Number.isInteger(rounds) || rounds < 1 || rounds > 12 || !Number.isInteger(long) || long < 1 || long > 180)
+  )
+    throw Error('Choose 1–12 cycles and a 1–180 minute long break.');
   if (s.timer) throw new Error('Finish the active session first.');
   if (r && !actionableTask(taskStatus(s, r.task, r.original)) && taskStatus(s, r.task, r.original) !== 'Completed')
     throw new Error('Reopen this task first.');
@@ -245,6 +264,7 @@ export function startTimer(
       work,
       rest,
       mode,
+      ...(mode === 'Pomodoro' && rounds > 1 ? { cycle: 1, rounds, long, short: rest } : {}),
       phase: 'Work',
       since: now,
       elapsed: 0,
@@ -255,7 +275,29 @@ export function startTimer(
 export function finishTimer(s: State, id: string, now = Date.now()): State {
   const t = s.timer;
   if (!t || t.id !== id) return s;
-  if (t.phase === 'Break') return { ...s, timer: undefined };
+  if (t.phase === 'Break') {
+    const auto =
+      t.rounds &&
+      t.cycle &&
+      t.cycle < t.rounds &&
+      elapsed(t, now) >= duration(t) &&
+      now - t.since < duration(t) + 60000;
+    return {
+      ...s,
+      timer: auto
+        ? {
+            ...t,
+            id: uid(),
+            since: now,
+            elapsed: 0,
+            cycle: (t.cycle ?? 1) + 1,
+            phase: 'Work',
+            rest: t.short ?? 5,
+            distractions: [],
+          }
+        : undefined,
+    };
+  }
   const ms = elapsed(t, now);
   const minutes = Math.min(1440, Math.round(Math.min(duration(t) || Infinity, ms) / 60000));
   if (!minutes) throw new Error('Focus for at least 30 seconds to log a minute.');
@@ -297,11 +339,24 @@ export function finishTimer(s: State, id: string, now = Date.now()): State {
         },
       ],
     };
+  const rest = t.cycle && t.cycle % 4 === 0 ? (t.long ?? 15) : t.rest;
   return {
     ...next,
-    sessions: [...s.sessions, { ...t, day, minutes, finished: at.toISOString() }],
+    sessions: [
+      ...s.sessions,
+      {
+        ...t,
+        record:
+          next.records.find(
+            (r) => r.day === day && (t.task ? r.plan?.task === t.task && r.plan?.occurrence === t.original : false),
+          )?.id ?? next.records.at(-1)?.id,
+        day,
+        minutes,
+        finished: at.toISOString(),
+      },
+    ],
     timer:
-      t.rest && +at + t.rest * 60000 > now ? { ...t, id: uid(), phase: 'Break', since: +at, elapsed: 0 } : undefined,
+      rest && +at + rest * 60000 > now ? { ...t, rest, id: uid(), phase: 'Break', since: +at, elapsed: 0 } : undefined,
   };
 }
 // Ignore a recovery move once its corresponding Undo event has been recorded.
@@ -340,4 +395,110 @@ export function routinePreview(s: State, r: State['routines'][number], start: st
     }
   }
   return preview;
+}
+
+export function stepsFor(t: Task | undefined, raw: string) {
+  const steps = raw
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const old = t?.steps ?? [],
+    ids = t?.stepIds ?? old.map(() => uid()),
+    used = new Set<number>();
+  const stepIds = steps.map((x) => {
+    const i = old.findIndex((y, j) => x === y && !used.has(j));
+    if (i < 0) return '';
+    used.add(i);
+    return ids[i];
+  });
+  // After matching moves and insertions, preserve IDs on in-place renames.
+  for (let i = 0; i < steps.length; i++)
+    if (!stepIds[i]) stepIds[i] = old.length === steps.length && !used.has(i) ? ids[i] : uid();
+  const checked = Object.fromEntries(
+    Object.entries(t?.checked ?? {}).map(([day, done]) => [
+      day,
+      done.map((i) => stepIds.indexOf(ids[i])).filter((i) => i >= 0),
+    ]),
+  );
+  return { steps, stepIds, checked };
+}
+export function progressFor(s: Pick<State, 'tasks' | 'records' | 'taskLogs'>, goal: State['goals'][number]) {
+  const tasks = s.tasks.filter((t) => t.goalId === goal.id && !t.template);
+  if (!tasks.length) return goal.current;
+  const ids = new Set(tasks.map((t) => t.id));
+  const logs = s.records.filter((x) => x.plan && ids.has(x.plan.task));
+  if (goal.unit === 'hours' || goal.unit === 'minutes') {
+    const n = logs.reduce((n, x) => n + Number(x.fields.Minutes || 0), 0);
+    return goal.current + (goal.unit === 'hours' ? Math.round((n / 60) * 100) / 100 : n);
+  }
+  if (goal.unit !== 'tasks') return goal.current;
+  const keys = new Set([
+    ...Object.keys(s.taskLogs),
+    ...logs.map((x) => occurrenceKey(x.plan!.task, x.plan!.occurrence)),
+  ]);
+  for (const t of tasks) if (t.repeat === 'Once') keys.add(occurrenceKey(t.id, t.day));
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return (
+    goal.current +
+    [...keys].filter((k) => {
+      const t = byId.get(k.slice(0, -11));
+      return t && taskStatus(s, t, k.slice(-10)) === 'Completed';
+    }).length
+  );
+}
+export function correctSession(s: State, id: string, minutes: number): State {
+  const session = s.sessions.find((x) => x.id === id);
+  if (!session || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw Error('Choose 1–1440 minutes.');
+  const row = s.records.find((x) =>
+    session.record
+      ? x.id === session.record
+      : session.task &&
+        x.plan?.task === session.task &&
+        x.plan?.occurrence === session.original &&
+        x.day === session.day,
+  );
+  let next = s;
+  if (!row && session.record) throw Error('Linked activity was removed.');
+  if (row) {
+    const n = Number(row.fields.Minutes) - session.minutes + minutes;
+    if (!Number.isInteger(n) || n < 1 || n > 1440) throw Error('Check the linked daily total first.');
+    if (row.plan)
+      next = {
+        ...savePlannedActivity({ ...s, active: row.programme }, row.plan.task, row.plan.occurrence, n, row.day),
+        active: s.active,
+      };
+    else
+      next = {
+        ...s,
+        records: s.records.map((x) =>
+          x !== row ? x : { ...x, fields: { ...x.fields, Minutes: String(n) }, updated: new Date().toISOString() },
+        ),
+      };
+  }
+  return { ...next, sessions: s.sessions.map((x) => (x === session ? { ...x, minutes } : x)) };
+}
+export function copyTask(t: Task, day: string, template = false): Task {
+  return {
+    ...t,
+    id: uid(),
+    day,
+    template,
+    repeat: 'Once',
+    status: 'Planned',
+    until: undefined,
+    moves: undefined,
+    slots: undefined,
+    checked: undefined,
+    time: '',
+    end: '',
+    minutes: plannedMinutes(t),
+    fixed: false,
+    actual: 0,
+    sourceRecord: undefined,
+    prerequisites: [],
+    blockedBy: undefined,
+    routine: undefined,
+    deadline: undefined,
+    inbox: false,
+  };
 }

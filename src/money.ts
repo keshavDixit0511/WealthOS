@@ -2,7 +2,7 @@ import {
   balances,
   defaultPlanning,
   diffDays,
-  isExpense,
+  expenseParts,
   txSchema,
   uid,
   validateTransaction,
@@ -62,6 +62,7 @@ export function settle(
   if (type === 'Debt repayment' && balances({ ...state, transactions }, today)[rule.destination] === 0) {
     next.planning.schedules = next.planning.schedules.filter((r) => r.id !== rule.id);
   }
+  tx.match={kind:'Schedule',prior:rule,after:next.planning.schedules.find(r=>r.id===rule.id),amount:tx.amount}
   return { ...next, transactions };
 }
 
@@ -74,14 +75,13 @@ export function alerts(data: Pick<State, 'budgets' | 'planning' | 'transactions'
   const previous = start.toISOString().slice(0, 7);
   const until = through.slice(0, 7) === month ? through.slice(-2) : '31';
   for (const t of data.transactions) {
-    if (!isExpense(t.type) || t.day > through) continue;
-    const key = t.category.trim().toLowerCase();
+    if (t.day > through) continue;
     const target = t.day.startsWith(month)
       ? totals
       : t.day.startsWith(previous) && t.day.slice(-2) <= until
         ? prev
         : null;
-    if (target) target.set(key, (target.get(key) ?? 0) + t.amount);
+    if (target) for(const part of expenseParts(t)){const key=part.category.trim().toLowerCase();target.set(key,(target.get(key)??0)+part.amount)}
   }
   const budgets = data.budgets
     .filter((b) => b.month === month)

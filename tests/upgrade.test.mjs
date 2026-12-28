@@ -24,7 +24,7 @@ test('v1 upgrade verifies order, amounts, duplicate audit IDs, attachments and p
   db.prepare('INSERT INTO recovery(saved,document) VALUES (?,?)').run('then', '{}');
   await atomic(upgrade);
   await atomic(upgrade);
-  assert.equal(await sqlVersion(sql), 3);
+  assert.equal(await sqlVersion(sql), 4);
   const loaded = immutable(decode(await readRows(sql)));
   assert.deepEqual(loaded, validateState(state));
   assert.deepEqual(balances(loaded), balances(state));
@@ -53,8 +53,8 @@ test('interrupted or corrupt migration keeps original row and version', async ()
   assert.equal(await sqlVersion(sql), 1);
   sql.getAllAsync = read;
   await atomic(upgrade);
-  assert.equal(await sqlVersion(sql), 3);
-  db.exec('PRAGMA user_version=4');
+  assert.equal(await sqlVersion(sql), 4);
+  db.exec('PRAGMA user_version=5');
   await assert.rejects(atomic(upgrade), /newer/);
   db.close();
 });

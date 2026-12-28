@@ -1,3 +1,4 @@
+import { careerStats, planLearning, fieldDue } from './learning';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, View, type ViewProps } from 'react-native';
 import { useStore } from './store';
@@ -5,9 +6,10 @@ import { useActions } from './actions';
 import { Page } from './history';
 import { Focus } from './focus';
 import { Button, Card, Field, Row, Section, Segments, Progress, Txt, useTheme, styles } from './ui';
-import { choose, Form, input, useDialog } from './forms';
+import { Run, choose, Form, input, useDialog } from './forms';
 import { usePlannerFeedback, usePlanner } from './planner';
 import {
+  pillarIds,
   actionableTask,
   addDays,
   clockTime,
@@ -24,6 +26,8 @@ import {
   type TaskOccurrence as Item,
 } from './domain';
 import {
+  hours,
+  copyTask,
   recoveryMoves,
   applyMoves,
   backlog,
@@ -42,7 +46,19 @@ const number = (key: string, label: string) => input(key, label, { numeric: true
 export function Preferences() {
   const { data, save } = useStore();
   const p = settings(data);
-  const cards = ['Calendar', 'Priorities', 'Focus', 'Timeline', 'Overdue', 'Habits', 'Finance', 'Check-in'];
+  const cards = [
+    'Coach',
+    'Up next',
+    'Calendar',
+    'Priorities',
+    'Focus',
+    'Timeline',
+    'Overdue',
+    'Habits',
+    'Finance',
+    'Check-in',
+  ];
+  const [order, setOrder] = useState([...new Set([...(p.order ?? []), ...homeOrder])]);
   return (
     <Form
       fields={[
@@ -50,11 +66,24 @@ export function Preferences() {
         input('end', 'Until (HH:mm)'),
         number('capacity', 'Daily capacity in minutes'),
         number('buffer', 'Break or travel between tasks (min)'),
+        choose('weekend', ['Same', 'Custom'], 'Weekend availability'),
+        input('sat', 'Weekend from (HH:mm)'),
+        input('sun', 'Weekend until (HH:mm)'),
+        number('limit', 'Weekend capacity (min)'),
+        ...pillarIds.map((k) => number('target' + k, k + ' focus target · min (optional)')),
+        choose('widget', ['Off', 'On'], 'Android Today widget · hidden with privacy mode or app lock'),
         number('target', 'Daily focus target (min)'),
         choose('privacy', ['Hide', 'Show'], 'Finance amounts'),
         ...cards.map((x) => choose(x, ['Show', 'Hide'], x + ' on Home')),
       ]}
+      visible={(f, v) => !['sat', 'sun', 'limit'].includes(f.key) || v.weekend === 'Custom'}
       values={{
+        weekend: p.weekend ? 'Custom' : 'Same',
+        sat: p.weekend?.start ?? '09:00',
+        sun: p.weekend?.end ?? '18:00',
+        limit: String(p.weekend?.capacity ?? 240),
+        widget: p.widget ? 'On' : 'Off',
+        ...Object.fromEntries(pillarIds.map((k) => ['target' + k, String(p.targets?.[k] ?? '')])),
         start: p.start,
         end: p.end,
         capacity: String(p.capacity),
@@ -68,6 +97,10 @@ export function Preferences() {
           ...s,
           prefs: {
             ...settings(s),
+            order,
+            widget: v.widget === 'On',
+            targets: Object.fromEntries(pillarIds.filter((k) => v['target' + k]).map((k) => [k, +v['target' + k]])),
+            weekend: v.weekend === 'Custom' ? { start: v.sat, end: v.sun, capacity: +v.limit } : undefined,
             start: v.start,
             end: v.end,
             capacity: +v.capacity,
@@ -78,9 +111,31 @@ export function Preferences() {
           },
         }))
       }
-    />
+    >
+      <Section title="Home order" />
+      {order.map((x, i) => (
+        <Row
+          key={x}
+          title={x}
+          end={
+            <Button
+              mode="text"
+              disabled={i === 0}
+              label="Move up"
+              onPress={() => {
+                const a = [...order];
+                a.splice(i, 1);
+                a.splice(i - 1, 0, x);
+                setOrder(a);
+              }}
+            />
+          }
+        />
+      ))}
+    </Form>
   );
 }
+export const homeOrder = ['Calendar', 'Up next', 'Priorities', 'Focus', 'Coach', 'Overview', 'Check-in'];
 export function PrivacyButton() {
   const { data, save } = useStore();
   const p = settings(data);
@@ -195,7 +250,7 @@ export function Tools({ day }: { day: string }) {
         onPress={() => show('Daily preferences', <Preferences />)}
       />
       <Txt variant="small" color={c.sub}>
-        {settings(s).start}–{settings(s).end} · {settings(s).buffer} min between tasks
+        {hours(s, day).start}–{hours(s, day).end} · {settings(s).buffer} min between tasks
       </Txt>
       <Progress value={plan.used / plan.limit} color={over ? c.bad : c.gold} />
       {!!plan.conflicts.length && (
@@ -205,6 +260,7 @@ export function Tools({ day }: { day: string }) {
       )}
       <View style={styles.wrap}>
         <Button label={detail ? 'Hide hours' : 'Hourly'} mode="secondary" onPress={() => toggle(!detail)} />
+        <Button label="Plan week" mode="secondary" onPress={() => show('Plan week', <Week day={day} />)} />
         <Button label="Organize" mode="secondary" onPress={() => show('Organize day', <Batch day={day} />)} />
         <Button label="Recovery" mode="secondary" onPress={() => show('Recovery', <Batch day={today} recovery />)} />
       </View>
@@ -220,15 +276,15 @@ export function Tools({ day }: { day: string }) {
           <Txt variant="small">
             Drag the handle vertically to change time in 15-minute steps. Tap a task to set an exact time.
           </Txt>
-          <Hours rows={plan.rows} />
+          <Hours day={day} rows={plan.rows} />
         </>
       )}
     </Card>
   );
 }
-function Hours({ rows }: { rows: Item[] }) {
+function Hours({ rows, day }: { day: string; rows: Item[] }) {
   const s = useStore((x) => x.data),
-    p = settings(s),
+    p = hours(s, day),
     { c } = useTheme();
   const first = Math.floor(minuteIndex(p.start) / 60),
     last = Math.ceil(minuteIndex(p.end) / 60);
@@ -333,7 +389,25 @@ function Search() {
     actions = useActions();
   const [query, set] = useState('');
   const rows = s.tasks.filter((t) =>
-    query ? (t.title + ' ' + t.notes + ' ' + t.goal).toLowerCase().includes(query.toLowerCase()) : t.inbox,
+    query
+      ? (
+          t.title +
+          ' ' +
+          t.notes +
+          ' ' +
+          t.tags?.join(' ') +
+          ' ' +
+          t.pillar +
+          ' ' +
+          t.priority +
+          ' ' +
+          t.day +
+          ' ' +
+          t.goal
+        )
+          .toLowerCase()
+          .includes(query.toLowerCase())
+      : t.inbox,
   );
   return (
     <>
@@ -545,11 +619,19 @@ export function TaskTools({ row }: { row: Item }) {
   const history = s.events.filter((e) => e.task === task.id && e.original === row.original).reverse();
   return (
     <>
+      <Txt>{task.tags?.map((x) => '#' + x).join(' ')}</Txt>
+      <Run
+        label="Save as template"
+        run={() => save((x) => ({ ...x, tasks: [...x.tasks, copyTask(task, row.date, true)] }))}
+      />
+      {task.repeat !== 'Once' && actionableTask(taskStatus(s, task, row.original)) && (
+        <Run label="Skip this occurrence" run={() => save((x) => statusChange(x, row, 'Excused', 'Skip once'))} />
+      )}
       {dep && <Txt>Waiting for {dep}</Txt>}
       {task.deadline && <Txt>Due {task.deadline}</Txt>}
       {task.steps?.map((step, i) => (
         <Row
-          key={i}
+          key={task.stepIds?.[i] ?? i}
           title={step}
           icon={checked.includes(i) ? 'checkbox' : 'square-outline'}
           onPress={() =>
@@ -602,7 +684,7 @@ export function TaskTools({ row }: { row: Item }) {
                     tasks: [
                       ...s.tasks,
                       {
-                        ...task,
+                        ...copyTask(task, row.date),
                         ...v,
                         id: uid(),
                         time: '',
@@ -645,6 +727,108 @@ export function TaskTools({ row }: { row: Item }) {
           />
         )}
       </View>
+    </>
+  );
+}
+export function Week({ day }: { day: string }) {
+  const { data: s, save } = useStore(),
+    { show } = useDialog();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(day, i));
+  const [selected, set] = useState([day]),
+    [template, pick] = useState('');
+  const templates = s.tasks.filter((x) => x.template && x.programme === s.active);
+  const r = templates.find((x) => x.id === template);
+  const due = careerStats(s, days[6]).due;
+  return (
+    <>
+      <Section title="1 · Review capacity" />
+      <Txt>Choose days for a new task or a saved template. Each copy is independent.</Txt>
+      {days.map((d) => {
+        const c = capacity(s, d);
+        return (
+          <Row
+            key={d}
+            title={labelDate(d)}
+            body={
+              c.used +
+              ' / ' +
+              c.limit +
+              ' min · ' +
+              (c.limit < c.used ? 'Over capacity' : hours(s, d).start + '–' + hours(s, d).end)
+            }
+            icon={selected.includes(d) ? 'checkbox' : 'square-outline'}
+            onPress={() => set(selected.includes(d) ? selected.filter((x) => x !== d) : [...selected, d])}
+          />
+        );
+      })}
+      <Section title="2 · Schedule" />
+      {templates.map((t) => (
+        <Row
+          key={t.id}
+          title={t.title}
+          body="Reusable template"
+          icon={r === t ? 'checkbox' : 'square-outline'}
+          onPress={() => pick(r === t ? '' : t.id)}
+        />
+      ))}
+      {r && (
+        <Run label="Remove template" run={() => save((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== r.id) }))} />
+      )}
+      <Form
+        key={template}
+        fields={[
+          input('title', 'Week task'),
+          number('minutes', 'Minutes per day'),
+          choose('pillar', pillarIds, 'Pillar'),
+        ]}
+        values={{ title: r?.title ?? '', minutes: String(r?.minutes || 25), pillar: r?.pillar ?? 'career' }}
+        footer={'Schedule on ' + selected.length + ' days'}
+        done={(v) =>
+          save((x) => {
+            if (!selected.length) throw Error('Choose at least one day.');
+            const tasks = selected.map((d) => ({
+              ...(r ? copyTask(r, d) : draft(x, d, v.title)),
+              title: v.title,
+              minutes: +v.minutes,
+              pillar: v.pillar as Item['task']['pillar'],
+            }));
+            const next = { ...x, tasks: [...x.tasks, ...tasks] };
+            if (
+              selected.some((d) => {
+                const c = capacity(next, d);
+                return c.used > c.limit;
+              })
+            )
+              throw Error('Over capacity. Reduce minutes or deselect a day.');
+            return next;
+          })
+        }
+      />
+      <Section title="3 · Recover missed work" />
+      <Button
+        mode="secondary"
+        label="Preview backlog moves"
+        onPress={() => show('Recovery', <Batch day={day} recovery />)}
+      />
+      <Txt>
+        Due by {days[6]} · {due.length} learning and follow-up items
+      </Txt>
+      {due.map((x) => (
+        <Run
+          key={x.id}
+          label={'Plan ' + x.title + ' · due ' + fieldDue(x)}
+          run={() =>
+            save((s) => {
+              const d = days.find((d) => {
+                const c = capacity(s, d);
+                return d >= todayKey(s.profile.zone) && c.limit - c.used >= 25 + settings(s).buffer;
+              });
+              if (!d) throw Error('No open 25-minute slot this week.');
+              return planLearning(s, x, d, 25);
+            })
+          }
+        />
+      ))}
     </>
   );
 }

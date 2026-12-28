@@ -1,5 +1,6 @@
-import {duplicateCommitment} from './reconcile'
-import {draft} from './productivity'
+import {PaymentTools} from './financial-tools'
+import {unlink,duplicateCommitment} from './reconcile'
+import {draft,stepsFor} from './productivity'
 import { merchantCategories } from './money';
 import { AttachmentEditor } from './attachment-editor';
 import { deleteAttachment } from './attachments';
@@ -29,7 +30,7 @@ function replace<T extends { id: string }>(rows: T[], row: T) {
 
 export function useActions() {
   const { show } = useDialog();
-  return {
+  return useMemo(()=>({
     task: (day: string, existing?: Task) => show(existing ? 'Edit task' : 'New task', <TaskEditor day={day} existing={existing} />),
     transaction: (kind?: Tx['type'], existing?: Tx, target?: string) => show(existing ? 'Edit transaction' : 'New transaction', <TransactionEditor target={target} initialType={kind} existing={existing} />),
     account: (existing?: string) => show(existing ? 'Edit account' : 'New account', <AccountEditor accountId={existing} />),
@@ -40,21 +41,24 @@ export function useActions() {
     checkIn: (day: string, kind: CheckInKind) => show(kind, <CheckInEditor day={day} kind={kind} />),
     record: (kind: ModuleKey, existing?: RecordItem, prefill?: Record<string, string>) => show(existing ? 'Edit ' + existing.title : modules[kind].name, <RecordEditor kind={kind} existing={existing} prefill={prefill} />),
     quick: () => show('Log something', <QuickAdd />),
-  };
+  }),[show]);
 }
 
 function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
   const save = useStore(state => state.save);
   const [advanced, setAdvanced] = useState(false);
-  const data=useData('active','tasks')
+  const data=useData('active','tasks','goals')
+  const [deps,toggle]=useState(existing?.prerequisites??[])
+  const goals=data.goals.filter(g=>g.programme===(existing?.programme??data.active)&&['tasks','minutes','hours'].includes(g.unit))
+  const names=goals.map((g,i)=>g.title+' · '+g.unit+' '+(i+1))
   const [search,filter]=useState('')
-  const choices=data.tasks.filter(t=>t.programme===(existing?.programme??data.active)&&t.id!==existing?.id&&!t.inbox)
+  const choices=data.tasks.filter(t=>t.programme===(existing?.programme??data.active)&&t.id!==existing?.id&&!t.inbox&&!t.template)
   const labels=choices.map((t,i)=>t.title+' · '+(i+1))
   const shown=labels.filter(x=>x.toLowerCase().includes(search.toLowerCase())).slice(0,30)
   const current=labels[choices.findIndex(t=>t.id===existing?.blockedBy)]
   if(current&&!shown.includes(current))shown.unshift(current)
   const values: Record<string, string> = existing ? {
-    fixed:existing.fixed?'Fixed':'Flexible',deadline:existing.deadline??'',steps:existing.steps?.join('\n')??'',days:existing.days?.join(',')??'',interval:String(existing.interval??2),blockedBy:labels[choices.findIndex(t=>t.id===existing.blockedBy)]??'None',
+    tags:existing.tags?.join(', ')??'',linked:names[goals.findIndex(x=>x.id===existing.goalId)]??'None',until:existing.until??'',fixed:existing.fixed?'Fixed':'Flexible',deadline:existing.deadline??'',steps:existing.steps?.join('\n')??'',days:existing.days?.join(',')??'',interval:String(existing.interval??2),blockedBy:labels[choices.findIndex(t=>t.id===existing.blockedBy)]??'None',
     title: existing.title, pillar: existing.pillar, day: existing.day, time: existing.time,
     end: existing.end, priority: existing.priority, status: existing.status, repeat: existing.repeat,
     minutes: String(existing.minutes), actual: String(existing.actual), eligibility: existing.eligibility ? 'Yes' : 'No',
@@ -62,14 +66,14 @@ function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
   } : { day, priority: 'Medium' };
   return <Form fields={[input('title', 'Task title'), selectPillar, date(), hms('time', 'Start time (optional)'), num('minutes', 'Planned minutes (optional)'), hms('end', 'End time (optional)'),
     choose('priority', ['High', 'Medium', 'Low'], 'Priority'), choose('status', statuses, 'Status'), choose('repeat', ['Once', 'Daily', 'Weekdays', 'Weekly','Monthly','Custom','Interval'], 'Repeat'),
-    input('days','Weekdays · 0 Sun to 6 Sat, comma separated'),num('interval','Every N days'),date('deadline','Deadline (optional)'),choose('fixed',['Flexible','Fixed'],'Scheduling'),input('steps','Subtasks · one per line',{multiline:true}),choose('blockedBy',['None',...shown],'Wait for'),
+    date('until','Repeat through (optional)'),input('tags','Tags · comma separated'),choose('linked',['None',...names],'Track a goal in tasks, minutes or hours'),input('days','Weekdays · 0 Sun to 6 Sat, comma separated'),num('interval','Every N days'),date('deadline','Deadline (optional)'),choose('fixed',['Flexible','Fixed'],'Scheduling'),input('steps','Subtasks · one per line',{multiline:true}),choose('blockedBy',['None',...shown],'Wait for'),
     num('actual', 'Actual minutes'), choose('eligibility', yesNo, 'Eligible for score'), input('goal', 'Associated goal'), input('dependency', 'Dependency'), note()]}
-    visible={(field,v) => advanced ? (field.key==='days'?v.repeat==='Custom':field.key==='interval'?v.repeat==='Interval':true) : ['title', 'pillar', 'day', 'time', 'minutes'].includes(field.key)}
+    visible={(field,v) => advanced ? (field.key==='until'?v.repeat!=='Once':field.key==='days'?v.repeat==='Custom':field.key==='interval'?v.repeat==='Interval':true) : ['title', 'pillar', 'day', 'time', 'minutes'].includes(field.key)}
     values={values}
     done={values => save(state => {
-      const row = taskSchema.parse({ ...existing,...values,inbox:false,deadline:values.deadline||undefined,steps:values.steps.split('\n').map(x=>x.trim()).filter(Boolean),checked:values.steps===existing?.steps?.join('\n')?existing.checked:undefined,blockedBy:choices[labels.indexOf(values.blockedBy)]?.id,days:values.days?values.days.split(',').map(Number):[],interval:Number(values.interval||2),fixed:values.fixed==='Fixed', id: existing?.id ?? uid(), programme: existing?.programme ?? state.active,
+      const row = taskSchema.parse({ ...existing,...values,inbox:false,deadline:values.deadline||undefined,...stepsFor(existing,values.steps),until:values.repeat!=='Once'&&values.until||undefined,tags:values.tags.split(',').map(x=>x.trim()).filter(Boolean),goalId:goals[names.indexOf(values.linked)]?.id,prerequisites:deps.filter(id=>id!==choices[labels.indexOf(values.blockedBy)]?.id),blockedBy:choices[labels.indexOf(values.blockedBy)]?.id,days:values.days?values.days.split(',').map(Number):[],interval:Number(values.interval||2),fixed:values.fixed==='Fixed', id: existing?.id ?? uid(), programme: existing?.programme ?? state.active,
         moves: state.tasks.find(task => task.id === existing?.id)?.moves, actual: Number(values.actual), minutes: Number(values.minutes), eligibility: values.eligibility === 'Yes' });
-      if(row.blockedBy&&['In progress','Completed','Partially completed'].includes(row.status))throw new Error('Set a planned status and complete the dependency first.')
+      if((row.blockedBy||row.prerequisites?.length)&&row.status!==existing?.status&&['In progress','Completed','Partially completed'].includes(row.status))throw new Error('Set a planned status and complete the dependency first.')
       if(existing&&state.timer?.task===existing.id)throw new Error('End the active timer before editing this task.')
       if(existing&&(existing.day!==row.day||row.repeat!==existing.repeat)&&(existing.moves||existing.slots||state.records.some(r=>r.plan?.task===existing.id)||Object.keys(state.taskLogs).some(k=>k.startsWith(existing.id+':'))))throw new Error('Use Move to preserve logged occurrences. Duplicate to start a new series.')
       const collision = findOverlap(state, row);
@@ -80,13 +84,14 @@ function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
       taskLogs: Object.fromEntries(Object.entries(state.taskLogs).filter(([key]) => !key.startsWith(existing.id + ':'))),
       records: state.records.map(row => row.plan?.task === existing.id ? { ...row, plan: undefined } : row),
     })) : undefined}>
+    {advanced&&choices.length>1&&<><Txt>Additional prerequisites</Txt><View style={styles.wrap}>{shown.map(x=>{const id=choices[labels.indexOf(x)].id;return <Button key={id} mode={deps.includes(id)?'gold':'secondary'} label={(deps.includes(id)?'✓ ':'')+x} onPress={()=>toggle(deps.includes(id)?deps.filter(k=>k!==id):[...deps,id])}/>})}</View></>}
     {advanced&&choices.length>30&&<Field label="Filter dependencies · first 30 matches" value={search} onChangeText={filter}/>}
     <Button label={advanced ? 'Fewer options' : 'More options'} mode="text" onPress={() => setAdvanced(!advanced)} />
   </Form>;
 }
 
 function TransactionEditor({ initialType, existing, target, quick = false }: { target?: string; initialType?: Tx['type']; existing?: Tx; quick?: boolean }) {
-  const data = useData('profile', 'currency', 'accounts','transactions');
+  const data = useData('profile', 'currency', 'accounts','transactions','planning');
   const suggest=useMemo(()=>merchantCategories(data.transactions),[data.transactions]);
   const save = useStore(state => state.save);
   const aliases = data.accounts.map((row, i) => row.name + ' · ' + (i + 1));
@@ -100,27 +105,28 @@ function TransactionEditor({ initialType, existing, target, quick = false }: { t
   return <>
     {(!quick || expanded) && <TypeSelect kind={kind} set={setKind} />}
     {quick && <Button label={expanded ? 'Fewer details' : 'More details'} mode="text" onPress={() => setExpanded(!expanded)} />}
-    {existing && <TransactionAttachment id={existing.id} />}
+    {existing && <><PaymentTools t={existing}/><TransactionAttachment id={existing.id} /></>}
     <Form fields={[input('title', 'Merchant or description'), num('amount', 'Amount (' + data.currency + ')'), date(),
       ...(!noFrom ? [choose('from', ['None', ...aliases], 'From account')] : []),
       ...(!noTo ? [choose('to', ['None', ...aliases], 'To account')] : []),
-      input('category', 'Category', { placeholder: expenseCategories.slice(0, 4).join(', '), suggest: v=>!existing && ['Expense','Card purchase'].includes(kind)?suggest(v.title??''):undefined }), input('subcategory', 'Subcategory'), input('payment', 'Payment method'),
+      input('category', 'Category', { placeholder: expenseCategories.slice(0, 4).join(', '), suggest: v=>!existing && ['Expense','Card purchase'].includes(kind)?data.planning?.rules?.find(x=>x.merchant===(v.title??'').trim().toLowerCase())?.category??suggest(v.title??''):undefined }), input('subcategory', 'Subcategory'), input('payment', 'Payment method'),
       choose('essential', yesNo, 'Essential'), choose('recurring', ['No', 'Yes'], 'Recurring label only · schedule in Cash plan'), choose('override',['No','Yes'],'Allow a card payment below reserve'), note()]}
       visible={field => field.key==='override' ? kind==='Card repayment' : !quick || expanded || ['title', 'amount', 'from', 'to', 'category'].includes(field.key)}
-      values={{ ...existing, from: existing ? alias(existing.from) : aliases[0] ?? 'None', to: alias(existing?.to??target),
+      values={{title:existing?.title??'',notes:existing?.notes??'',payment:existing?.payment??'',subcategory:existing?.subcategory??'', from: existing ? alias(existing.from) : aliases[0] ?? 'None', to: alias(existing?.to??target),
         day: existing?.day ?? todayKey(data.profile.zone), category: existing?.category ?? 'Miscellaneous',
         amount: existing ? String(existing.amount / unitScale(data.currency)) : '', essential: existing?.essential === false ? 'No' : 'Yes', recurring: existing?.recurring ? 'Yes' : 'No' }}
       done={values => save(state => {
-        const tx = txSchema.parse({ ...values, id: existing?.id ?? uid(), type: kind, amount: amountMinor(values.amount, state.currency),
+        const tx = txSchema.parse({ ...existing,...values, id: existing?.id ?? uid(), type: kind, amount: amountMinor(values.amount, state.currency),
           from: noFrom ? '' : byAlias(values.from), to: noTo ? '' : byAlias(values.to), essential: values.essential === 'Yes',
           recurring: values.recurring === 'Yes', source: existing?.source ?? '', attachment: state.transactions.find(item => item.id === existing?.id)?.attachment });
+        if(existing?.match&&['amount','from','to','type','day'].some(k=>existing[k as keyof Tx]!==tx[k as keyof Tx]))throw new Error('Undo the match before changing the payment.')
         const gap=validateTransaction(state, tx);
         if (gap && tx.type==='Card repayment' && values.override!=='Yes') throw new Error('This card payment leaves a shortfall of '+formatMoney(gap,state.currency)+' against reserves and essential payments. Review or explicitly allow it.');
         return { ...state, transactions: existing ? replace(state.transactions, tx) : [...state.transactions, tx] };
       })}
       remove={existing ? async () => {
         const name = useStore.getState().data.transactions.find(row => row.id === existing.id)?.attachment;
-        await save(state => ({ ...state, transactions: state.transactions.filter(row => row.id !== existing.id) }));
+        await save(state=>unlink(state,existing.id,true));
         if (name) deleteAttachment(name);
       } : undefined}>
       {kind === 'Debt repayment' && <Txt variant="small" color={c.sub}>The protected reserve and unpaid essential bills are checked before saving.</Txt>}
@@ -161,7 +167,7 @@ function GoalEditor({ existing }: { existing?: Goal }) {
   const save = useStore(state => state.save);
   const today = todayKey(data.profile.zone);
   const convert = (value?: number) => value === undefined ? '' : String(value / (existing?.unit === 'money' ? unitScale(data.currency) : 1));
-  return <Form fields={[input('title', 'Goal title'), selectPillar, input('unit', 'Unit (enter money for financial goals)'),
+  return <Form fields={[input('title', 'Goal title'), selectPillar, input('unit', 'Unit · money, tasks, minutes, hours or custom'),
     num('target', 'Target amount'), num('current', 'Current amount'), num('monthly', 'Monthly contribution'), date('date', 'Target date'), note()]}
     values={{ ...existing, target: convert(existing?.target), current: convert(existing?.current), monthly: convert(existing?.monthly), date: existing?.date ?? today }}
     done={values => save(state => {
@@ -170,7 +176,7 @@ function GoalEditor({ existing }: { existing?: Goal }) {
         target: parse(values.target), current: parse(values.current), monthly: parse(values.monthly) });
       return { ...state, goals: replace(state.goals, row) };
     })}
-    remove={existing ? () => save(state => ({ ...state, goals: state.goals.filter(row => row.id !== existing.id) })) : undefined} />;
+    remove={existing ? () => save(state => ({ ...state, goals: state.goals.filter(row => row.id !== existing.id),tasks:state.tasks.map(t=>t.goalId===existing.id?{...t,goalId:undefined}:t) })) : undefined} />;
 }
 function HabitEditor({ day, existing }: { day: string; existing?: Habit }) {
   const save = useStore(state => state.save);
@@ -293,7 +299,7 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
       validateFields(kind, raw);
       validateRecordMoney(kind, raw, state.currency);
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
-      const record = recordSchema.parse({ id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
+      const record = recordSchema.parse({ ...existing,id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
         title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...raw, ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
       return { ...state, records: replace(state.records, record) };
     })}

@@ -14,6 +14,20 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v1.8.0 career, cash flow and weekly planning
+
+- **Career** brings together an editable Java roadmap, role targets, weighted readiness, project boards, skills and evidence, course chapters, applications, offer comparisons, interviews and DSA review intervals. Practice attempts and linked study contribute to the same career totals. Linked course time rolls up into roadmap topics.
+- **Finance** stores reversible matches for new payments, category splits, purchase-linked refunds, merchant preferences, balances for reconciliation and sinking funds. Money tools includes a monthly report, recurring expense suggestions, subscription costs, EMI projections and an editable salary scenario. Rollover requires an empty destination budget.
+- **Plan and Home** support multiple prerequisites, preserving checks when reordering steps, linked goal progress, repeat cutoffs, task templates, selected-day scheduling, weekend capacity, configurable focus cycles, history corrections and pillar targets. Original planned minutes remain visible in review after moving a task. Search, Home ordering, local coaching, date and time controls, and chart details work offline.
+- **Storage and privacy** add SQLite version 4 and IndexedDB version 3, optional password-protected archives, mobile attachment recovery, backup reminders and a local workspace check. The preview build script registers a count-only Android widget. The app suppresses snapshots when privacy or app lock is enabled.
+- **Upgrade verification** used v1.7 SQLite and IndexedDB workspaces with 10,000 synthetic transactions. Reopening after a v1.8 save preserved the ledger, balances and attachment links. The benchmark on 10,000 tasks and 10,000 sessions measured 38.8 ms for initial calendar and review, 0.16 ms for the cached six-week calendar and 0.04 ms for the cached twelve-week review. Timings describe local Node calculations and exclude rendering and device storage.
+
+All 66 automated tests, strict TypeScript, ESLint, production web export, iOS bundle export and six Chromium workflows passed. The encrypted export was restored in Chromium and verified after reload.
+
+The signed Android APK passed certificate, archive, alignment and bundle checks. The preview package and signing certificate match v1.7. Version code increased from 8 to 9. The release manifest registers the widget.
+
+Physical Android testing remains outstanding for the update from v1.7, widget, locked-screen timing, notification delivery and binary attachment restore. Existing v1.7 matches without snapshots need manual correction. See the [guide](docs/USER_GUIDE.md) for the new workflows.
+
 ## v1.7.0 planning, focus and payment reconciliation
 
 - **Home and Plan** show unfinished priorities, configurable cards, a quick habit list, an expandable timeline and daily availability. The hourly view supports drag and review. Fixed commitments, buffers, task priority and deadlines guide seven-day recovery suggestions. Single and grouped moves preserve the original occurrence and can be undone. Existing official scores stay intact.

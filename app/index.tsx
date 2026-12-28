@@ -1,12 +1,13 @@
+import {Fragment, useEffect, useState } from 'react'
+import {Compass,Coach} from '../src/coach'
+import {homeOrder,HomeExtras} from '../src/organize'
+import {plannedMinutes, actionableTask, addDays, labelDate, linkedActivities, loggedMinutes, planOccurrences, taskStatus, todayKey, diffDays, scoreValue, scoreStreaks, officialDay } from '../src/domain'
 import {Focus,FocusCard} from '../src/focus'
-import {HomeExtras} from '../src/organize'
 import { Calendar, Emerald, symbols } from '../src/dashboard';
 import { NotificationsList } from './more';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useActions } from '../src/actions';
-import { actionableTask, addDays, labelDate, linkedActivities, loggedMinutes, planOccurrences, taskStatus, todayKey, diffDays, scoreValue, scoreStreaks, officialDay } from '../src/domain';
 import { readable, useDialog } from '../src/forms';
 import { displayTime, usePlanner } from '../src/planner';
 import { useData } from '../src/store';
@@ -45,34 +46,17 @@ export default function Home() {
   const name = data.profile.name === 'My programme' ? '' : data.profile.name.split(' ')[0];
   const greeting = now < '12:00' ? 'Good morning' : now < '17:00' ? 'Good afternoon' : 'Good evening';
   const openPlan = (day: string) => router.navigate({pathname:'/plan',params:{day}});
-  return <Screen title="">
-    <View style={styles.between}>
-      <View style={[styles.wrap,{alignItems:'center'}]}><Icon name="leaf" color="#D6A337" size={27}/><Txt variant="heading" style={{fontSize:25,lineHeight:34}}>WealthOS</Txt></View>
-      <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Reminders" onPress={()=>show('Reminders',<NotificationsList/>)}><Icon name="notifications-outline" size={26}/></Pressable>
-    </View>
-    <View><Txt variant="title" style={{fontSize:35,lineHeight:40}}>{greeting}{name ? ',\n'+name : ''}</Txt>
-      <Txt color={c.sub} style={{marginTop:5}}>{labelDate(today,{weekday:'short',day:'numeric',month:'long'})}</Txt></View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Daily score" onPress={()=>actions.score(today)}>
-      <Emerald><View style={styles.between}>
-        <View style={{flex:1,gap:8,borderRightWidth:1,borderColor:'#FFFFFF44'}}>
-          <Txt variant="heading" color="#FFF8E9">Daily score</Txt>
-          <Txt color="#FFF8E9">{officialDay(programme,today)?'Day '+(diffDays(programme.start,today)+1)+' of '+(diffDays(programme.start,programme.end)+1):today<programme.start?'Starts '+labelDate(programme.start):'Programme ended'}</Txt>
-          <Txt variant="small" color="#FFF8E9"><Icon name="flame" color="#FFCB51" size={16}/> {scoreStreaks(data,today).current}-day streak</Txt>
-        </View>
-        <Ring progress={(percent??0)/100} center={percent==null?'—':percent+'%'} label="" size={124} colors={{accent:'#FFCB51',track:'#557541',text:'#FFF8E9',label:'#FFFFFF'}}/>
-      </View></Emerald>
-    </Pressable>
-    {visible('Calendar')&&<Calendar day={today} select={openPlan}/>}
-    <Card style={{backgroundColor:c.tint,padding:10,gap:6}}>
+  const blocks:Record<string,React.ReactNode>={'Coach':<><Coach/>    </>, 'Calendar':<>{visible('Calendar')&&<Calendar day={today} select={openPlan}/>}
+    </>, 'Up next':<><Card style={{backgroundColor:c.tint,padding:10,gap:6}}>
       <Section title="Up next"/>
       <View style={[styles.between,{backgroundColor:c.panel,borderRadius:12,padding:9}]}>
         <Icon name={focus?symbols[focus.task.pillar]:'calendar-outline'} color={c.gold} size={24}/>
         <View style={{flex:1}}><Txt style={{fontFamily:fonts.bold}}>{focus?.task.title??'Your day is open'}</Txt>
-          {focus&&<Txt variant="small">{[focus.date!==today?labelDate(focus.date):'',displayTime(focus.task.time),focus.task.minutes?focus.task.minutes+' min':''].filter(Boolean).join(' · ')}</Txt>}</View>
+          {focus&&<Txt variant="small">{[focus.date!==today?labelDate(focus.date):'',displayTime(focus.task.time),plannedMinutes(focus.task)?plannedMinutes(focus.task)+' min':''].filter(Boolean).join(' · ')}</Txt>}</View>
         {focus?<Button label={focus.date===today?'Start':'View'} onPress={()=>focus.date===today?show('Focus',<Focus row={focus}/>):openPlan(focus.date)}/>:<Button label="Add a task" onPress={()=>actions.task(today)}/>}
       </View>
     </Card>
-    {visible('Priorities')&&(priorities.length ? <Card style={{gap:2}}>
+    </>, 'Priorities':<>{visible('Priorities')&&(priorities.length ? <Card style={{gap:2}}>
       <Section title="Priorities"/>
       {priorities.map((row, i) => {
         const { task, original } = row;
@@ -98,11 +82,31 @@ export default function Home() {
       })}
       {!!error && <Txt variant="small" color={c.bad}>{error}</Txt>}
     </Card> : focus && <Button label="Add a task for today" mode="secondary" icon="add" onPress={() => actions.task(today)} />)}
-    {visible('Focus')&&<FocusCard/>}
-    <HomeExtras today={today} open={openPlan}/>
-    {visible('Check-in')&&!!data.reminderPermission && <Card>
+    </>, 'Focus':<>{visible('Focus')&&<FocusCard/>}
+    </>, 'Overview':<><HomeExtras today={today} open={openPlan}/>
+    </>, 'Check-in':<>{visible('Check-in')&&!!data.reminderPermission && <Card>
       <Section title="Daily check-in" />
       <Button label="Open nightly debrief" mode="text" onPress={() => actions.checkIn(today, 'Nightly debrief')} />
     </Card>}
+</>};
+  return <Screen title="">
+    <View style={styles.between}>
+      <View style={[styles.wrap,{alignItems:'center'}]}><Icon name="leaf" color="#D6A337" size={27}/><Txt variant="heading" style={{fontSize:25,lineHeight:34}}>WealthOS</Txt></View>
+      <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Search WealthOS" onPress={()=>show('Global search',<Compass/>)}><Icon name="search-outline" size={26}/></Pressable>
+      <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Reminders" onPress={()=>show('Reminders',<NotificationsList/>)}><Icon name="notifications-outline" size={26}/></Pressable>
+    </View>
+    <View><Txt variant="title" style={{fontSize:35,lineHeight:40}}>{greeting}{name ? ',\n'+name : ''}</Txt>
+      <Txt color={c.sub} style={{marginTop:5}}>{labelDate(today,{weekday:'short',day:'numeric',month:'long'})}</Txt></View>
+    <Pressable accessibilityRole="button" accessibilityLabel="Daily score" onPress={()=>actions.score(today)}>
+      <Emerald><View style={styles.between}>
+        <View style={{flex:1,gap:8,borderRightWidth:1,borderColor:'#FFFFFF44'}}>
+          <Txt variant="heading" color="#FFF8E9">Daily score</Txt>
+          <Txt color="#FFF8E9">{officialDay(programme,today)?'Day '+(diffDays(programme.start,today)+1)+' of '+(diffDays(programme.start,programme.end)+1):today<programme.start?'Starts '+labelDate(programme.start):'Programme ended'}</Txt>
+          <Txt variant="small" color="#FFF8E9"><Icon name="flame" color="#FFCB51" size={16}/> {scoreStreaks(data,today).current}-day streak</Txt>
+        </View>
+        <Ring progress={(percent??0)/100} center={percent==null?'—':percent+'%'} label="" size={124} colors={{accent:'#FFCB51',track:'#557541',text:'#FFF8E9',label:'#FFFFFF'}}/>
+      </View></Emerald>
+    </Pressable>
+    {Array.from(new Set([...data.prefs?.order??[],...homeOrder])).map(key=>visible(key)&&blocks[key]?<Fragment key={key}>{blocks[key]}</Fragment>:null)}
   </Screen>;
 }

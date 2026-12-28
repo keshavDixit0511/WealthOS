@@ -1,3 +1,5 @@
+import {Career,LearningDetail} from '../src/career'
+import {learningKinds} from '../src/learning'
 import {PrivacyButton} from '../src/organize'
 import {FocusCard} from '../src/focus'
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -28,7 +30,7 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
   const actions = useActions();
   const { c } = useTheme();
   const config = pillars[pillar];
-  const choices = moduleKeys.filter(key => modules[key].pillar === pillar);
+  const choices = moduleKeys.filter(key => modules[key].pillar === pillar&&!learningKinds.includes(key));
   const { show, close } = useDialog();
   const counts = useMemo(()=>{
     const index = new Map<string,number>();
@@ -46,7 +48,7 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
     {pillar==='finance'&&<PrivacyButton/>}
     {pillar==='finance' && <Finance section={section} set={set}/>}
       {pillar !== 'finance' && <>
-        {pillar === 'career' && data.goals.some(row => row.id === 'goal-career' && row.programme === data.active) && <Card><Row title="Career target" body="Plan and track an editable career goal" icon="briefcase-outline" /></Card>}
+        {pillar==='career'&&<Career importCourses={()=>show("Import courses",<CourseImport/>)}/>}
         {pillar === 'fitness' && <Card><Txt variant="small" color={c.sub}>Log training, recovery and symptoms. Review any provisional lower-body exercise with a qualified professional before progressing to heavy loads.</Txt></Card>}
         {pillar === 'discipline' && <FocusCard />}
         {pillar === 'business' && <BusinessSummary />}
@@ -67,11 +69,12 @@ function RecordList({ module, close, heading }: { module: ModuleKey; close: () =
   const [search, set] = useState('');
   const [status, setStatus] = useState('All');
   const options = module === 'dsa' ? ['All', 'Planned', 'Attempted', 'Solved', 'Revision due'] : ['All'];
-  const data = useData('profile', 'active', 'records', 'businessPlan');
+  const data = useData('profile', 'active', 'records', 'businessPlan','prefs');
   const actions = useActions();
   const { show } = useDialog();
   const today = todayKey(data.profile.zone);
   const { c } = useTheme();
+  const pillarDetail=(row:RecordItem)=>modules[module].pillar==='career'&&!row.plan?show(row.title,<LearningDetail id={row.id}/>):actions.record(module,row)
   const term = useDeferredValue(search.trim().toLowerCase());
   const query = useMemo(()=>({table:'records' as const,programme:data.active,kind:module}),[data.active,module]);
   const rows = useMemo(()=>data.records.filter(row => row.programme === data.active && row.kind === module &&
@@ -92,12 +95,12 @@ function RecordList({ module, close, heading }: { module: ModuleKey; close: () =
     <Field label="Search records" value={search} onChangeText={set} placeholder="Search title and details" />
     {options.length > 1 && <Segments options={options} value={status} select={setStatus} />}
   </>} empty={<Empty title="No matching records" body="Add an entry to start tracking progress." />} render={row=>{
-      if (module==='skills') return <Row title={row.title} onPress={()=>actions.record(module,row)}
+      if (module==='skills') return <Row title={row.title} onPress={()=>pillarDetail(row)}
         end={<Txt>{row.fields.Baseline || '—'} / {row.fields.Current || '—'} / {row.fields.Target || '—'}</Txt>}/>;
       const primary = row.fields.Status || row.fields.Stage || row.fields.Topic || row.fields['Muscle group'] || row.fields.State || row.day;
       const score = module === 'opportunities' ? weighted(opportunityFactors.map(factor => row.fields[factor]), data.businessPlan.weights) :
-        module === 'applications' ? weighted(offerFactors.map(factor => row.fields[factor]), offerWeights) : null;
-      return <Row key={row.id} title={row.title} body={primary} onPress={() => actions.record(module, row)}
+        module === 'applications' ? weighted(offerFactors.map(factor => row.fields[factor]), data.prefs?.offerWeights??offerWeights) : null;
+      return <Row key={row.id} title={row.title} body={primary} onPress={() => pillarDetail(row)}
         end={score === null ? undefined : <Badge label={score + ' / 100'} />} />;
     }}/>;
 }

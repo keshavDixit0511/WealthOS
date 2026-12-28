@@ -10,7 +10,33 @@
 
 Course CSVs need a `title` header. Other columns correspond to the course form labels. Statement CSVs use `date,title,type,amount,from,to,category,reference`. Use exact account names and in-app transaction types, positive amounts in major currency units, and dates in `YYYY-MM-DD`. Where the bank supplies a stable reference, retain it for duplicate detection.
 
+## Career and learning in v1.8
+
+Open **More → Career**. Set your role, deadline, weekly minutes, practice target and evidence weights. **How readiness works** shows each contribution. Choose **Roadmap → Build Java backend roadmap** to create 12 editable phases. Finish a prerequisite explicitly to unlock later phases. Link a course to a topic to include its study time. Open a course to add chapters, set playback speeds, resume the next unfinished chapter or keep a certificate on mobile.
+
+In **DSA**, add a problem and open **Log attempt**. An independent solution with confidence of at least 3 out of 5 advances the next review through 1, 3, 7, 14, 30 and 60 days. Other outcomes return tomorrow. Use **Add to plan** to schedule a review. Enter only additional practice minutes if a timer already recorded part of the session. **Interviews** uses the same process for mock questions.
+
+Record skill assessments with evidence, move features and bugs through **Project board**, or add rounds to an application. **Jobs → Offer weights** lets you distribute 100 points over the five ratings. **Compare offers** includes offers and accepted roles.
+
+## Planning and focus in v1.8
+
+- Open **Home → Customize Home & capacity** to move sections, hide cards, set weekend availability and set focus targets. To use the Android widget, enable it here and add WealthOS from your launcher's widget picker. App lock and privacy mode suppress its counts.
+- Open a task to save a reusable template or skip one repeat. Under **Edit task details → More options**, add tags, prerequisites and an optional last date. Link a goal with unit `tasks`, `minutes` or `hours`. Its current value serves as a baseline. Completed occurrences or logged minutes add to it.
+- Open **Plan → Plan week**. Check available time, choose days and schedule copies. The recovery preview helps move existing work. Swipe right on a task for time logging or left for its details.
+- Choose up to 12 Pomodoro cycles and set the longer break after each fourth cycle. **Focus history & targets** lets you correct minutes. Tap a study bar in **Insights** for the entries behind it.
+- **Home → Offline coach** shows learning gaps, spending changes and focus distractions. Use search in the header to find tasks, tags, goals, habits, trackers and ledger entries.
+
+## Money tools in v1.8
+
+1. Open a purchase in **Activity**. Enter splits as one category and amount per line. They must sum to the purchase. Record refunds against the original category and source account. A refund reduces spending on its posting day. Record separate refunds for different categories.
+2. Open a matched transaction to undo the match while keeping the ledger entry. Deleting it also reverses a v1.8 match. Reverse schedule payments newest first. Older matches require manual review.
+3. Set the month in **Overview** and open **Money tools & monthly report**. Compare a closing statement with ledger balances, set aside cash in a sinking fund and check recurring charges. Funds reduce spendable cash without moving money. Avoid counting the same cash as both reserve and fund.
+4. In **Budget**, copy unused balances into a month without a budget. The previous base allocation and positive unused amount carry separately. SIP categories retain their base allocation.
+5. Open **Salary simulator** to try pay, deductions, living costs, debt, investment and savings changes. It leaves your ledger untouched. Released repayments go to the emergency gap and then the additional savings goal. For EMI estimates, set loan APR and minimum payment under Payoff.
+
 ## Backup and recovery
+
+Choose **Create encrypted backup**, use a passphrase of at least 12 characters, and save it separately. Confirm the exported file exists before relying on it. Mobile archives can include receipts, photos and certificates. The total encrypted file must fit within 20 MB. Use **Choose encrypted backup** to decrypt, verify counts and explicitly confirm replacement. There is no passphrase reset. Weekly backup reminders follow the last export request and require task alerts and notification permission. **Check workspace health** checks data relationships and reports missing local files.
 
 Open **More → Settings → Backup and restore**. Exported JSON is readable and limited to 20 MB. Keep photos and receipts separately if you plan to move devices. The local workspace can reopen beyond the portable limit. Invalid legacy values, including fractional bill amounts in minor units, must be corrected before exporting a validated backup.
 
@@ -20,7 +46,7 @@ To undo a restore, choose **Recover** and type **RESTORE**. Mobile copies retain
 
 Set currency before entering money. For the planned monthly surplus use **SIP** or **SIPs** as the category for a budgeted investment contribution. The calculation subtracts the larger of this category total and the configured SIP, plus all other budget categories. Use **Copy budget** to reuse the most recent earlier budget. Imported historical debt payments may fall below protected cash. The import result lists each shortfall for review.
 
-## Plan and focus in v1.7
+## Plan and focus
 
 - In **Home → Customize Home & capacity**, set your available hours, maximum daily minutes, a buffer for breaks or travel, and a focus target. Hide cards you rarely use. Capacity includes time between tasks and assumes 25 minutes for tasks with no duration.
 - **+ → Capture to inbox** saves an idea without filling the calendar. Find it in **Plan → Inbox & search**, choose the day and save to schedule it. Searching by title, notes or goal includes all programmes.
@@ -33,7 +59,7 @@ Set currency before entering money. For the planned monthly surplus use **SIP** 
 - **Insights → Productivity** shows a rolling week, a 30-day focus trend, 12 weeks of activity and habit history. Schedule adherence counts timed tasks completed in their original slot. Hourly totals estimate start times from completion time and active minutes. Use **Write weekly review** to save reflections.
 - In **More → Settings → Notifications and quiet hours**, enable mobile notifications and select **Task & focus alerts**. Set advance notice and snooze length. Task alerts offer completion, snooze and reschedule actions. Use **Check notification status** to see permission and queue size.
 
-## Finance in v1.7
+## Finance
 
 **Activity → Import statement CSV** offers possible links to an unpaid bill or the next scheduled payment. Review and select the right link for each payment, then confirm. The remaining amount is shown before you save. Full matches settle the commitment without posting a second transaction. Partial matches leave the unpaid portion due. Review any unmatched rows separately.
 
@@ -41,9 +67,9 @@ Set currency before entering money. For the planned monthly surplus use **SIP** 
 
 1. Verify bank, cash and savings openings in **Track → Finance → Accounts**. Enter loans and cards as negative balances. Set the protected reserve in **Edit targets**.
 2. Open **Cash plan → New schedule** and select **Salary**. Set the next payday, frequency, deposit amount and destination. Add regular expenses, subscriptions, loan principal and investment contributions separately. The salary target under **Edit targets** remains a budget assumption.
-3. Tap a schedule to record the actual amount and posting date. A partial expense or subscription keeps the unpaid balance due. Choose **Skip** only for an already posted payment that has not advanced the schedule. A monthly payment on the 31st falls on the last day of shorter months and returns to the 31st when possible. Editing or deleting a posted transaction leaves the schedule unchanged. Edit the next date to undo a skip.
+3. Tap a schedule to record the actual amount and posting date. A partial expense or subscription keeps the unpaid balance due. Choose **Skip** only for an already posted payment that has not advanced the schedule. A monthly payment on the 31st falls on the last day of shorter months and returns to the 31st when possible. Undo a linked payment before changing the posted amount, date or accounts. Edit the next date to undo a skip.
 4. Add each obligation only once. Use **Add bill** for a one-off bill and mark it paid when posted. Enter ordinary currency units, for example 125.50 for ₹125.50. Enter loan interest separately from principal. The recurring label on a transaction alone creates no schedule.
-5. **Safe to spend** deducts the reserve, overdue bills, unpaid statements, scheduled outflows and future recorded outflows through the next payday, inclusive. Without a salary schedule the window ends this month. Emergency savings and expected income are excluded. Tap the amount for the breakdown. Manual loan repayments protect essential commitments. A card shortfall requires explicit confirmation. Historical imports show warnings.
+5. **Safe to spend** deducts the reserve, sinking funds, overdue bills, unpaid statements, scheduled outflows and future recorded outflows through the next payday, inclusive. Without a salary schedule the window ends this month. Emergency savings and expected income are excluded. Tap the amount for the breakdown. Manual loan repayments protect essential commitments. A card shortfall requires explicit confirmation. Historical imports show warnings.
 6. Use **Cash plan** to switch between 30, 60 and 90 days. Dots mark payments and income. Tap a date to inspect estimated closing cash. Previously missed income is excluded and overdue outflows count today. The estimate depends on the commitments you entered. Review overdue schedules before making spending decisions.
 7. **Alerts and reminders** sets the category warning threshold and optional payment reminders. Enable device notifications under **More → Settings**. Reminders use the programme time zone and respect quiet hours. Open the app regularly to refresh the rolling queue.
 8. **Cards** keeps prior closing dates in history. Only the newest cycle affects the forecast. Include carried debt in the new balance. Card repayments after the closing day reduce the statement balance and minimum. Purchases after closing contribute to utilization and the next statement. Enter a card repayment only once.
@@ -51,8 +77,8 @@ Set currency before entering money. For the planned monthly surplus use **SIP** 
 10. **Investments** uses a dated opening cost, posted contributions and manually recorded values. **Update value** posts only the difference as a gain or loss. Annualized return uses a 365-day year and the latest recorded value as today's valuation. A dash means the available dates and cash flows do not support a rate.
 11. **Budget** shows category usage and the top spending changes compared with the same elapsed period last month. For existing merchants, the transaction editor offers the most recent matching category. Apply it with a tap.
 
-## Updating from the v1.5 Android preview
+## Updating the Android preview
 
-Export a private backup first. Open the signed v1.7 APK over **WEALTH OS 1.6** or **WEALTH OS 1.5** and choose **Update**. Keep the existing app installed. If Android refuses the update, stop and check the package and signer. The original v1.2 installation stays separate.
+Export a private backup first. Open the signed v1.8 APK over **WEALTH OS 1.7**, **WEALTH OS 1.6** or **WEALTH OS 1.5** and choose **Update**. Keep the existing app installed. If Android refuses the update, stop and check the package and signer. The original v1.2 installation stays separate.
 
 When importing a file or selecting a recovery copy, review **Current → Replacement** before entering **RESTORE**. Verify the currency, net worth and record counts. Validation checks structure, financial relationships and amounts. A valid file may still contain the wrong data.

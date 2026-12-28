@@ -6,7 +6,14 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 **React Native · Expo Router · TypeScript · Zustand · Zod · SQLite**
 
-## Plan a week in v1.7
+## What changed in v1.8
+
+- **Track → Career** connects a role target, roadmap, courses, practice reviews, interviews, projects and applications to planned work.
+- **Track → Finance → Money tools & monthly report** compares balances, shows recurring costs and models salary changes. Open a ledger entry to split a purchase, record a refund or review a matched payment.
+- **Home** includes search and an offline coach. **Plan → Plan week** schedules tasks on selected days and helps recover overdue work.
+- **More → Settings → Backup and restore** adds encrypted export and a workspace health check.
+
+## Plan a week
 
 In **Plan**, set daily capacity and review seven-day recovery suggestions. Use **Routines** to prepare repeatable blocks and **Hourly** to move a single occurrence. Start a focus session from Home, then open **Insights → Productivity** to compare planned and actual time. Everything works locally.
 
@@ -26,12 +33,12 @@ If you move tomorrow’s session, the rest of the recurring schedule stays in pl
 
 The [Zustand store](./src/store.ts) queues edits so each change starts from the last saved state. It validates the next state with [Zod](./src/domain.ts), writes it to storage and only then updates the UI. If a write fails, the previous state stays visible and the next edit can still run.
 
-- [Native storage](./src/persistence.ts) uses SQLite on Android and iOS. The [web preview](./src/persistence.web.ts) uses IndexedDB. [Upgrade and recovery](./DATABASE_SCHEMA.md) describes the automatic upgrades through v1.7. Close older tabs before upgrading.
+- [Native storage](./src/persistence.ts) uses SQLite on Android and iOS. The [web preview](./src/persistence.web.ts) uses IndexedDB. [Upgrade and recovery](./DATABASE_SCHEMA.md) describes the automatic upgrades through v1.8. Close older tabs before upgrading.
 - [Core tests](./tests/core.test.mjs) and [storage tests](./tests/storage.test.mjs) cover application logic and persistence.
 
 ## Data and privacy
 
-There is no automatic cloud sync or bank connection. Backups and reports are readable files, so keep them private. Backups exclude attachment files. The native database relies on the operating system’s sandbox without additional app-level encryption.
+There is no automatic cloud sync or bank connection. Plain JSON and reports are readable, so keep them private. Encrypted archives can include private attachments on mobile. Keep your passphrase separately. The native database relies on the operating system’s sandbox without additional app-level encryption.
 
 ## Quick start
 
@@ -91,7 +98,7 @@ To run the browser version, use `npm run web`. To export static assets, use `npm
 
 ## Signed Android preview update
 
-For the separate v1.5 preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the trusted v1.5 preview APK. Run `bash scripts/build-preview.sh` from the repository root.
+For the separate Android preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the trusted v1.7 preview APK. Run `bash scripts/build-preview.sh` from the repository root.
 
 The script updates generated Android release files to use `app.wealthos.tracker.preview`, the preview scheme and a versioned launcher label. It verifies the new APK against the previous one and writes the result to the parent directory or `WEALTH_OUTPUT_DIR`. Keep a secure, separate backup of the signing material. The original production package uses a different certificate.
 

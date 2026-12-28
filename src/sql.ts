@@ -40,12 +40,17 @@ CREATE INDEX tasks_dependency ON tasks(json_extract(payload,'$.blockedBy'));
 CREATE INDEX focus_by_day ON focus_sessions(json_extract(payload,'$.programme'),json_extract(payload,'$.day'));
 CREATE INDEX events_by_task ON task_events(json_extract(payload,'$.task'),json_extract(payload,'$.original'));
 CREATE INDEX routine_groups ON routines(json_extract(payload,'$.programme'));`;
+const learningIndexes = `
+CREATE INDEX IF NOT EXISTS records_parent ON records(json_extract(payload,'$.parent'),json_extract(payload,'$.kind'),json_extract(payload,'$.day'));
+CREATE INDEX IF NOT EXISTS reviews_due ON records(json_extract(payload,'$.programme'),json_extract(payload,'$.fields."Revision date"'));
+CREATE INDEX IF NOT EXISTS payment_links ON transactions(json_extract(payload,'$.match.bill'),json_extract(payload,'$.refundOf'));`;
 const schema = `
   ${recoveryTable};
   CREATE TABLE revision (id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL);
   INSERT INTO revision VALUES (1,0);
   ${createTables(tables)}
   ${indexes}
+  ${learningIndexes}
   CREATE INDEX transactions_recent ON transactions(json_extract(payload,'$.day') DESC, position);
   CREATE INDEX transactions_from ON transactions(json_extract(payload,'$.from'),json_extract(payload,'$.day'));
   CREATE INDEX transactions_to ON transactions(json_extract(payload,'$.to'),json_extract(payload,'$.day'));
@@ -116,8 +121,9 @@ export async function upgrade(db: SQL) {
   const found = await sqlVersion(db);
   if (found > version) throw new Error('This app needs a newer database reader.');
   if (found === version) return;
-  if (found === 2) {
-    await db.execAsync(createTables(['focus_sessions', 'task_events', 'routines']) + indexes);
+  if (found === 2 || found === 3) {
+    if (found === 2) await db.execAsync(createTables(['focus_sessions', 'task_events', 'routines']) + indexes);
+    await db.execAsync(learningIndexes);
     decode(await readRows(db));
     await db.execAsync('PRAGMA user_version = ' + version);
     return;

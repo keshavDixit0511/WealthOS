@@ -197,7 +197,7 @@ test('v1.6 SQLite upgrade preserves revision, timer writes and linked data', asy
     'DROP TABLE task_events; DROP TABLE routines; DROP TABLE focus_sessions; DROP INDEX tasks_dependency; UPDATE revision SET value=12; PRAGMA user_version=2',
   );
   await atomic(upgrade);
-  assert.equal(await sqlVersion(sql), 3);
+  assert.equal(await sqlVersion(sql), 4);
   assert.equal(await revision(sql), 12);
   const loaded = decode(await readRows(sql));
   assert.deepEqual(loaded, s);

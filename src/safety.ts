@@ -7,6 +7,7 @@ export function portableData(state: State): State {
     transactions: state.transactions.map(({ attachment, ...row }) => row),
     records: state.records.map((row) => ({
       ...row,
+      attachment: undefined,
       fields: Object.fromEntries(Object.entries(row.fields).filter(([key]) => key !== 'Local photo')),
     })),
   };
@@ -14,19 +15,28 @@ export function portableData(state: State): State {
 
 export function restoreData(current: State, raw: string, localRecovery = false): State {
   const next = localRecovery ? readWorkspace(raw) : portableData(parseBackup(raw));
-  return { ...next, reminderPermission: false, profile: { ...next.profile, lock: current.profile.lock } };
+  return {
+    ...next,
+    prefs: next.prefs?.widget ? { ...next.prefs, widget: false } : next.prefs,
+    reminderPermission: false,
+    profile: { ...next.profile, lock: current.profile.lock },
+  };
 }
 
 export function hasMoney(s: State) {
   const plan = s.financePlan;
   return (
     s.planning?.schedules.length ||
-    s.planning?.statements.length || s.planning?.history?.length || s.planning?.cancelled?.length ||
+    s.planning?.statements.length ||
+    s.planning?.history?.length ||
+    s.planning?.cancelled?.length ||
     s.planning?.bases.length ||
     s.planning?.terms.length ||
     s.transactions.length ||
     s.accounts.some((a) => a.opening) ||
     s.budgets.length ||
+    s.planning?.funds?.length ||
+    s.planning?.reconciled?.length ||
     s.reserve ||
     plan.salary ||
     plan.living ||
@@ -65,7 +75,12 @@ export function spendable(
     !invalid &&
     state.accounts.some((a) => personal(a.type)) &&
     !state.accounts.some((a) => personal(a.type) && a.provisional);
-  return { bills, available: reliable ? Math.max(0, cash - state.reserve - bills) : null };
+  return {
+    bills,
+    available: reliable
+      ? Math.max(0, cash - state.reserve - bills - (state.planning?.funds?.reduce((n, x) => n + x.saved, 0) ?? 0))
+      : null,
+  };
 }
 
 export function backupSummary(data: State) {
@@ -82,10 +97,14 @@ export function backupSummary(data: State) {
     scores: data.scores.length,
     revisions: data.scoreAudit.length,
     schedules: data.planning?.schedules.length ?? 0,
-    statements: (data.planning?.statements.length??0)+(data.planning?.history?.length??0),
-    sessions:data.sessions.length,events:data.events.length,routines:data.routines.length,
+    statements: (data.planning?.statements.length ?? 0) + (data.planning?.history?.length ?? 0),
+    sessions: data.sessions.length,
+    events: data.events.length,
+    routines: data.routines.length,
     attachments:
-      data.transactions.filter((t) => t.attachment).length + data.records.filter((r) => r.fields['Local photo']).length,
+      data.transactions.filter((t) => t.attachment).length +
+      data.records.filter((r) => r.fields['Local photo']).length +
+      data.records.filter((r) => r.attachment).length,
   };
 }
 export function verifiedBackup(data: State) {

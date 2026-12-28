@@ -1,9 +1,10 @@
+import {plannedMinutes} from '../src/domain'
 import {Tools,TaskTools} from '../src/organize'
 import {statusChange} from '../src/productivity'
 import {Routines} from '../src/routines'
 import { Page } from '../src/history';
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef,useState } from 'react';
 import { Calendar, Switch, symbols } from '../src/dashboard';
 import { Pressable, View } from 'react-native';
 import { useActions, checkInKinds } from '../src/actions';
@@ -34,6 +35,7 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
   const weekStart = addDays(day, -((weekday(day) + 6) % 7));
   const dates = isWeek ? Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)) : [day];
   const agenda = dates.map(date => ({ date, rows: planOccurrences(data, date) }));
+  const swipe=useRef({x:0,y:0})
   const openTask = (row: TaskOccurrence) => {
     const { task, original, date } = row;
     show(task.title, <Form fields={[choose('status', statuses, 'Task status'),input('reason','Reason for missing or changing the task')]}
@@ -72,14 +74,17 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
         const index=status==='Completed'?0:task.pillar==='finance'?3:task.pillar==='discipline'?4:task.pillar==='fitness'?2:1;
         const color=['#54A24C','#98B651','#DFAC36','#5BA6CD','#A787CF'][index];
         const backgroundColor=(dark?['#223426','#303522','#382F1C','#20313A','#30293A']:['#E7EED7','#EEEEDB','#FCF0CF','#DFEDF2','#EFE6F6'])[index];
-        return <View key={task.id+original} style={{flexDirection:'row',alignItems:'center',gap:10}}>
+        return <View key={task.id+original} onTouchStart={e=>{swipe.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}} onTouchEnd={e=>{
+ const dx=e.nativeEvent.pageX-swipe.current.x
+ if(Math.abs(dx)>80&&Math.abs(e.nativeEvent.pageY-swipe.current.y)<35){if(dx>0)planner.log(row);else openTask(row)}
+ }} style={{flexDirection:'row',alignItems:'center',gap:10}}>
           <Txt style={{width:54,textAlign:'right'}}>{task.time||'Any'}</Txt>
           <View style={{alignSelf:'stretch',justifyContent:'center',alignItems:'center',width:16}}>
             <View style={{position:'absolute',width:2,top:0,bottom:0,backgroundColor:c.line}}/>
             <View style={{width:15,height:15,borderRadius:8,backgroundColor:color}}/>
           </View>
           <View style={{flex:1,backgroundColor,borderRadius:13,marginVertical:11,minHeight:70,justifyContent:'center',paddingHorizontal:10}}>
-            <Row title={task.title} icon={/lunch|dinner|breakfast/i.test(task.title)?'restaurant-outline':symbols[task.pillar]} body={(task.fixed?'Fixed · ':'')+(task.deadline?(task.deadline<today?'Overdue':'Due '+task.deadline)+' · ':'')+(activity?activity+' min logged · '+status:status==='Completed'?'Completed ✓':[task.minutes?task.minutes+' min':'',status==='Planned'?'':status].filter(Boolean).join(' · '))}
+            <Row title={task.title} icon={/lunch|dinner|breakfast/i.test(task.title)?'restaurant-outline':symbols[task.pillar]} body={(task.fixed?'Fixed · ':'')+(task.deadline?(task.deadline<today?'Overdue':'Due '+task.deadline)+' · ':'')+(activity?activity+' min logged · '+status:status==='Completed'?'Completed ✓':[plannedMinutes(task)?plannedMinutes(task)+' min':'',status==='Planned'?'':status].filter(Boolean).join(' · '))}
               onPress={()=>openTask(row)} end={<View/>}/>
           </View>
         </View>;

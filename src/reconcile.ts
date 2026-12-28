@@ -104,3 +104,60 @@ export function saveStatement(p: Planning, row: Statement): Planning {
   if (old && old.close !== latest.close) history.push(old);
   return { ...p, history, statements: [...p.statements.filter((c) => c.account !== row.account), latest] };
 }
+
+// Bind the payment to the precise occurrence that the user approved.
+export function paymentLink(before: State, after: State, t: Tx, key: string): Tx {
+  const rule = before.planning?.schedules.find((r) => 'Schedule ' + r.id + ' ' + r.day === key);
+  if (rule)
+    return {
+      ...t,
+      match: {
+        kind: 'Schedule',
+        prior: rule,
+        after: after.planning?.schedules.find((r) => r.id === rule.id),
+        amount: t.amount,
+      },
+    };
+  const b = before.records.find((b) => 'Bill ' + b.id + ' ' + b.day === key);
+  if (!b) throw new Error('Reopen this payment.');
+  return { ...t, match: { kind: 'Bill', bill: b.id, amount: t.amount, day: b.day } };
+}
+export function unlink(s: State, id: string, remove = false): State {
+  const tx = s.transactions.find((t) => t.id === id);
+  if (!tx) throw new Error('Transaction changed.');
+  const match = tx.match;
+  const next = {
+    ...s,
+    transactions: remove
+      ? s.transactions.filter((t) => t.id !== id)
+      : s.transactions.map((t) => (t.id === id ? { ...t, match: undefined } : t)),
+  };
+  if (!match) return next;
+  if (match.kind === 'Bill') {
+    const b = s.records.find((r) => r.id === match.bill && r.kind === 'bills');
+    const paid = Number(b?.fields['Paid (minor units)']) - tx.amount;
+    if (!b || paid < 0 || !Number.isSafeInteger(paid)) throw new Error('Check the linked bill first.');
+    next.records = s.records.map((r) =>
+      r !== b
+        ? r
+        : {
+            ...b,
+            fields: { ...b.fields, 'Paid (minor units)': String(paid), State: 'Unpaid' },
+            updated: new Date().toISOString(),
+          },
+    );
+  } else {
+    const p = s.planning ?? defaultPlanning;
+    const current = p.schedules.find((x) => x.id === match.prior.id);
+    if (JSON.stringify(current) !== JSON.stringify(match.after) || p.cancelled?.some((x) => x.id === match.prior.id))
+      throw new Error('Undo later payments or changes to this schedule first.');
+    next.planning = { ...p, schedules: [...p.schedules.filter((x) => x !== current), match.prior] };
+  }
+  return next;
+}
+export function relink(s: State, id: string, key: string) {
+  const t = s.transactions.find((t) => t.id === id);
+  if (!t || t.match || t.refundOf) throw new Error('Choose an unmatched transaction.');
+  const next = reconcile(s, t, key);
+  return { ...next, transactions: s.transactions.map((x) => (x === t ? paymentLink(s, next, t, key) : x)) };
+}
