@@ -1,22 +1,22 @@
 # WEALTH OS Android downloads
 
-[Download v2.0.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v2.0.0-android.apk) · [Previous v1.9.0 preview](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.9.0-preview.1)
+[Download v2.1.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v2.1.0-android.apk) · [Previous v2.0.0 preview](https://github.com/keshavDixit0511/WealthOS/releases/tag/v2.0.0-preview.1)
 
-## Updating from v1.9
+## Updating from v2.0
 
-Export a backup in **More → Settings → Backup and restore** and keep it somewhere safe. Open the APK and tap **Update**. Keep the existing preview installed to preserve its local data.
+Save a backup from **More → Backups & deleted items**. Open the APK and tap **Update**. Keep the existing preview installed to preserve your local data.
 
-This Android preview supports ARM64 and x86-64. Its package and signing certificate match v1.9. The original v1.2 installation stays separate.
+The package and signing certificate match v2.0. This preview supports ARM64 and x86-64 Android devices. The original v1.2 installation stays separate.
 
 ## What's new
 
-- Search across programmes with an on-demand index and paged results. Startup uses fewer database reads.
-- Export encrypted backups up to 64 MB. Plain JSON exports retain the 20 MB limit.
-- Open **More → Backups & deleted items** to preview snapshots from the last seven editing days or restore individual items from the last 100 deletions. Local recovery stays on your device.
-- Use Home shortcuts for tasks, study and expenses. Check off habits directly and tap score bars or pillars in Insights for details.
+- Tap the calendar beside a date to choose a day. Tap the month heading to change the month or year.
+- Tap the clock to choose any hour and minute. **Today**, **Tomorrow** and **Now** use your profile time zone.
+- Pick finance months and repeating weekdays directly in the app.
+- Tap the field to type as before. Closing a picker without confirming keeps your original text.
 
-All 79 automated tests and seven browser workflows passed. Upgrades from v1.9 were checked with 10,000 synthetic transactions in SQLite and IndexedDB. Installation, widget display and notification delivery still need verification on a physical Android phone.
+All 79 automated tests and eight browser workflows passed. Installation and keyboard behavior on a physical Android phone still need verification.
 
-[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/f5d663b1f947efeb2dbaa6a84d5e011f9942ab57)
+[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/409107378c3364d0bceb0e5786c6cd4144aa181e)
 
-APK SHA-256 `ca0c46e7bad9d276d197fdfaff7679306aa442f8600994d8aa6c3a99ebeacf0b`
+APK SHA-256 `33b0dbd623454aba229afcc8668daeae3fef85fc1b531f17506fe63e676303f4`
