@@ -1,9 +1,9 @@
 import { getRandomBytesAsync } from 'expo-crypto';
 import { useState } from 'react';
 import { Platform } from 'react-native';
-import { names, seal, unseal, unpack } from './vault';
+import { archiveLimit, payloadLimit, seal, unseal, unpack } from './vault';
 import { readPrivate, writePrivate, deleteAttachment, attachmentUri } from './attachments';
-import { verifiedBackup, portableData, backupSummary } from './safety';
+import { verifiedBackup, names, backupSummary } from './safety';
 import { todayKey, validateState } from './domain';
 import { settings } from './productivity';
 import { choose, input, Form, Run, useDialog } from './forms';
@@ -26,21 +26,22 @@ function Create() {
       done={async (v) => {
         if (v.pass !== v.repeat) throw Error('Passphrases differ.');
         const s = useStore.getState().data;
-        verifiedBackup(s);
-        const data = v.include === 'Yes' ? s : portableData(s),
-          files: Record<string, string> = {};
-        let bytes = 11100000;
-        for (const name of names(data)) {
-          files[name] = await readPrivate(name, bytes);
-          bytes -= Math.ceil((files[name].length * 3) / 4);
+        const include = v.include === 'Yes';
+        const data = verifiedBackup(s, payloadLimit, include);
+        const files: Record<string, string> = {};
+        let bytes = include ? payloadLimit - new TextEncoder().encode(data).length - 21 : 0;
+        for (const name of include ? names(s) : []) {
+          bytes -= name.length + 6;
+          files[name] = await readPrivate(name, Math.floor(bytes / 4) * 3);
+          bytes -= files[name].length;
         }
-        const raw = await seal(JSON.stringify({ data, files }), v.pass, await getRandomBytesAsync(28));
+        const raw = await seal('{"data":' + data + ',"files":' + JSON.stringify(files) + '}', v.pass, await getRandomBytesAsync(28));
         await exportFile('wealth-os.encrypted', raw, 'application/octet-stream');
         await backupDay();
       }}
     >
       <Txt>
-        Save your passphrase separately. We cannot recover it. The entire archive must fit within 20 MB. Encryption can
+        Save your passphrase separately. We cannot recover it. The entire archive must fit within 64 MB. Encryption can
         take a moment.
       </Txt>
     </Form>
@@ -84,7 +85,7 @@ function Unlock({ raw }: { raw: string }) {
           {b.records} · {writes.size} files
         </Txt>
         <Txt>
-          Replaces all workspace data and saves a local recovery copy. Device lock stays unchanged. Alerts and widget
+          Replaces the workspace, clears deleted items and saves a local recovery copy. Device lock stays unchanged. Alerts and widget
           turn off.
         </Txt>
       </Form>
@@ -100,7 +101,7 @@ function Unlock({ raw }: { raw: string }) {
     />
   );
 }
-export function SecureBackup() {
+export default function SecureBackup() {
   const { show } = useDialog(),
     s = useStore((x) => x.data);
   const [report, set] = useState('');
@@ -110,7 +111,7 @@ export function SecureBackup() {
       <Run
         label="Choose encrypted backup"
         run={async () => {
-          const raw = await importFile();
+          const raw = await importFile(archiveLimit);
           if (raw) show('Unlock backup', <Unlock raw={raw} />);
         }}
       />

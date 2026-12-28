@@ -1,3 +1,4 @@
+import { search } from '../src/search.ts';
 // Local SQLite microbenchmark. This excludes Expo bridge and device filesystem costs.
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
@@ -24,6 +25,10 @@ const old = fixture(seed);
 const fresh = fixture(seed);
 await fresh.atomic(upgrade);
 let state = immutable(decode(await readRows(fresh.sql)));
+const startSearch = performance.now();
+assert.equal(search(state, 'Coffee 9999').length, 1);
+console.log({ transactions: state.transactions.length, buildAndSearchMs: +(performance.now() - startSearch).toFixed(3),
+  cachedSearchMs: await median(i => assert.equal(search(state, 'Coffee ' + (9999 - i)).length, 1)) });
 const edit = (s, i) => ({ ...s, profile: { ...s.profile, name: 'Profile ' + i } });
 const legacy = await median((i) => {
   const next = validateState(edit(seed, i));

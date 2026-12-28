@@ -1,3 +1,4 @@
+import { protect, type HistoryStore } from './recovery.ts';
 import { readWorkspace, type State } from './domain.ts';
 import { recoveryTable, selectWorkspace, schemaVersion as version } from './migration.ts';
 import {
@@ -82,11 +83,11 @@ export async function readRows(db: SQL) {
     let cursor: string | number = column === 'id' ? '' : Number.MIN_SAFE_INTEGER;
     for (;;) {
       const batch = await db.getAllAsync<Row>(
-        `SELECT * FROM ${table} WHERE ${column}>? ORDER BY ${column} LIMIT 256`,
+        `SELECT * FROM ${table} WHERE ${column}>? ORDER BY ${column} LIMIT 1024`,
         cursor,
       );
       list.push(...batch);
-      if (batch.length < 256) break;
+      if (batch.length < 1024) break;
       cursor = batch[batch.length - 1][column];
     }
     rows[table] = list;
@@ -121,10 +122,13 @@ export async function upgrade(db: SQL) {
   const found = await sqlVersion(db);
   if (found > version) throw new Error('This app needs a newer database reader.');
   if (found === version) return;
-  if (found === 2 || found === 3) {
+  await db.execAsync('CREATE TABLE IF NOT EXISTS safety (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID');
+  if (found >= 2) {
     if (found === 2) await db.execAsync(createTables(['focus_sessions', 'task_events', 'routines']) + indexes);
-    await db.execAsync(learningIndexes);
-    decode(await readRows(db));
+    if (found < 4) {
+      await db.execAsync(learningIndexes);
+      decode(await readRows(db));
+    }
     await db.execAsync('PRAGMA user_version = ' + version);
     return;
   }
@@ -151,11 +155,22 @@ export async function revision(db: SQL) {
   return (await db.getFirstAsync<{ value: number }>('SELECT value FROM revision WHERE id=1'))!.value;
 }
 
+export function safety(db: SQL): HistoryStore {
+  return {
+    get: async key => (await db.getFirstAsync<{ value: string }>('SELECT value FROM safety WHERE key=?', key))?.value,
+    set: async (key, value) => {
+      if (value === undefined) await db.runAsync('DELETE FROM safety WHERE key=?', key);
+      else await db.runAsync('INSERT OR REPLACE INTO safety VALUES (?, ?)', key, value);
+    },
+  };
+}
+
 export async function commit(db: SQL, expected: number, before: State | null, patches: Patch[], mode: WriteMode) {
   const updated = await db.runAsync('UPDATE revision SET value=value+1 WHERE id=1 AND value=?', expected);
   if (!updated.changes) throw new Error(stale);
+  await protect(safety(db), before, patches, mode);
   if (mode === 'erase') await db.runAsync('DELETE FROM recovery');
-  else if (mode !== 'save') {
+  else if (mode !== 'save' && mode !== 'recover') {
     if (typeof mode === 'number') {
       const result = await db.runAsync('DELETE FROM recovery WHERE id=?', mode);
       if (!result.changes) throw new Error('Recovery copy unavailable.');

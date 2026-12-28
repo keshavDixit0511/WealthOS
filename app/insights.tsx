@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import {Pressable, View } from 'react-native'
 import {plannedMinutes} from '../src/domain'
 import {learningEntries, minutes as duration, solvedCount} from '../src/learning'
@@ -179,6 +180,7 @@ function ProgrammeReports({ close }: { close: () => void }) {
 function Overview({today}:{today:string}) {
   const data=useData('active', 'programmes', 'scores', 'tasks', 'records', 'taskLogs');
   const {c,dark}=useTheme();
+  const router=useRouter(), dialog=useDialog();
   const [range,setRange]=useState('7 days');
   const year=range==='Year';
   const start=year?today.slice(0,4)+'-01-01':addDays(today,range==='7 days'?-6:-29);
@@ -188,7 +190,7 @@ function Overview({today}:{today:string}) {
   const bars=Array.from({length:year?12:range==='7 days'?7:6},(_,i)=>{
     const day=year?today.slice(0,5)+String(i+1).padStart(2,'0')+'-01':addDays(start,i*(range==='7 days'?1:5));
     const end=year?addDays(addDays(day,32).slice(0,7)+'-01',-1):addDays(day,range==='7 days'?0:4);
-    return {day,value:scorePeriod(data,day,end>today?today:end).average,
+    return {day,end:end>today?today:end,value:scorePeriod(data,day,end>today?today:end).average,
       label:labelDate(day,year?{month:'narrow'}:range==='7 days'?{weekday:'short'}:{day:'numeric'})};
   });
   const breakdown=pillarIds.map(id=>({id,average:scorePeriod(data,start,today,id).average}));
@@ -199,6 +201,15 @@ function Overview({today}:{today:string}) {
     return remaining + Math.max(0, (logs[0]?.plan?.target ?? plannedMinutes(task)) - loggedMinutes(logs));
   }, 0);
   const actions=useActions();
+  function inspect(day:string,end:string) {
+    if(day===end) return actions.score(day);
+    const scores=data.scores.filter(r=>r.programme===data.active && r.day>=day && r.day<=end).sort((a,b)=>b.day.localeCompare(a.day));
+    dialog.show(labelDate(day)+' – '+labelDate(end),<>
+      <Txt>{scores.length} days scored</Txt>
+      {scores.map(r=><Row key={r.id} title={labelDate(r.day)} body={(scoreValue(r).percentage??'—')+'%'} onPress={()=>actions.score(r.day)}/>)}
+      <Button label="View plan" onPress={()=>{dialog.close();router.navigate({pathname:'/plan',params:{day}})}}/>
+    </>);
+  }
   return <>
     <Switch options={['7 days','30 days','Year']} value={range} select={setRange}/>
     <Card><Section title="Performance"/>
@@ -212,22 +223,24 @@ function Overview({today}:{today:string}) {
           <Txt variant="small" style={{width:44,fontSize:11}}>{tick}%</Txt><View style={{flex:1,height:1,backgroundColor:c.line}}/>
         </View>)}
         <View style={{flexDirection:'row',marginLeft:44}}>
-          {bars.map(({day,label,value},i)=><View key={day} accessible accessibilityLabel={day+' '+(value===null?'Unreported':value+'%')} style={{flex:1,alignItems:'center',gap:5}}>
+          {bars.map(({day,end,label,value},i)=><Pressable key={day} accessibilityRole="button" disabled={day>today} onPress={()=>inspect(day,end)} accessibilityLabel={day+' '+(value===null?'Unreported':value+'%')} style={{flex:1,alignItems:'center',gap:5}}>
             <View style={{height:155,width:'73%',justifyContent:'flex-end'}}>
               <LinearGradient colors={value===null?[c.line,c.line]:i===bars.length-1?['#F7CA64','#CA912D']:dark?['#BDE599','#617E50']:['#41854C','#064123']}
                 style={{height:value===null?2:Math.max(4,value*1.55),borderTopLeftRadius:4,borderTopRightRadius:4}}/>
             </View><Txt variant="small" style={{fontSize:11}}>{label}</Txt>
-          </View>)}
+          </Pressable>)}
         </View>
       </View>
     </Card>
     <Card><Section title="Five pillars"/>
-      {breakdown.map(({id,average})=><View key={id} style={styles.between}>
+      {breakdown.map(({id,average})=><Pressable key={id} accessibilityRole="button" accessibilityLabel={'Open '+pillars[id].short}
+        onPress={()=>router.navigate({pathname:'/track',params:{pillar:id}})} style={[styles.between,{minHeight:48}]}>
         <View style={{backgroundColor:c.tint,borderRadius:8,padding:6}}><Icon name={pillars[id].icon} color={c.gold} size={19}/></View>
         <Txt style={{width:84,fontSize:15}}>{pillars[id].short}</Txt>
         <View style={{flex:1}}><Progress value={(average??0)/100} height={11} color={c.good}/></View>
         <Txt variant="small" style={{width:50,textAlign:'right'}}>{average===null?'—':average+'%'}</Txt>
-      </View>)}
+        <Icon name="chevron-forward" size={16} color={c.sub}/>
+      </Pressable>)}
     </Card>
     <Card onPress={()=>actions.score(today)} label="Review daily score" style={{backgroundColor:c.tint}}>
       <View style={[styles.row,{paddingRight:45}]}><Icon name="sparkles" color="#DAAA39"/><Txt style={{flex:1}}>{studyLeft?studyLeft+' min left in today’s study plan.':low?'Review '+pillars[low.id].short+' · '+period.count+' days scored in this period.':'Log your first daily score to see your trends.'}</Txt></View>

@@ -1,5 +1,9 @@
 # Database schema and migrations
 
+## v2.0 local recovery
+
+SQLite version 5 adds a key-value table named `safety`. IndexedDB keeps the same values under `safety:` keys in the existing metadata store. The first normal write of each programme-local day records the prior workspace in the same transaction. The seven most recent editing days and up to 100 deleted items are independent of the exported document. Restoring a single item validates the updated workspace and removes the recovered entry atomically. Full replacement clears the deleted list. Erase clears all recovery data.
+
 ## v1.8 links and reversible payments
 
 SQLite version 4 adds expression indexes for record parent, practice review date, bill and refund references. The version 3 upgrade validates existing rows before advancing the schema version. IndexedDB version 3 adds parent and review indexes and fills review dates on existing records. Both keep prior identifiers and score snapshots. The workspace document remains version 1 with optional additional fields.
@@ -42,7 +46,7 @@ The application stores one row per entity with an ID, a stable ordering position
 
 ## Query paths
 
-Storage reads use batches of 256 rows. Transaction and record lists page through the matching date indexes in groups of 40, preserving original order within a date. Search and advanced reports use the validated in-memory snapshot. Cold start and restore still scale with total workspace size. SQLite expression indexes also support programme, account, habit, budget and linked-activity lookups.
+Storage reads use batches of 1,024 rows. Transaction and record lists page through the matching date indexes in groups of 40, preserving original order within a date. Global search indexes adjacent character pairs per immutable collection, then checks exact substrings in the smallest candidate list. Advanced reports use the validated in-memory snapshot. Cold start and restore still scale with total workspace size. SQLite expression indexes also support programme, account, habit, budget and linked-activity lookups.
 
 | Logical entity | Identity and link |
 |---|---|

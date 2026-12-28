@@ -22,6 +22,7 @@ import { useData, useStore } from '../src/store';
 import { Badge, Button, Card, Icon, Row, Txt, fonts, styles, useTheme, type IconName } from '../src/ui';
 import { ProfileEditor } from './more';
 
+void useStore.getState().initialize();
 const tabNames = [
   { name: 'index', label: 'Home', icon: 'home-outline', active: 'home' },
   { name: 'plan', label: 'Plan', icon: 'calendar-outline', active: 'calendar' },
@@ -47,7 +48,6 @@ export default function Layout() {
   const initialize = useStore(state => state.initialize);
   const error = useStore(state => state.error);
   const { c, dark } = useTheme();
-  useEffect(() => { void initialize(); }, [initialize]);
   if (!ready || (!fontsReady && !fontError)) return <Stage>
     <StatusBar style={dark ? 'light' : 'dark'} />
     {error ? <><Txt variant="heading">Storage could not open</Txt><Txt variant="small">Your saved data has not been replaced. A raw recovery file contains private information.</Txt>
@@ -111,6 +111,7 @@ function Workspace() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const subscription = AppState.addEventListener('change', appState => {
+      if (appState === 'active') snapshot(useStore.getState().data);
       if (appState === 'active') void refreshReminders(latest.current).catch(() => setNotice('Reminders could not refresh. Check notification permission in More.'));
     });
     const unsubscribe = onReminderOpen((route,action,link)=>{

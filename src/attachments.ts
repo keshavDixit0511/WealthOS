@@ -35,6 +35,12 @@ export function deleteAttachment(name: string) {
   const file = new File(directory(), name);
   if (file.exists) file.delete();
 }
+export function unusedFiles(active: Set<string>) {
+  const dir = directory();
+  if (!dir.exists) return [];
+  return dir.list().filter(f => f instanceof File && names.test(f.name) && !active.has(f.name)
+    && (f.modificationTime ?? Date.now()) < Date.now() - 86400000).map(f => f.name);
+}
 export function clearAttachments() {
   const folder = directory();
   if (folder.exists) folder.delete();
@@ -43,7 +49,7 @@ export async function readPrivate(name:string,limit:number){
  if(!names.test(name))throw Error('Invalid attachment name.')
  const file=new File(directory(),name)
  if(!file.exists||!file.size)throw Error('Missing attachment. Check local files or export data only.')
- if(file.size>limit)throw Error('Too many attachments for a 20 MB archive. Choose data only.')
+ if(file.size>limit)throw Error('Attachments exceed the remaining archive space. Choose data only.')
  return file.base64()
 }
 export function writePrivate(name:string,data:string){

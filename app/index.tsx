@@ -107,6 +107,13 @@ export default function Home() {
         <Ring progress={(percent??0)/100} center={percent==null?'—':percent+'%'} label="" size={124} colors={{accent:'#FFCB51',track:'#557541',text:'#FFF8E9',label:'#FFFFFF'}}/>
       </View></Emerald>
     </Pressable>
+    <View style={{flexDirection:'row',gap:8}}>
+      {([['Task','add-circle-outline',()=>actions.task(today)],['Study','book-outline',actions.study],['Expense','wallet-outline',actions.expense]] as const).map(([label,icon,action])=>
+        <Pressable key={label} accessibilityRole="button" accessibilityLabel={'Quick '+label} onPress={action}
+          style={({pressed})=>({flex:1,minHeight:48,flexDirection:'row',flexWrap:'wrap',gap:5,alignContent:'center',alignItems:'center',justifyContent:'center',borderRadius:14,backgroundColor:c.tint,opacity:pressed?0.6:1})}>
+          <Icon name={icon} color={c.gold} size={18}/><Txt variant="small" color={c.gold} style={{fontFamily:fonts.bold}}>{label}</Txt>
+        </Pressable>)}
+    </View>
     {Array.from(new Set([...data.prefs?.order??[],...homeOrder])).map(key=>visible(key)&&blocks[key]?<Fragment key={key}>{blocks[key]}</Fragment>:null)}
   </Screen>;
 }

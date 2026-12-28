@@ -272,6 +272,16 @@ export function learningProgress(s: State, r: R) {
         : Math.max(baseline, percent(actual, total));
   return { units, actual, total, left: progress === 100 ? 0 : left, progress, next: remaining[0], done };
 }
+export function learningSummary(rows: R[], day: string) {
+  const week = Number(rows.find(r => r.kind === 'role')?.fields['Weekly minutes']) || 600;
+  const learning = learningEntries(rows.filter((x) => x.day <= day));
+  const start = addDays(day, -6);
+  const recent = learning.filter((x) => x.day >= start).reduce((a, b) => a + minutes(b), 0);
+  const due = rows
+    .filter((r) => validDay(fieldDue(r)) && fieldDue(r) <= day)
+    .sort((x, y) => fieldDue(x).localeCompare(fieldDue(y)));
+  return { week, learning, recent, due };
+}
 export function careerStats(s: State, day = todayKey(s.profile.zone)) {
   const rows = s.records.filter((r) => r.programme === s.active);
   const of = (kind: string) => rows.filter((x) => x.kind === kind);
@@ -286,12 +296,7 @@ export function careerStats(s: State, day = todayKey(s.profile.zone)) {
     jobs = of('applications');
   const solved = solvedCount(rows, '', day);
   const target = Number(f['DSA target']) || 150;
-  const week = Number(f['Weekly minutes']) || 600;
-  const learning = learningEntries(rows.filter((x) => x.day <= day));
-  const recent = learning.filter((x) => x.day >= addDays(day, -6)).reduce((a, b) => a + minutes(b), 0);
-  const due = rows
-    .filter((r) => validDay(fieldDue(r)) && fieldDue(r) <= day)
-    .sort((x, y) => fieldDue(x).localeCompare(fieldDue(y)));
+  const { week, learning, recent, due } = learningSummary(rows, day);
   const factors = [
     {
       name: 'Skill',

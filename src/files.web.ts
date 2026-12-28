@@ -6,7 +6,7 @@ export async function exportFile(name: string, content: string, mimeType: string
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(uri), 1000);
 }
-export async function importFile(): Promise<string | null> {
+export async function importFile(limit = 20_000_000): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -14,7 +14,7 @@ export async function importFile(): Promise<string | null> {
     input.addEventListener('change', async () => {
       try {
         const file = input.files?.[0];
-        if (file && file.size > 20_000_000) throw new Error('The selected file exceeds 20 MB.');
+        if (file && file.size > limit) throw new Error('The selected file exceeds ' + limit / 1e6 + ' MB.');
         resolve(file ? await file.text() : null);
       } catch (error) { reject(error); }
     }, { once: true });

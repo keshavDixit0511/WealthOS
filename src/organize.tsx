@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { careerStats, planLearning, fieldDue } from './learning';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, View, type ViewProps } from 'react-native';
@@ -5,7 +6,7 @@ import { useStore } from './store';
 import { useActions } from './actions';
 import { Page } from './history';
 import { Focus } from './focus';
-import { Button, Card, Field, Row, Section, Segments, Progress, Txt, useTheme, styles } from './ui';
+import { Button, Card, Field, IconButton, Row, Section, Segments, Progress, Txt, useTheme, styles } from './ui';
 import { Run, choose, Form, input, useDialog } from './forms';
 import { usePlannerFeedback, usePlanner } from './planner';
 import {
@@ -153,6 +154,7 @@ export function HomeExtras({ today, open }: { today: string; open: (day: string)
     p = settings(s),
     { show } = useDialog(),
     actions = useActions();
+  const router = useRouter();
   const [expanded, set] = useState(false);
   const visible = (x: string) => !p.hidden.includes(x);
   const plan = capacity(s, today);
@@ -194,24 +196,28 @@ export function HomeExtras({ today, open }: { today: string; open: (day: string)
       {visible('Habits') && habits.length > 0 && (
         <Card>
           <Section title="Daily habits" />
-          {habits.map((h) => (
-            <Row
-              key={h.id}
-              title={h.title}
-              icon={
-                s.habitLogs.some((l) => l.day === today && l.habit === h.id && l.status === 'Complete')
-                  ? 'checkmark-circle'
-                  : 'ellipse-outline'
-              }
-              onPress={() => actions.habitLog(h, today)}
-            />
-          ))}
+          {habits.map(h => {
+            const log = s.habitLogs.find(l => l.day === today && l.habit === h.id);
+            const edit = () => actions.habitLog(h, today);
+            const done = log?.status === 'Complete';
+            return <Row key={h.id} title={h.title} body={log?.status} onPress={edit}
+              endAction={<IconButton name={done ? 'checkmark-circle' : 'ellipse-outline'} label={(done ? 'Undo ' : 'Complete ') + h.title}
+                onPress={() => {
+                  if (log && (!done || log.reason)) return edit();
+                  void useStore.getState().save(state => {
+                    if (state.habitLogs !== s.habitLogs) return state;
+                    return { ...state, habitLogs: log ? state.habitLogs.filter(x => x !== log) : [...state.habitLogs,
+                      { id: h.id + ':' + today, habit: h.id, day: today, status: 'Complete', reason: '' }] };
+                  }).catch(e => show('Habit could not be saved', <Txt>{e.message}</Txt>));
+                }} />} />;
+          })}
         </Card>
       )}
       {visible('Finance') && (
         <Card>
           <Row
             title="Net worth"
+            onPress={() => router.navigate({ pathname: '/track', params: { pillar: 'finance' } })}
             icon="wallet-outline"
             body={p.privacy ? '••••' : formatMoney(netWorth(s, today), s.currency)}
           />

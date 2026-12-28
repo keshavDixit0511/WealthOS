@@ -1,6 +1,6 @@
 // Version 1 statements remain available to open and exercise legacy files.
 export const legacyVersion = 1;
-export const schemaVersion = 4;
+export const schemaVersion = 5;
 export const migrationOne = `
   CREATE TABLE IF NOT EXISTS workspace (
     id INTEGER PRIMARY KEY CHECK (id = 1),

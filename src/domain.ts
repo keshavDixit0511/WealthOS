@@ -1485,8 +1485,8 @@ export function validateRecordMoney(kind: string, fields: Record<string, string>
   for (const key of keys) if (fields[key]?.trim()) amountMinor(fields[key], currency);
 }
 
-export function parseBackup(raw: string) {
-  if (raw.length > 20_000_000) throw new Error('The backup file exceeds 20 MB.');
+export function parseBackup(raw: string, limit = 20_000_000) {
+  if (raw.length > limit) throw new Error('The backup file exceeds ' + limit / 1e6 + ' MB.');
   const data = readWorkspace(raw);
   for (const { kind, fields } of data.records) {
     if (!Object.hasOwn(modules, kind)) throw new Error('Unknown record type ' + kind);

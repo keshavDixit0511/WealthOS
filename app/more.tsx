@@ -1,10 +1,11 @@
-import {SecureBackup,backupDay} from '../src/secure-backup'
-import {settings} from '../src/productivity'
+import { Page } from '../src/history'
+import { restoreItem } from '../src/recovery'
+import {localClock,settings} from '../src/productivity'
 import {diagnostics, requestReminderPermission, snooze } from '../src/notify'
 import { clearAttachments } from '../src/attachments';
-import { listRecovery, readRecovery } from '../src/persistence';
+import { listRecovery, readRecovery, localHistory, dailySnapshot } from '../src/persistence';
 import { hasMoney, verifiedBackup, backupSummary, restoreData } from '../src/safety';
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Platform } from 'react-native';
 import { useActions } from '../src/actions';
@@ -17,6 +18,7 @@ import { inQuietHours } from '../src/reminder-plan';
 import { useData, useStore } from '../src/store';
 import { Badge, Button, Card, Row, Screen, Section, Txt, useTheme } from '../src/ui';
 
+const SecureBackup = lazy(() => import('../src/secure-backup'));
 export default function More() {
   const { show } = useDialog();
   const router = useRouter();
@@ -24,7 +26,9 @@ export default function More() {
     <Section title="Tools" />
     <Card>{pillarIds.map(pillar => <Row key={pillar} title={pillars[pillar].short} icon={pillars[pillar].icon}
       onPress={() => router.navigate({ pathname: '/track', params: { pillar } })} />)}</Card>
-    <Card><Row title="Settings" icon="settings-outline" onPress={() => show('Settings', <Settings />)} /></Card>
+    <Card>
+      <Row title="Backups & deleted items" icon="archive-outline" onPress={() => show('Backup and restore', <Backup />)} />
+      <Row title="Settings" icon="settings-outline" onPress={() => show('Settings', <Settings />)} /></Card>
   </Screen>;
 }
 function Settings() {
@@ -109,7 +113,7 @@ function WeightsEditor() {
   </Form>;
 }
 export function NotificationsList() {
-  const data = useData('reminderPermission', 'quietStart', 'quietEnd', 'reminders','prefs');
+  const data = useData('profile', 'reminderPermission', 'quietStart', 'quietEnd', 'reminders','prefs');
   const [report,setReport]=useState('')
   const p=settings(data)
   const save = useStore(state => state.save);
@@ -127,6 +131,11 @@ export function NotificationsList() {
     <Txt>Enable notification permission on your phone. Quiet hours apply to all alerts.</Txt></Form>)}/>
     <Run label="Check notification status" run={async()=>setReport(await diagnostics())}/>
     {!!report&&<Txt>{report}</Txt>}
+    {Platform.OS === 'android' && data.reminderPermission && <Run label="Send test notification" success="Scheduled for 10 seconds from now. Tap the notification to open Home." run={async()=>{
+      const at = localClock(data.profile.zone,new Date(Date.now()+10000));
+      if(inQuietHours(at,data.quietStart,data.quietEnd)) throw Error('Try again outside quiet hours.');
+      await snooze('device-test','WealthOS notification test','/',10/60);
+    }}/>}
     <Button label="Quiet hours"  mode="secondary" onPress={() => show('Quiet hours', <Form fields={[input('start', 'Start (HH:mm)'), input('end', 'End (HH:mm)')]}
       values={{ start: data.quietStart, end: data.quietEnd }} done={values => save(state => ({ ...state, quietStart: values.start, quietEnd: values.end }))} />)} />
     <Card>{data.reminders.map(row => <Row key={row.id} title={row.title} body={row.time + ' · ' + row.repeat + ' · ' + (row.enabled ? 'On' : 'Off')}
@@ -156,11 +165,13 @@ function ReminderEditor({ existing }: { existing?: State['reminders'][number] })
 }
 function Backup() {
   const {show}=useDialog();
+  const [local, setLocal] = useState<Awaited<ReturnType<typeof localHistory>>>();
+  const privacy = useStore(x => x.data.prefs?.privacy);
   const [copies, setCopies] = useState<Awaited<ReturnType<typeof listRecovery>>>([]);
   const [error, setError] = useState('');
   const { c } = useTheme();
-  useEffect(() => { void listRecovery().then(setCopies).catch(() => setError('Unable to list recovery copies.')); }, []);
-  function preview(raw:string,copy?:number){
+  useEffect(() => { void Promise.all([listRecovery().then(setCopies), localHistory().then(setLocal)]).catch(() => setError('Unable to list recovery copies.')); }, []);
+  function preview(raw:string,copy?:number | 'restore'){
     const current=useStore.getState().data;
     const incoming=restoreData(current,raw,copy!==undefined);
     const a=backupSummary(current),b=backupSummary(incoming);
@@ -179,17 +190,34 @@ function Backup() {
         {!current.prefs?.privacy&&<Txt>Net worth today · {formatMoney(a.net,a.currency)} → {formatMoney(b.net,b.currency)}</Txt>}
         {counts.map(k=><Row key={k} title={k[0].toUpperCase()+k.slice(1)} end={<Txt>{a[k]} → {b[k]}</Txt>}/>)}
       </Card>
-      <Txt color={c.bad}>This replaces your entire workspace. Your current data will become a recovery copy. The device lock stays unchanged and reminders turn off.</Txt>
+      <Txt color={c.bad}>This replaces your workspace and clears deleted items. Your current data will become a recovery copy. The device lock stays unchanged and reminders turn off.</Txt>
       <Txt variant="small">{copy===undefined?'JSON excludes photos and receipts.':'Attachment counts show local links. Files must still exist on this device.'}</Txt>
     </Form>);
   }
   return <>
     <SecureBackup/>
     <Txt variant="small" color={c.sub}>JSON is readable and excludes photos and receipts. Keep it private. Backups are validated before export and restore.</Txt>
-    <Txt variant="small">{Platform.OS === 'web' ? 'Only the most recent previous workspace is retained.' : 'Recovery copies keep local attachment links.'}</Txt>
-    <Run label="Export local backup" run={async()=>exportFile('wealth-os-backup.json',verifiedBackup(useStore.getState().data),'application/json').then(backupDay)}/>
+    <Run label="Export local backup" run={async()=>exportFile('wealth-os-backup.json',verifiedBackup(useStore.getState().data),'application/json').then(async () => (await import('../src/secure-backup')).backupDay())}/>
     <Run label="Choose backup file" run={async()=>{const raw=await importFile();if(raw!==null)preview(raw);}}/>
     {!!error&&<Txt color={c.bad}>{error}</Txt>}
+    {!!local && <Card>
+      <Txt variant="heading">Local recovery</Txt>
+      <Txt variant="small">Before the first edit each day, WealthOS keeps a snapshot on this device. The last seven editing days and up to 100 deleted items are kept separately from exports.</Txt>
+      <Button mode="secondary" label={'Deleted items · '+local.deleted.length} onPress={()=>show('Deleted items', <>
+        <Txt>{local.deleted.length ? 'Restore one item without replacing other changes. Restore linked parents first. Recheck payment matches after recovery.' : 'No deleted items.'}</Txt>
+        {privacy ? <Txt>Turn off amount privacy to identify and restore individual items.</Txt> : <Page rows={local.deleted} render={item=><Run key={item.group+':'+item.row.id}
+          label={'Restore '+item.row.title+' · '+item.day}
+          run={async()=>{
+            await useStore.getState().save(s=>restoreItem(s,item),'recover');
+            show('Item restored',<Txt>{item.row.title} · {item.group}</Txt>);
+          }}/>}/>}
+      </>)}/>
+      {local.days.map(day=><Run key={day} label={'Preview snapshot · '+day} run={async()=>{
+        const raw=await dailySnapshot(day);
+        if(!raw) throw Error('Snapshot unavailable.');
+        preview(raw,'restore');
+      }}/>)}
+    </Card>}
     {copies.map(item=><Run key={item.id} label={'Recover · '+item.saved} run={async()=>preview(await readRecovery(item.id),item.id)}/>)}
   </>;
 }

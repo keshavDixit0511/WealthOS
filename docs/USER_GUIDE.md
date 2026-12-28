@@ -14,6 +14,12 @@ Course CSVs need a `title` header. Other columns correspond to the course form l
 
 In **Track → Business → Business ledger**, save an invoice. For each payment, add or edit a **Revenue** entry, select the invoice under **Invoice payment**, and mark it **Verified** when received. If you already recorded the revenue, edit that entry to prevent double counting. The ledger shows the remaining balance. Change the selection to **None** to unlink a payment.
 
+## Daily shortcuts
+
+- Tap **Task**, **Study** or **Expense** on Home to open the short entry form. New activity sessions start with just the title and minutes. Tap **More details** for the date and optional fields. Tap the circle beside a daily habit to complete it. Tap again to undo a quick completion, or tap the habit title to edit notes and other outcomes.
+- Tap **Net worth** to open Finance. In Insights, tap a daily score bar to edit that day, a longer interval for its scores, or a pillar to open its tracker.
+- Use the Home magnifier for partial matches across programmes. Search results show 40 items per page. Amount privacy hides financial results.
+
 ## Career and learning
 
 Open **More → Career**. Set your role, deadline, weekly minutes, practice target and evidence weights. **How readiness works** shows each contribution. Choose **Roadmap → Build Java backend roadmap** to create 12 editable phases. Finish a prerequisite explicitly to unlock later phases. Link a course to a topic to include its study time. Open a course to add chapters, set playback speeds, resume the next unfinished chapter or keep a certificate on mobile.
@@ -40,7 +46,12 @@ Record skill assessments with evidence, move features and bugs through **Project
 
 ## Backup and recovery
 
-Choose **Create encrypted backup**, use a passphrase of at least 12 characters, and save it separately. Confirm the exported file exists before relying on it. Mobile archives can include receipts, photos and certificates. The total encrypted file must fit within 20 MB. Use **Choose encrypted backup** to decrypt, verify counts and explicitly confirm replacement. There is no passphrase reset. Weekly backup reminders follow the last export request and require task alerts and notification permission. **Check workspace health** checks data relationships and reports missing local files.
+Open **More → Backups & deleted items**. Recovery stays on this device. Save an encrypted export elsewhere before changing phones or uninstalling.
+
+- **Deleted items** can restore one of the last 100 deleted tracker records, tasks, transactions, habits or goals. You keep newer edits. Restore linked parents first. Restored transactions need their bill or schedule match reviewed again.
+- **Preview snapshot** shows the workspace before the first edit of the selected day. The last seven editing days use the time zone in your profile. A full restore replaces your workspace, clears the deleted list and keeps a recovery copy of the previous workspace. Check the preview before confirming.
+
+Choose **Create encrypted backup**, use a passphrase of at least 12 characters, and save it separately. Confirm the exported file exists before relying on it. Mobile archives can include receipts, photos and certificates. The total encrypted file must fit within 64 MB. Use **Choose encrypted backup** to decrypt, verify counts and explicitly confirm replacement. There is no passphrase reset. Weekly backup reminders follow the last export request and require task alerts and notification permission. **Check workspace health** checks data relationships and reports missing local files.
 
 Open **More → Settings → Backup and restore**. Exported JSON is readable and limited to 20 MB. Keep photos and receipts separately if you plan to move devices. The local workspace can reopen beyond the portable limit. Invalid legacy values, including fractional bill amounts in minor units, must be corrected before exporting a validated backup.
 

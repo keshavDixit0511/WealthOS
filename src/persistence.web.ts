@@ -1,3 +1,4 @@
+import { history, protect, type HistoryStore } from './recovery.ts';
 import { readWorkspace, type State } from './domain.ts';
 import {
   pageSize,
@@ -105,9 +106,9 @@ async function readRows(tx: IDBTransaction) {
       const list: Row[] = [];
       let range: IDBKeyRange | undefined;
       for (;;) {
-        const batch: Row[] = await request(store.getAll(range, 256));
+        const batch: Row[] = await request(store.getAll(range, 1024));
         list.push(...batch);
-        if (batch.length < 256) break;
+        if (batch.length < 1024) break;
         range = IDBKeyRange.lowerBound(batch[batch.length - 1].id, true);
       }
       result[table] = list.sort((a, b) => a.position - b.position);
@@ -116,8 +117,8 @@ async function readRows(tx: IDBTransaction) {
   return result;
 }
 
-function apply(tx: IDBTransaction, before: State | null, next: State) {
-  for (const { table, put, remove } of changes(before, next)) {
+function apply(tx: IDBTransaction, patches: ReturnType<typeof changes>) {
+  for (const { table, put, remove } of patches) {
     const store = tx.objectStore(table);
     for (const key of remove) store.delete(key);
     for (const row of put) {
@@ -151,7 +152,7 @@ export async function load() {
     const original = raw === null ? null : readWorkspace(raw);
     const recovery = localStorage.getItem(previous);
     if (recovery !== null) meta.put(recovery, 'previous');
-    if (original) apply(tx, null, original);
+    if (original) apply(tx, changes(null, original));
     meta.put(0, 'revision');
     const state = decode(await readRows(tx));
     if (original) verifyMigration(original, state);
@@ -171,9 +172,11 @@ export async function persist(next: State, mode: WriteMode = 'save') {
   await atomic('readwrite', async (tx) => {
     const meta = tx.objectStore('meta');
     if ((await request(meta.get('revision'))) !== generation) throw new Error(stale);
+    const patches = changes(current, next);
+    await protect(safety(tx), current, patches, mode);
     if (mode === 'erase') meta.delete('previous');
-    else if (mode !== 'save' && current) meta.put(JSON.stringify(current), 'previous');
-    apply(tx, current, next);
+    else if (mode !== 'save' && mode !== 'recover' && current) meta.put(JSON.stringify(current), 'previous');
+    apply(tx, patches);
     meta.put(generation + 1, 'revision');
   });
   current = next;
@@ -188,6 +191,18 @@ export async function readData() {
     return state && JSON.stringify(state);
   });
 }
+function safety(tx: IDBTransaction): HistoryStore {
+  const meta = tx.objectStore('meta');
+  return {
+    get: key => request(meta.get('safety:' + key)),
+    set: async (key, value) => {
+      if (value === undefined) meta.delete('safety:' + key);
+      else meta.put(value, 'safety:' + key);
+    },
+  };
+}
+export const localHistory = () => atomic('readonly', tx => history(safety(tx)));
+export const dailySnapshot = (day: string) => atomic('readonly', tx => safety(tx).get(day));
 export async function listRecovery() {
   const count = await atomic('readonly', (tx) => request(tx.objectStore('meta').count('previous')));
   return count ? [{ id: 1, saved: 'Previous browser workspace' }] : [];

@@ -30,7 +30,7 @@ export const useStore = create<Store>((set, get) => ({
     loading ??= (async () => {
       try {
         const saved = await load();
-        let data = saved ?? validateState(initial());
+        let data = saved ?? validateState(get().data);
         if (!saved) await persist(data);
         if (saved && !data.profile.design) {
           data = {
@@ -57,7 +57,7 @@ export const useStore = create<Store>((set, get) => ({
       if (!get().ready) throw new Error('Storage is unavailable.');
       const before = get().data;
       const candidate = update(before);
-      const next = !mode || mode === 'save' ? validateUpdate(before, candidate) : immutable(validateState(candidate));
+      const next = !mode || mode === 'save' || mode === 'recover' ? validateUpdate(before, candidate) : immutable(validateState(candidate));
       await persist(next, mode);
       set({ data: next });
     });

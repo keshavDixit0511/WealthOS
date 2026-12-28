@@ -1,13 +1,11 @@
-import {PaymentTools} from './financial-tools'
 import {unlink,duplicateCommitment} from './reconcile'
 import {draft,stepsFor} from './productivity'
 import { merchantCategories } from './money';
 import { AttachmentEditor } from './attachment-editor';
-import { deleteAttachment } from './attachments';
-import { useMemo, useState } from 'react';
+import { lazy, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
-  accountSchema, addDays, cashFlow, checkInKinds, checkInSchema, criteria, expenseCategories, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
+  accountSchema, activityKinds, addDays, cashFlow, checkInKinds, checkInSchema, criteria, expenseCategories, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
   officialDay, pillarIds, pillars, recordSchema, results, scorePeriod, scoreSchema, scoreValue, statuses, planOccurrences, taskSchema, taskStatus, actionableTask, todayKey, transactionTypes, txSchema, uid,
   unitScale, amountMinor, validateRecordMoney, validateTransaction, type CheckInKind, type Goal, type Habit, type RecordItem, type Score, type Task, type Tx,
 } from './domain';
@@ -17,6 +15,7 @@ import { useData, useStore } from './store';
 import { displayTime, usePlanner } from './planner';
 import { Badge, Button, Card, Field, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
 
+const PaymentTools = lazy(() => import('./financial-tools').then(m => ({ default: m.PaymentTools })));
 const note = (key = 'notes', label = 'Notes') => input(key, label, { multiline: true });
 const date = (key = 'day', label = 'Date (YYYY-MM-DD)') => input(key, label, { placeholder: 'YYYY-MM-DD' });
 const num = (key: string, label?: string) => input(key, label, { numeric: true });
@@ -39,7 +38,9 @@ export function useActions() {
     habitLog: (habit: Habit, day: string) => show(habit.title, <HabitLogEditor habit={habit} day={day} />),
     score: (day: string) => show('Daily performance', <ScoreEditor day={day} />),
     checkIn: (day: string, kind: CheckInKind) => show(kind, <CheckInEditor day={day} kind={kind} />),
-    record: (kind: ModuleKey, existing?: RecordItem, prefill?: Record<string, string>) => show(existing ? 'Edit ' + existing.title : modules[kind].name, <RecordEditor kind={kind} existing={existing} prefill={prefill} />),
+    record: (kind: ModuleKey, existing?: RecordItem, prefill?: Record<string, string>) => show(existing ? 'Edit ' + existing.title : modules[kind].name, <RecordEditor kind={kind} existing={existing} prefill={prefill} quick={!existing && !prefill && Object.values(activityKinds).some(k => kind === k)} />),
+    expense: () => show('Log expense', <TransactionEditor initialType="Expense" quick />),
+    study: () => show('Log study', <RecordEditor kind="study" quick />),
     quick: () => show('Log something', <QuickAdd />),
   }),[show]);
 }
@@ -124,11 +125,7 @@ function TransactionEditor({ initialType, existing, target, quick = false }: { t
         if (gap && tx.type==='Card repayment' && values.override!=='Yes') throw new Error('This card payment leaves a shortfall of '+formatMoney(gap,state.currency)+' against reserves and essential payments. Review or explicitly allow it.');
         return { ...state, transactions: existing ? replace(state.transactions, tx) : [...state.transactions, tx] };
       })}
-      remove={existing ? async () => {
-        const name = useStore.getState().data.transactions.find(row => row.id === existing.id)?.attachment;
-        await save(state=>unlink(state,existing.id,true));
-        if (name) deleteAttachment(name);
-      } : undefined}>
+      remove={existing ? () => save(state=>unlink(state,existing.id,true)) : undefined}>
       {kind === 'Debt repayment' && <Txt variant="small" color={c.sub}>The protected reserve and unpaid essential bills are checked before saving.</Txt>}
     </Form>
   </>;
@@ -307,11 +304,7 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
       if (kind === 'businessMoney') record.parent = raw.Type === 'Revenue' ? invoices[choices.indexOf(values.invoice)]?.id : undefined;
       return { ...state, records: replace(state.records, record) };
     })}
-    remove={existing ? async () => {
-      const photo = useStore.getState().data.records.find(row => row.id === existing.id)?.fields['Local photo'];
-      await save(state => ({ ...state, records: state.records.filter(row => row.id !== existing.id) }));
-      if (photo) deleteAttachment(photo);
-    } : undefined}>
+    remove={existing ? () => save(state => ({ ...state, records: state.records.filter(row => row.id !== existing.id) })) : undefined}>
     {quick && <Button label={expanded ? 'Fewer details' : 'More details'} mode="text" onPress={() => setExpanded(!expanded)} />}
     {kind === 'measurements' && existing && <MeasurementAttachment id={existing.id} />}
   </Form>;
@@ -332,10 +325,10 @@ function QuickAdd() {
   const [all, setAll] = useState(false);
   const tasks = planOccurrences(data, day).filter(({ task, original }) => actionableTask(taskStatus(data, task, original)));
   const rows: { title: string; icon: IconName; callback: () => void }[] = [
-    { title: 'Expense', icon: 'arrow-up-outline', callback: () => show('Log expense', <TransactionEditor initialType="Expense" quick />) },
-    { title: 'Study session', icon: 'book-outline', callback: () => show('Log study', <RecordEditor kind="study" quick />) },
+    { title: 'Expense', icon: 'arrow-up-outline', callback: actions.expense },
+    { title: 'Study session', icon: 'book-outline', callback: actions.study },
     { title: 'Workout', icon: 'barbell-outline', callback: () => show('Log workout', <RecordEditor kind="workoutSessions" quick />) },
-    { title: 'Income', icon: 'arrow-down-outline', callback: () => actions.transaction('Income') },
+    { title: 'Income', icon: 'arrow-down-outline', callback: () => show('Log income', <TransactionEditor initialType="Income" quick />) },
     { title: 'Task', icon: 'calendar-outline', callback: () => actions.task(day) },
     { title: 'Meal', icon: 'nutrition-outline', callback: () => actions.record('meals') },
     { title: 'Business activity', icon: 'rocket-outline', callback: () => actions.record('experiments') },

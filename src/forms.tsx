@@ -1,7 +1,7 @@
 import { Calendar } from './dashboard';
 import { addDays, clockTime, labelDate, minuteIndex, todayKey, validDay } from './domain';
 import { useStore } from './store';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { Suspense, createContext, useContext, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { View } from 'react-native';
 import { z } from 'zod';
@@ -20,7 +20,7 @@ export function DialogProvider({ children, locked }: { children: ReactNode; lock
       {children}
       {!locked && dialog && (
         <Sheet key={dialog.title} title={dialog.title} close={close}>
-          {dialog.content}
+          <Suspense fallback={<Txt>Loading…</Txt>}>{dialog.content}</Suspense>
         </Sheet>
       )}
     </DialogContext.Provider>

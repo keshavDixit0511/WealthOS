@@ -14,6 +14,14 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.0.0 performance and recovery
+
+- **Startup and search**. Storage initialization starts before the first render. SQLite opens and migrates in one transaction. IndexedDB and SQLite fetch up to 1,024 rows per batch. Backup tools load on demand. Global search caches a substring index per immutable collection and pages the results.
+- **Data protection**. Encrypted files support 64 MB including encoding overhead. A 62,999,299-byte synthetic archive restored in Node with its attachment intact. JSON retains its 20 MB limit. The first edit of each local day captures a snapshot. Seven editing days and 100 deleted items are retained on the device.
+- **Navigation**. Home offers direct entry for tasks, study and expenses, a habit toggle and a link to Finance. Score bars and pillar rows open details. More links directly to backup and recovery.
+- **Upgrade checks**. SQLite and IndexedDB workspaces created with v1.9 code retained 10,000 synthetic transactions through upgrade, save and reload. SQLite batch reads dropped from 57 to 27. The local Node search benchmark measured 53 ms for index construction and first lookup and a median of 0.058 ms for subsequent specific queries. These figures exclude phone storage and rendering.
+- **Verification**. 79 automated tests and seven browser workflows passed. The Android preview retains the v1.9 package and signing certificate. No USB phone was available to check the in-place installation, widget display or notification delivery. The [device checks](TEST_PLAN.md) cover these steps.
+
 ## v1.9.0 accuracy fixes
 
 - Planner reports count each occurrence on its current date. Move events retain the original duration.

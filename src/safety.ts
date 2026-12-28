@@ -107,12 +107,12 @@ export function backupSummary(data: State) {
       data.records.filter((r) => r.attachment).length,
   };
 }
-export function verifiedBackup(data: State) {
-  const portable = portableData(data);
+export function verifiedBackup(data: State, limit = 20_000_000, includeFiles = false) {
+  const portable = includeFiles ? data : portableData(data);
   const raw = JSON.stringify(portable);
-  if (new TextEncoder().encode(raw).length > 20_000_000)
-    throw new Error('Too large for a 20 MB portable backup. Your local data is unchanged.');
-  const parsed = parseBackup(raw);
+  if (new TextEncoder().encode(raw).length > limit)
+    throw new Error('Data exceeds ' + limit / 1e6 + ' MB. Your local data is unchanged.');
+  const parsed = parseBackup(raw, limit);
   if (
     JSON.stringify(backupSummary(parsed)) !== JSON.stringify(backupSummary(portable)) ||
     JSON.stringify(balances(parsed)) !== JSON.stringify(balances(portable))
@@ -120,4 +120,13 @@ export function verifiedBackup(data: State) {
     throw new Error('Backup verification failed. Check account balances and records.');
   }
   return raw;
+}
+
+export function names(s: State) {
+  return new Set(
+    [
+      ...s.transactions.map((t) => t.attachment),
+      ...s.records.flatMap((r) => [r.attachment, r.fields['Local photo']]),
+    ].filter((x): x is string => !!x),
+  );
 }
