@@ -1,22 +1,22 @@
 # WEALTH OS Android downloads
 
-[Download v1.9.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v1.9.0-android.apk) · [Previous v1.8.0 preview](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.8.0-preview.1)
+[Download v2.0.0 (APK)](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v2.0.0-android.apk) · [Previous v1.9.0 preview](https://github.com/keshavDixit0511/WealthOS/releases/tag/v1.9.0-preview.1)
 
-## Updating from v1.5 through v1.8
+## Updating from v1.9
 
-Export a backup under **More → Settings → Backup and restore**. Open the APK and tap **Update**. Keep your current preview installed. The v1.2 app stays separate.
+Export a backup in **More → Settings → Backup and restore** and keep it somewhere safe. Open the APK and tap **Update**. Keep the existing preview installed to preserve its local data.
 
-The v1.9 preview supports ARM64 and x86-64. Its package and signing certificate match v1.8.
+This Android preview supports ARM64 and x86-64. Its package and signing certificate match v1.9. The original v1.2 installation stays separate.
 
-## Fixes
+## What's new
 
-- Moved tasks count once on their current date. The original schedule stays in the move history.
-- Savings forecasts use the actual final EMI, including interest.
-- DSA reports credit the first solve. Matching practice and study time counts once. Choose **Separate** for distinct sessions of the same duration.
-- Link verified revenue to an invoice to record a partial or full payment. Weekly work time includes experiments and business sessions.
+- Search across programmes with an on-demand index and paged results. Startup uses fewer database reads.
+- Export encrypted backups up to 64 MB. Plain JSON exports retain the 20 MB limit.
+- Open **More → Backups & deleted items** to preview snapshots from the last seven editing days or restore individual items from the last 100 deletions. Local recovery stays on your device.
+- Use Home shortcuts for tasks, study and expenses. Check off habits directly and tap score bars or pillars in Insights for details.
 
-All 72 tests and six browser suites passed. Installation on a physical Android device remains untested.
+All 79 automated tests and seven browser workflows passed. Upgrades from v1.9 were checked with 10,000 synthetic transactions in SQLite and IndexedDB. Installation, widget display and notification delivery still need verification on a physical Android phone.
 
-[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/2df91015878adfdf40ec551fb85c02e8ce1c90b1)
+[Source commit](https://github.com/keshavDixit0511/WealthOS/commit/f5d663b1f947efeb2dbaa6a84d5e011f9942ab57)
 
-APK SHA-256 `9c33d044508549a88af818bd95c2a2632c5fa9106f19b955bfac90ed9e2a2cbd`
+APK SHA-256 `ca0c46e7bad9d276d197fdfaff7679306aa442f8600994d8aa6c3a99ebeacf0b`
