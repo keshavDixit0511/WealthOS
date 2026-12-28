@@ -11,7 +11,6 @@ import {
 } from './domain.ts';
 import { type ModuleKey, validateFields } from './catalog.ts';
 import { draft } from './productivity.ts';
-import { isLearning } from './review.ts';
 export const phases = [
   'Core Java and OOP',
   'Collections, streams and generics',
@@ -50,6 +49,34 @@ export function addRoadmap(s: State, start: string) {
   return { ...s, records: [...s.records, ...topics] };
 }
 export const minutes = (r: R) => Number(r.fields.Minutes) || 0;
+const success = (r: R) => r.fields.Result === 'Independent' && +r.fields.Confidence >= 3;
+export function solvedCount(rows: R[], start: string, end: string) {
+  const first = new Map<string, string>();
+  for (const r of rows)
+    if (r.kind === 'attempt' && r.parent && success(r) && (!first.has(r.parent) || r.day < first.get(r.parent)!))
+      first.set(r.parent, r.day);
+  return rows.filter((r) => {
+    if (r.kind !== 'dsa') return false;
+    const attempt = first.get(r.id), manual = r.fields['Solved on'];
+    const day = attempt && (!manual || attempt < manual) ? attempt : manual || (r.fields.Status === 'Solved' && r.day);
+    return day && day >= start && day <= end;
+  }).length;
+}
+export function learningEntries(rows: R[]) {
+  const learning = rows.filter((r) => ['study', 'dsa', 'attempt', 'round', 'assessment'].includes(r.kind) && minutes(r));
+  // Match one practice log per study session, never two attempts to each other.
+  const key = (r: R) => [r.programme, r.parent || r.id, r.day, minutes(r)].join('|');
+  const logged = new Map<string, number>();
+  for (const r of learning)
+    if (r.kind === 'study' && r.parent) logged.set(key(r), (logged.get(key(r)) ?? 0) + 1);
+  const entries = learning.filter((r) => {
+    if (r.kind !== 'attempt' || r.fields.Time === 'Separate') return true;
+    const k = key(r), n = logged.get(k) ?? 0;
+    logged.set(k, n - 1);
+    return n <= 0;
+  });
+  return entries.filter((r) => r.kind !== 'dsa' || !logged.has(key(r)));
+}
 export const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 export const percent = (n: number, total: number) => (total ? Math.min(100, Math.round((100 * n) / total)) : 0);
 export const fieldDue = (r: R) =>
@@ -90,6 +117,11 @@ export function saveLearning(s: State, item: R): State {
   for (const k of ['Deadline', 'Next date', 'Revision date', 'Follow-up date'])
     if (f[k] && !validDay(f[k])) throw new Error(k + ' needs YYYY-MM-DD.');
   validateFields(r.kind as ModuleKey, f);
+  if (r.kind === 'dsa') {
+    const old = s.records.find((x) => x.id === r.id);
+    if (f.Status === 'Solved' && old?.fields.Status !== 'Solved') f['Solved on'] = old ? todayKey(s.profile.zone) : r.day;
+    if (f.Status !== 'Solved') delete f['Solved on'];
+  }
   if (r.kind === 'topic') {
     const pending = [...(r.links ?? [])],
       seen = new Set<string>();
@@ -113,7 +145,7 @@ export function saveLearning(s: State, item: R): State {
       throw new Error('Record minutes, result and confidence from 1 to 5.');
     const prev = children(s, parent.id).filter((x) => x.kind === 'attempt');
     if (prev.some((x) => x.day > r.day)) throw new Error('Log attempts in chronological order.');
-    const passed = f.Result === 'Independent' && n >= 3;
+    const passed = success(r);
     const level = passed ? Math.min(6, Math.max(0, Math.floor(Number(parent.fields.Level) || 0)) + 1) : 0;
     const due = addDays(r.day, level ? intervals[level - 1] : 1);
     f.Review = prev.length ? 'Yes' : 'No';
@@ -215,7 +247,7 @@ export function learningProgress(s: State, r: R) {
       if (c.kind === 'chapter' || c.kind === 'ticket') for (const l of children(s, c.id)) entries.set(l.id, l);
     }
   }
-  const actual = [...entries.values()].reduce((n, x) => n + minutes(x), 0);
+  const actual = learningEntries([...entries.values()]).reduce((n, x) => n + minutes(x), 0);
   const done = units.filter(
     (x) =>
       x.fields.Status === 'Completed' ||
@@ -252,10 +284,10 @@ export function careerStats(s: State, day = todayKey(s.profile.zone)) {
     projects = of('projects'),
     courses = of('courses'),
     jobs = of('applications');
-  const solved = dsa.filter((x) => x.fields.Status === 'Solved').length;
+  const solved = solvedCount(rows, '', day);
   const target = Number(f['DSA target']) || 150;
   const week = Number(f['Weekly minutes']) || 600;
-  const learning = rows.filter((x) => isLearning(x.kind) && x.day <= day);
+  const learning = learningEntries(rows.filter((x) => x.day <= day));
   const recent = learning.filter((x) => x.day >= addDays(day, -6)).reduce((a, b) => a + minutes(b), 0);
   const due = rows
     .filter((r) => validDay(fieldDue(r)) && fieldDue(r) <= day)
@@ -302,14 +334,13 @@ export function careerStats(s: State, day = todayKey(s.profile.zone)) {
   };
 }
 export function practiceStats(s: State, day: string) {
-  const { attempts, dsa } = careerStats(s, day);
+  const { attempts, dsa, learning } = careerStats(s, day);
   const problems = new Set(dsa.map((x) => x.id));
   const logs = attempts.filter((r) => problems.has(r.parent!));
-  const success = (r: R) => r.fields.Result === 'Independent' && +r.fields.Confidence >= 3;
   const first = logs.filter((x) => x.fields.Review === 'No'),
     repeat = logs.filter((x) => x.fields.Review === 'Yes');
   const dates = new Map<string, number>();
-  for (const a of [...logs, ...dsa.filter((r) => minutes(r) > 0)]) dates.set(a.day, (dates.get(a.day) ?? 0) + 1);
+  for (const a of [...logs, ...learning.filter((r) => r.kind === 'dsa')]) dates.set(a.day, (dates.get(a.day) ?? 0) + 1);
   let best = 0,
     current = 0,
     last = '';

@@ -10,11 +10,15 @@
 
 Course CSVs need a `title` header. Other columns correspond to the course form labels. Statement CSVs use `date,title,type,amount,from,to,category,reference`. Use exact account names and in-app transaction types, positive amounts in major currency units, and dates in `YYYY-MM-DD`. Where the bank supplies a stable reference, retain it for duplicate detection.
 
-## Career and learning in v1.8
+## Business ledger
+
+In **Track → Business → Business ledger**, save an invoice. For each payment, add or edit a **Revenue** entry, select the invoice under **Invoice payment**, and mark it **Verified** when received. If you already recorded the revenue, edit that entry to prevent double counting. The ledger shows the remaining balance. Change the selection to **None** to unlink a payment.
+
+## Career and learning
 
 Open **More → Career**. Set your role, deadline, weekly minutes, practice target and evidence weights. **How readiness works** shows each contribution. Choose **Roadmap → Build Java backend roadmap** to create 12 editable phases. Finish a prerequisite explicitly to unlock later phases. Link a course to a topic to include its study time. Open a course to add chapters, set playback speeds, resume the next unfinished chapter or keep a certificate on mobile.
 
-In **DSA**, add a problem and open **Log attempt**. An independent solution with confidence of at least 3 out of 5 advances the next review through 1, 3, 7, 14, 30 and 60 days. Other outcomes return tomorrow. Use **Add to plan** to schedule a review. Enter only additional practice minutes if a timer already recorded part of the session. **Interviews** uses the same process for mock questions.
+In **DSA**, add a problem and open **Log attempt**. An independent solution with confidence of at least 3 out of 5 advances the next review through 1, 3, 7, 14, 30 and 60 days. Other outcomes return tomorrow. Use **Add to plan** to schedule a review. Reports count the first solve once. **Match logged time** counts matching practice and study minutes once for the same problem and date. Choose **Separate** for another session of the same length. For partial overlap, enter only the extra minutes and choose **Separate**. **Interviews** uses the same process for mock questions.
 
 Record skill assessments with evidence, move features and bugs through **Project board**, or add rounds to an application. **Jobs → Offer weights** lets you distribute 100 points over the five ratings. **Compare offers** includes offers and accepted roles.
 

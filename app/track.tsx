@@ -9,7 +9,7 @@ import { Pressable, View } from 'react-native';
 import { useActions } from '../src/actions';
 import { moduleKeys, modules, offerFactors, offerWeights, opportunityFactors, validateFields, weighted, type ModuleKey } from '../src/catalog';
 import { Finance, GoalCard, Ledger } from '../src/finance';
-import { addDays, amountMinor, formatMoney, pillarIds, pillars, todayKey, uid, unitScale, type Pillar, type RecordItem } from '../src/domain';
+import { addDays, amountMinor, businessLedger, formatMoney, pillarIds, pillars, todayKey, uid, unitScale, type Pillar, type RecordItem } from '../src/domain';
 import { importFile } from '../src/files';
 import { parseCsv } from '../src/transfer';
 import { Form, input, useDialog, Run } from '../src/forms';
@@ -69,7 +69,8 @@ function RecordList({ module, close, heading }: { module: ModuleKey; close: () =
   const [search, set] = useState('');
   const [status, setStatus] = useState('All');
   const options = module === 'dsa' ? ['All', 'Planned', 'Attempted', 'Solved', 'Revision due'] : ['All'];
-  const data = useData('profile', 'active', 'records', 'businessPlan','prefs');
+  const data = useData('profile', 'active', 'records', 'businessPlan','prefs','currency');
+  const due = useMemo(() => module === 'businessMoney' ? businessLedger(data.records, data.currency).due : undefined, [module,data.records,data.currency]);
   const actions = useActions();
   const { show } = useDialog();
   const today = todayKey(data.profile.zone);
@@ -97,6 +98,8 @@ function RecordList({ module, close, heading }: { module: ModuleKey; close: () =
   </>} empty={<Empty title="No matching records" body="Add an entry to start tracking progress." />} render={row=>{
       if (module==='skills') return <Row title={row.title} onPress={()=>pillarDetail(row)}
         end={<Txt>{row.fields.Baseline || '—'} / {row.fields.Current || '—'} / {row.fields.Target || '—'}</Txt>}/>;
+      const remaining = due?.get(row.id);
+      if (remaining !== undefined) return <Row title={row.title} body={!Number(row.fields.Amount) ? 'Invoice · Amount missing' : remaining ? 'Invoice · '+(data.prefs?.privacy ? '••••' : formatMoney(remaining,data.currency))+' due' : 'Invoice · Paid'} onPress={() => pillarDetail(row)} />;
       const primary = row.fields.Status || row.fields.Stage || row.fields.Topic || row.fields['Muscle group'] || row.fields.State || row.day;
       const score = module === 'opportunities' ? weighted(opportunityFactors.map(factor => row.fields[factor]), data.businessPlan.weights) :
         module === 'applications' ? weighted(offerFactors.map(factor => row.fields[factor]), data.prefs?.offerWeights??offerWeights) : null;
@@ -138,26 +141,27 @@ function BusinessSummary() {
   const today = todayKey(data.profile.zone);
   const { show } = useDialog();
   const plan = data.businessPlan;
-  const major = unitScale(data.currency);
   const money = (value: number) => data.prefs?.privacy?"••••":formatMoney(value, data.currency);
-  const minor = (value: string) => Math.round(Number(value || 0) * major);
-  const rows = data.records.filter(row => row.programme === data.active && row.kind === 'businessMoney');
-  const total = (type: string) => rows.filter(row => row.fields.Type === type && (type !== 'Revenue' || row.fields.Verification === 'Verified')).reduce((sum, row) => sum + minor(row.fields.Amount), 0);
-  const experiments = data.records.filter(row => row.programme === data.active && row.kind === 'experiments');
+  const minor = (value: string) => amountMinor(value?.trim() || '0', data.currency);
+  const rows = data.records.filter(row => row.programme === data.active);
+  const {revenue, expenses, outstanding, unverified} = businessLedger(rows, data.currency);
+  const experiments = rows.filter(row => row.kind === 'experiments');
   const spent = experiments.reduce((sum, row) => sum + minor(row.fields.Cost), 0);
   const recovered = experiments.reduce((sum, row) => sum + minor(row.fields['Realised revenue']), 0);
-  const weekly = experiments.filter(row => row.day >= addDays(today, -6) && row.day <= today).reduce((sum, row) => sum + (Number(row.fields.Minutes) || 0), 0);
+  const start = addDays(today, -6);
+  const weekly = rows.filter(row => ['experiments','businessSessions'].includes(row.kind) && row.day >= start && row.day <= today).reduce((sum, row) => sum + (Number(row.fields.Minutes) || 0), 0);
   const { c } = useTheme();
   return <Card>
     <Section title="Business performance" action={<Button label="Edit limits" mode="text" onPress={() => show('Business assumptions', <BusinessSettings />)} />} />
-    <Row title="Verified revenue" end={<Txt>{money(total('Revenue'))}</Txt>} /><Row title="Recorded expenses" end={<Txt>{money(total('Expense'))}</Txt>} />
-    <Row title="Net profit" end={<Txt>{money(total('Revenue') - total('Expense'))}</Txt>} /><Row title="Open invoices" end={<Txt>{money(total('Invoice'))}</Txt>} />
+    <Row title="Verified revenue" end={<Txt>{money(revenue)}</Txt>} /><Row title="Recorded expenses" end={<Txt>{money(expenses)}</Txt>} />
+    <Row title="Net profit" end={<Txt>{money(revenue - expenses)}</Txt>} /><Row title="Open invoices" end={<Txt>{money(outstanding)}</Txt>} />
+    <Row title="Work · last 7 days" body={weekly+' / '+plan.weeklyMinutes+' min'} />
     {((plan.capital > 0 && spent > plan.capital) || (plan.lossLimit > 0 && (spent - recovered) >= plan.lossLimit * 0.8) ||
-      weekly > plan.weeklyMinutes || rows.some(row => row.fields.Type === 'Revenue' && row.fields.Verification !== 'Verified')) &&
+      weekly > plan.weeklyMinutes || unverified) &&
       <Txt variant="small" color={c.bad}>{[plan.capital > 0 && spent > plan.capital && 'Experiment spend exceeds your available startup capital.',
         plan.lossLimit > 0 && (spent - recovered) >= plan.lossLimit * 0.8 && 'Experiment losses approach or exceed your limit.',
         weekly > plan.weeklyMinutes && 'Business activity exceeds your seven-day time limit.',
-        rows.some(row => row.fields.Type === 'Revenue' && row.fields.Verification !== 'Verified') && 'Unverified revenue is excluded from realised results.'].filter(Boolean).join(' ')}</Txt>}
+        unverified && 'Unverified revenue is excluded from realised results.'].filter(Boolean).join(' ')}</Txt>}
   </Card>;
 }
 function BusinessSettings() {

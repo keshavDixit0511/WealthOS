@@ -16,5 +16,5 @@
 
 - Reconciliation compares manually entered statement balances with posted transactions. It never adjusts ledger balances. Salary and EMI estimates assume fixed monthly costs and rates, with a 600-month calculation limit. Subscription estimates assume a full year of renewals.
 - A widget snapshot contains counts and the programme day. Android controls refresh timing. The app disables snapshots with app lock or privacy mode. Add the widget using the Android launcher after enabling it in Daily preferences.
-- Learning readiness uses the selected weights and logged evidence. It cannot predict a hiring outcome. Study time rolls up from linked activities. Logging the same minutes again as a new practice attempt counts them again.
+- Learning readiness uses the selected weights and logged evidence. It cannot predict a hiring outcome. Time matching requires the same linked problem, date and duration. Older solved problems without a dated successful attempt use the problem date.
 - An automated Pomodoro sequence requires timely timer updates. Returning long after a break ends stops the sequence to avoid crediting unattended work. Legacy focus sessions without an unambiguous activity link support session-only correction.

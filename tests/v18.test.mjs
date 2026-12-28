@@ -202,7 +202,8 @@ test('Moving an end-timed task keeps planned history and undo removes displaceme
   s.tasks = [t];
   const next = addDays(day, 1);
   const moved = movePlannedTask(s, t.id, day, day, next, false, '');
-  assert.equal(dayReport(moved, day).planned, 70);
+  assert.equal(moved.events.at(-1).planned, 70);
+  assert.equal(dayReport(moved, day).planned, 0);
   assert.equal(dayReport(moved, day).movedOut, 1);
   assert.equal(dayReport(moved, next).planned, 70);
   const restored = movePlannedTask(moved, t.id, day, next, day, true, t.time);

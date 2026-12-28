@@ -1,4 +1,5 @@
-import { activityKinds, addDays, span, pillarIds, taskStatus, weekday, type State, type Pillar } from './domain.ts';
+import { learningEntries, minutes as duration } from './learning.ts';
+import { activityKinds, addDays, plannedMinutes, pillarIds, taskStatus, weekday, type State, type Pillar } from './domain.ts';
 import { capacity, recoveryMoves } from './productivity.ts';
 const indexed = new WeakMap<object, Map<string, unknown[]>>();
 function onDay<T extends { day: string }>(rows: T[], day: string): T[] {
@@ -15,30 +16,25 @@ function onDay<T extends { day: string }>(rows: T[], day: string): T[] {
   }
   return (map.get(day) ?? []) as T[];
 }
-export const isLearning = (kind: string) => ['study', 'dsa', 'attempt', 'round', 'assessment'].includes(kind);
 function calculateDay(s: State, day: string) {
   const plan = capacity(s, day);
-  const displaced = new Map<string, { minutes: number; timed: boolean }>();
+  const displaced = new Set<string>();
   for (const e of s.events) {
     if (e.programme !== s.active || !['Move', 'Undo'].includes(e.action)) continue;
     const key = e.task + ':' + e.original;
     if (e.from.slice(0, 10) === day && e.to.slice(0, 10) !== day)
-      displaced.set(key, { minutes: e.planned ?? 0, timed: e.timed ?? !!e.from.trim().slice(10) });
+      displaced.add(key);
     if (e.to.slice(0, 10) === day) displaced.delete(key);
   }
-  const moved = [...displaced.values()];
   const done = plan.rows.filter((r) => taskStatus(s, r.task, r.original) === 'Completed');
   const sessions = onDay(s.sessions, day).filter((x) => x.programme === s.active);
   const events = onDay(s.events, day).filter((x) => x.programme === s.active);
   const records = onDay(s.records, day).filter((r) => r.programme === s.active);
   const minutes = Object.fromEntries(pillarIds.map((p) => [p, 0])) as Record<Pillar, number>;
-  let actual = 0;
+  minutes.career = learningEntries(records).reduce((n, r) => n + duration(r), 0);
   for (const r of records) {
-    const pillar = isLearning(r.kind) ? 'career' : pillarIds.find((p) => activityKinds[p] === r.kind);
-    if (!pillar) continue;
-    const n = Number(r.fields.Minutes) || 0;
-    minutes[pillar] += n;
-    actual += n;
+    const pillar = r.kind === 'experiments' ? 'business' : pillarIds.find((p) => activityKinds[p] === r.kind);
+    if (pillar && pillar !== 'career') minutes[pillar] += duration(r);
   }
   const logs = new Map(onDay(s.habitLogs, day).map((x) => [x.habit, x.status]));
   const habits = s.habits.filter(
@@ -51,18 +47,16 @@ function calculateDay(s: State, day: string) {
   return {
     day,
     done: done.length,
-    total: plan.rows.length + moved.length,
-    movedOut: moved.length,
-    planned:
-      moved.reduce((a, b) => a + b.minutes, 0) +
-      plan.rows.reduce((a, x) => a + (x.task.end ? span(x.task) : x.task.minutes), 0),
-    actual,
+    total: plan.rows.length,
+    movedOut: displaced.size,
+    planned: plan.rows.reduce((n, r) => n + plannedMinutes(r.task), 0),
+    actual: Object.values(minutes).reduce((a, b) => a + b, 0),
     minutes,
     overload: plan.used > plan.limit,
     focus: sessions.reduce((a, t) => a + t.minutes, 0),
     sessions,
     events,
-    scheduled: moved.filter((x) => x.timed).length + plan.rows.filter((r) => r.task.time).length,
+    scheduled: plan.rows.filter((r) => r.task.time).length,
     adherent: done.filter((r) => r.task.time && r.date === r.original && !r.task.slots?.[r.original]).length,
     habits: habits.length,
     kept: habits.filter((h) => logs.get(h.id) === 'Complete').length,

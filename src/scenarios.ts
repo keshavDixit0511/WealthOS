@@ -24,16 +24,17 @@ export function simulate(
   const takeHome = gross - deductions,
     surplus = takeHome - living - investment;
   const loan = amortize(debt, apr, payment);
-  let savings = 0,
+  let free = 0,
+    savings = 0,
     emergencyMonth = emergency ? null : 0,
     goalMonth = goal ? null : 0;
   for (let i = 1; i <= 600; i++) {
     const row = loan.rows[i - 1];
     savings += surplus - (row ? row.interest + row.principal : loan.months === null ? payment : 0);
+    if (i === 1) free = savings;
     if (savings >= emergency && emergencyMonth === null) emergencyMonth = i;
     if (savings >= emergency + goal && goalMonth === null) goalMonth = i;
   }
-  const free = surplus - (debt ? payment : 0);
   return {
     takeHome,
     free,

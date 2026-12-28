@@ -1,6 +1,6 @@
 import {Pressable, View } from 'react-native'
 import {plannedMinutes} from '../src/domain'
-import {isLearning} from '../src/review'
+import {learningEntries, minutes as duration, solvedCount} from '../src/learning'
 import {Weekly} from '../src/weekly'
 import { Switch } from '../src/dashboard';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -26,8 +26,8 @@ export default function Insights() {
   const {records: entries,active} = data;
   const thisWeek = useMemo(()=>Array.from({ length: 7 }, (_, i) => {
     const date = addDays(start, i);
-    const records = entries.filter(row => row.programme === active && isLearning(row.kind) && row.day === date);
-    return { date, minutes: records.length ? records.reduce((sum, row) => sum + (Number(row.fields.Minutes) || 0), 0) : null };
+    const records = learningEntries(entries.filter(row => row.programme === active && row.day === date));
+    return { date, records, minutes: records.length ? records.reduce((sum, row) => sum + duration(row), 0) : null };
   }),[active,entries,start]);
   const max = Math.max(1, ...thisWeek.map(row => row.minutes ?? 0));
   const recent = useMemo(()=>entries.filter(row => row.programme === active && row.day <= day && Object.values(activityKinds).some(kind => kind === row.kind))
@@ -40,7 +40,7 @@ export default function Insights() {
       <Section title="Study time" />
       <Txt variant="small" color={c.sub}>This week · {thisWeek.reduce((sum, row) => sum + (row.minutes ?? 0), 0)} min logged</Txt>
       <View style={{ flexDirection: 'row', gap: 4, paddingTop: 5 }}>
-        {thisWeek.map(({ date, minutes }) => <Pressable key={date} accessibilityRole="button" onPress={()=>dialog.show(labelDate(date),<><Txt>{minutes??0} learning minutes</Txt>{entries.filter(x=>x.programme===active&&isLearning(x.kind)&&x.day===date).map(x=><Row key={x.id} title={x.title} body={(x.fields.Minutes||0)+' min · '+x.kind}/>)}</>)} accessibilityLabel={labelDate(date) + ', ' + (minutes === null ? 'no study logged' : minutes + ' minutes')}
+        {thisWeek.map(({ date, minutes, records }) => <Pressable key={date} accessibilityRole="button" onPress={()=>dialog.show(labelDate(date),<><Txt>{minutes??0} learning minutes</Txt>{records.map(x=><Row key={x.id} title={x.title} body={(x.fields.Minutes||0)+' min · '+x.kind}/>)}</>)} accessibilityLabel={labelDate(date) + ', ' + (minutes === null ? 'no study logged' : minutes + ' minutes')}
           style={{ flex: 1, alignItems: 'center', gap: 4 }}>
           <View style={{ height: 62, width: '72%', justifyContent: 'flex-end' }}>
             <View style={{ height: Math.max(2, Math.round(62 * ((minutes ?? 0) / max))), backgroundColor: minutes ? c.gold : c.line, borderRadius: 5 }} />
@@ -98,12 +98,14 @@ function ProgrammeReports({ close }: { close: () => void }) {
   });
   const missed = scores.flatMap(row => row.components.filter(item => (!pillar || item.pillar === pillar) && item.status === 'Missed').map(item => item.label));
   const frequency = missed.reduce<Record<string, number>>((result, item) => ({ ...result, [item]: (result[item] ?? 0) + 1 }), {});
-  const records = (kind: string) => data.records.filter(row => row.programme === data.active && row.kind === kind && row.day >= start && row.day <= today);
+  const active = data.records.filter(row => row.programme === data.active);
+  const rangeRows = active.filter(row => row.day >= start && row.day <= today);
+  const records = (kind: string) => rangeRows.filter(row => row.kind === kind);
   const sum = (kind: string, field: string) => records(kind).reduce((current, row) => current + (Number(row.fields[field]) || 0), 0);
   const snapshots = worthHistory(data,today,days);
   const summary = [
-    ['Career learning', ['study','dsa','attempt','round','assessment'].reduce((a,k)=>a+sum(k,'Minutes'),0) + ' min'],
-    ['DSA solved', records('dsa').filter(row => row.fields.Status === 'Solved').length + ' problems'],
+    ['Career learning', learningEntries(rangeRows).reduce((n,r)=>n+duration(r),0) + ' min'],
+    ['DSA solved', solvedCount(active, start, today) + ' problems'],
     ['Workout sessions', records('workoutSessions').length + ' sessions'],
     ['Workout set logs', records('workouts').length + ' entries'],
     ['Protein logged', sum('meals', 'Protein (g)') + ' g'],

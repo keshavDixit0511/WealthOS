@@ -1245,9 +1245,14 @@ function checkRelations(value: State, before?: State) {
     )
       throw new Error('Check the accounts linked to schedules, cards, debts and investments.');
   }
-  if (value.records !== before?.records)
-    for (const r of value.records)
-      if (r.kind === 'bills' && r.fields['Paid (minor units)']) validateRecordMoney('bills', r.fields, value.currency);
+  if (value.records !== before?.records || value.currency !== before.currency) {
+    businessLedger(value.records, value.currency);
+    for (const r of value.records) {
+      if ((r.kind === 'bills' && r.fields['Paid (minor units)']) || r.kind === 'experiments')
+        validateRecordMoney(r.kind, r.fields, value.currency);
+      if (r.kind === 'dsa' && r.fields['Solved on'] && !validDay(r.fields['Solved on'])) throw Error('Invalid solve date.');
+    }
+  }
   if (value.tasks !== before?.tasks || value.goals !== before?.goals) {
     const goals = new Map(value.goals.map((x) => [x.id, x.programme]));
     for (const task of value.tasks)
@@ -1445,6 +1450,28 @@ export function readWorkspace(raw: string) {
   return validateState(JSON.parse(raw));
 }
 
+export function businessLedger(records: RecordItem[], currency: Currency) {
+  const rows = records.filter((r) => r.kind === 'businessMoney');
+  const due = new Map<string, number>();
+  const amount = (r: RecordItem) => amountMinor(r.fields.Amount?.trim() || '0', currency);
+  let revenue = 0, expenses = 0, unverified = false;
+  for (const r of rows) if (r.fields.Type === 'Invoice') due.set(r.id, amount(r));
+  for (const r of rows) {
+    const n = amount(r), type = r.fields.Type;
+    if (n < 0) throw Error('Business amounts cannot be negative.');
+    if (r.parent && (type !== 'Revenue' || !due.has(r.parent) || !n)) throw Error('Choose an invoice and a positive payment.');
+    if (type === 'Expense') expenses += n;
+    if (type !== 'Revenue') continue;
+    if (r.fields.Verification !== 'Verified') { unverified = true; continue; }
+    revenue += n;
+    if (r.parent) {
+      const left = due.get(r.parent)! - n;
+      if (left < 0) throw Error('Payments exceed the invoice amount.');
+      due.set(r.parent, left);
+    }
+  }
+  return { revenue, expenses, unverified, due, outstanding: [...due.values()].reduce((a, b) => a + b, 0) };
+}
 export function validateRecordMoney(kind: string, fields: Record<string, string>, currency: Currency) {
   if (kind === 'bills') {
     const value = fields['Amount (minor units)'];

@@ -274,7 +274,9 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
   </Form>;
 }
 function RecordEditor({ kind, existing, prefill, quick = false }: { kind: ModuleKey; existing?: RecordItem; prefill?: Record<string, string>; quick?: boolean }) {
-  const data = useData('profile','currency');
+  const data = useData('profile','currency','active','records');
+  const invoices = kind === 'businessMoney' ? data.records.filter(r => r.programme === data.active && r.kind === kind && r.fields.Type === 'Invoice' && r.id !== existing?.id) : [];
+  const choices = invoices.map((r,i) => (i+1)+' · '+r.title+' · '+r.day);
   const save = useStore(state => state.save);
   const [expanded, setExpanded] = useState(false);
   const fields = (modules[kind].fields as ModuleField[]).map((item, i): FormField => {
@@ -282,9 +284,9 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
     if (typeof item === 'string') return input(key, item, { multiline: /notes|evidence|details|lessons|impact|entry|content|milestones/i.test(item) });
     return item.options ? choose(key, ['Unspecified', ...item.options], item.name) : num(key, item.name);
   });
-  return <Form fields={[input('title', 'Title'), date(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f),...(kind==='bills'?[num('paid','Already paid ('+data.currency+')')]:[])]}
-    visible={field => !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
-    values={{ title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
+  return <Form fields={[input('title', 'Title'), date(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f),...(kind==='bills'?[num('paid','Already paid ('+data.currency+')')]:[]), ...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
+    visible={(field,v) => field.key === 'invoice' ? v.f0 === 'Revenue' : !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
+    values={{ invoice: choices[invoices.findIndex(r => r.id === existing?.parent)], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
       ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])),
     ...(kind==='bills' ? {paid:String(Number(existing?.fields['Paid (minor units)']||0)/unitScale(data.currency)),f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes'}:{}) }}
     done={values => save(state => {
@@ -298,9 +300,11 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
       }
       validateFields(kind, raw);
       validateRecordMoney(kind, raw, state.currency);
+      if (kind === 'businessMoney' && ['Revenue','Invoice'].includes(raw.Type) && !(+raw.Amount > 0)) throw Error('Enter a positive amount.');
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
       const record = recordSchema.parse({ ...existing,id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
         title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...raw, ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
+      if (kind === 'businessMoney') record.parent = raw.Type === 'Revenue' ? invoices[choices.indexOf(values.invoice)]?.id : undefined;
       return { ...state, records: replace(state.records, record) };
     })}
     remove={existing ? async () => {

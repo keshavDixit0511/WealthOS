@@ -381,6 +381,7 @@ function LearningForm({
         ...(kind === 'attempt' ? [] : [input('title', kind === 'role' ? 'Target role' : 'Title')]),
         input('day', 'Date (YYYY-MM-DD)'),
         ...fields,
+        ...(kind === 'attempt' ? [choose('Time', ['Match logged time', 'Separate'], 'Same problem, date and minutes')] : []),
       ]}
       values={values}
       done={(v) =>

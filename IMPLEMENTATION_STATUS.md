@@ -14,6 +14,14 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v1.9.0 accuracy fixes
+
+- Planner reports count each occurrence on its current date. Move events retain the original duration.
+- Savings projections use the final instalment’s remaining principal and interest.
+- Career reports credit the first DSA solve and match duplicate practice and study minutes by problem, date and duration.
+- Verified revenue can settle invoices in part or in full. Business time includes experiments and sessions.
+- Verification passed for 72 tests, six browser suites, focused career and business browser checks, lint, type checks, web and iOS exports, and the signed Android build. The v1.8 and v1.9 signing certificates match. Physical device testing is pending.
+
 ## v1.8.0 career, cash flow and weekly planning
 
 - **Career** brings together an editable Java roadmap, role targets, weighted readiness, project boards, skills and evidence, course chapters, applications, offer comparisons, interviews and DSA review intervals. Practice attempts and linked study contribute to the same career totals. Linked course time rolls up into roadmap topics.
