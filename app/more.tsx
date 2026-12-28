@@ -11,7 +11,7 @@ import { Platform } from 'react-native';
 import { useActions } from '../src/actions';
 import { criteria, currencies, formatMoney, pillarIds, pillars, profileSchema, programmeSchema, reminderRoutes, reminderSchema, todayKey, uid, type State } from '../src/domain';
 import { exportFile, importFile } from '../src/files';
-import { choose, Form, input, Run, useDialog } from '../src/forms';
+import { dateInput, timeInput, choose, Form, input, Run, useDialog } from '../src/forms';
 import { unlockDevice } from '../src/lock';
 import { freshWorkspace } from '../src/seed';
 import { inQuietHours } from '../src/reminder-plan';
@@ -93,7 +93,7 @@ function ProgrammePicker() {
 }
 function ProgrammeEditor({ existing }: { existing?: State['programmes'][number] }) {
   const save = useStore(state => state.save);
-  return <Form fields={[input('title', 'Programme title'), input('start', 'Start date (YYYY-MM-DD)'), input('end', 'End date (YYYY-MM-DD)'),
+  return <Form fields={[input('title', 'Programme title'), dateInput('start', 'Start date (YYYY-MM-DD)'), dateInput('end', 'End date (YYYY-MM-DD)'),
     input('target', 'Performance target (%)', { numeric: true })]}
     values={{ ...existing, target: String(existing?.target ?? 90) }}
     done={values => save(state => {
@@ -136,7 +136,7 @@ export function NotificationsList() {
       if(inQuietHours(at,data.quietStart,data.quietEnd)) throw Error('Try again outside quiet hours.');
       await snooze('device-test','WealthOS notification test','/',10/60);
     }}/>}
-    <Button label="Quiet hours"  mode="secondary" onPress={() => show('Quiet hours', <Form fields={[input('start', 'Start (HH:mm)'), input('end', 'End (HH:mm)')]}
+    <Button label="Quiet hours"  mode="secondary" onPress={() => show('Quiet hours', <Form fields={[timeInput('start', 'Start (HH:mm)'), timeInput('end', 'End (HH:mm)')]}
       values={{ start: data.quietStart, end: data.quietEnd }} done={values => save(state => ({ ...state, quietStart: values.start, quietEnd: values.end }))} />)} />
     <Card>{data.reminders.map(row => <Row key={row.id} title={row.title} body={row.time + ' · ' + row.repeat + ' · ' + (row.enabled ? 'On' : 'Off')}
       icon="notifications-outline" onPress={() => show('Edit reminder', <ReminderEditor existing={row} />)} />)}</Card>
@@ -147,8 +147,8 @@ function ReminderEditor({ existing }: { existing?: State['reminders'][number] })
   const data = useData('profile', 'reminderPermission', 'quietStart', 'quietEnd','prefs');
   const minutes=settings(data).snooze
   const save = useStore(state => state.save);
-  return <Form fields={[input('title', 'Reminder title'), input('time', 'Time (HH:mm)'), choose('repeat', ['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once'], 'Repeat'),
-    input('weekday', 'Weekly day (0 Sun through 6 Sat)', { numeric: true }), input('day', 'One-off date (YYYY-MM-DD)'),
+  return <Form fields={[input('title', 'Reminder title'), timeInput('time', 'Time (HH:mm)'), choose('repeat', ['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once'], 'Repeat'),
+    input('weekday', 'Weekly day (0 Sun through 6 Sat)', { numeric: true, picker: 'weekday' }), dateInput('day', 'One-off date (YYYY-MM-DD)'),
     choose('route', reminderRoutes, 'Open screen'), choose('enabled', ['Yes', 'No'], 'Enabled')]}
     values={{ ...existing, day: existing?.day ?? todayKey(data.profile.zone), time: existing?.time ?? '09:00', weekday: String(existing?.weekday ?? 0), enabled: existing?.enabled === false ? 'No' : 'Yes' }}
     done={values => save(state => {

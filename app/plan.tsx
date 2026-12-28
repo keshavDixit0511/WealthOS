@@ -1,3 +1,4 @@
+import { PickerField } from '../src/pickers';
 import {plannedMinutes} from '../src/domain'
 import {Tools,TaskTools} from '../src/organize'
 import {statusChange} from '../src/productivity'
@@ -144,7 +145,7 @@ function AdvancedPlan({ initialDay, close }: { initialDay: string; close: () => 
           <Txt variant="small" color={c.sub}>{range === 'Day' ? (officialDay(programme, day) ? 'Programme day' : 'Outside official programme') : period.count + '/' + period.days + ' report days'}</Txt></View>
         {!["Year", "Roadmap"].includes(range) && <IconButton name="chevron-forward" label="Next period" onPress={() => setDate(addDays(end, 1))} />}
       </View>
-      {!["Year", "Roadmap"].includes(range) && <Field label="Jump to date" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" />}
+      {!["Year", "Roadmap"].includes(range) && <PickerField kind="date" label="Jump to date" value={date} onChangeText={setDate} />}
       <View style={styles.wrap}>
         {!['Year', 'Roadmap'].includes(range) && date !== today && <Button label="Today" mode="text" onPress={() => setDate(today)} />}
         {range === 'Day' && <Button label="Apply routine" mode="secondary" icon="list-outline" onPress={() => show('Routines',<Routines day={day}/>)} />}

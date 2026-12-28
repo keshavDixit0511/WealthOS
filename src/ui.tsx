@@ -120,7 +120,7 @@ export function Screen({ title, subtitle, action, children, compactTitle }: { ti
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
   const { c } = useTheme();
-  return <ScrollView style={{ flex: 1, backgroundColor: c.bg, display: focused ? 'flex' : 'none' }} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top + 14, paddingBottom: 152 }}>
+  return <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.bg, display: focused ? 'flex' : 'none' }} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top + 14, paddingBottom: 152 }}>
     <View style={styles.container}>
       {!!title && <View style={styles.between}>
         <View style={{ flex: 1 }}>

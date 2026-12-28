@@ -10,18 +10,16 @@ import {
   unitScale, amountMinor, validateRecordMoney, validateTransaction, type CheckInKind, type Goal, type Habit, type RecordItem, type Score, type Task, type Tx,
 } from './domain';
 import { modules, validateFields, type Field as ModuleField, type ModuleKey } from './catalog';
-import { choose, Form, input, useDialog, type FormField } from './forms';
+import { dateInput, timeInput, recordInput, choose, Form, input, useDialog, type FormField } from './forms';
 import { useData, useStore } from './store';
 import { displayTime, usePlanner } from './planner';
 import { Badge, Button, Card, Field, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
 
 const PaymentTools = lazy(() => import('./financial-tools').then(m => ({ default: m.PaymentTools })));
 const note = (key = 'notes', label = 'Notes') => input(key, label, { multiline: true });
-const date = (key = 'day', label = 'Date (YYYY-MM-DD)') => input(key, label, { placeholder: 'YYYY-MM-DD' });
 const num = (key: string, label?: string) => input(key, label, { numeric: true });
 const selectPillar = choose('pillar', pillarIds, 'Pillar');
 const yesNo = ['Yes', 'No'] as const;
-const hms = (key: string, label: string) => input(key, label, { placeholder: 'HH:mm' });
 
 function replace<T extends { id: string }>(rows: T[], row: T) {
   return rows.some(item => item.id === row.id) ? rows.map(item => item.id === row.id ? row : item) : [row, ...rows];
@@ -65,9 +63,9 @@ function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
     minutes: String(existing.minutes), actual: String(existing.actual), eligibility: existing.eligibility ? 'Yes' : 'No',
     goal: existing.goal, dependency: existing.dependency, notes: existing.notes,
   } : { day, priority: 'Medium' };
-  return <Form fields={[input('title', 'Task title'), selectPillar, date(), hms('time', 'Start time (optional)'), num('minutes', 'Planned minutes (optional)'), hms('end', 'End time (optional)'),
+  return <Form fields={[input('title', 'Task title'), selectPillar, dateInput(), timeInput('time', 'Start time (optional)'), num('minutes', 'Planned minutes (optional)'), timeInput('end', 'End time (optional)'),
     choose('priority', ['High', 'Medium', 'Low'], 'Priority'), choose('status', statuses, 'Status'), choose('repeat', ['Once', 'Daily', 'Weekdays', 'Weekly','Monthly','Custom','Interval'], 'Repeat'),
-    date('until','Repeat through (optional)'),input('tags','Tags · comma separated'),choose('linked',['None',...names],'Track a goal in tasks, minutes or hours'),input('days','Weekdays · 0 Sun to 6 Sat, comma separated'),num('interval','Every N days'),date('deadline','Deadline (optional)'),choose('fixed',['Flexible','Fixed'],'Scheduling'),input('steps','Subtasks · one per line',{multiline:true}),choose('blockedBy',['None',...shown],'Wait for'),
+    dateInput('until','Repeat through (optional)'),input('tags','Tags · comma separated'),choose('linked',['None',...names],'Track a goal in tasks, minutes or hours'),input('days','Weekdays · 0 Sun to 6 Sat, comma separated', { picker: 'weekdays' }),num('interval','Every N days'),dateInput('deadline','Deadline (optional)'),choose('fixed',['Flexible','Fixed'],'Scheduling'),input('steps','Subtasks · one per line',{multiline:true}),choose('blockedBy',['None',...shown],'Wait for'),
     num('actual', 'Actual minutes'), choose('eligibility', yesNo, 'Eligible for score'), input('goal', 'Associated goal'), input('dependency', 'Dependency'), note()]}
     visible={(field,v) => advanced ? (field.key==='until'?v.repeat!=='Once':field.key==='days'?v.repeat==='Custom':field.key==='interval'?v.repeat==='Interval':true) : ['title', 'pillar', 'day', 'time', 'minutes'].includes(field.key)}
     values={values}
@@ -107,7 +105,7 @@ function TransactionEditor({ initialType, existing, target, quick = false }: { t
     {(!quick || expanded) && <TypeSelect kind={kind} set={setKind} />}
     {quick && <Button label={expanded ? 'Fewer details' : 'More details'} mode="text" onPress={() => setExpanded(!expanded)} />}
     {existing && <><PaymentTools t={existing}/><TransactionAttachment id={existing.id} /></>}
-    <Form fields={[input('title', 'Merchant or description'), num('amount', 'Amount (' + data.currency + ')'), date(),
+    <Form fields={[input('title', 'Merchant or description'), num('amount', 'Amount (' + data.currency + ')'), dateInput(),
       ...(!noFrom ? [choose('from', ['None', ...aliases], 'From account')] : []),
       ...(!noTo ? [choose('to', ['None', ...aliases], 'To account')] : []),
       input('category', 'Category', { placeholder: expenseCategories.slice(0, 4).join(', '), suggest: v=>!existing && ['Expense','Card purchase'].includes(kind)?data.planning?.rules?.find(x=>x.merchant===(v.title??'').trim().toLowerCase())?.category??suggest(v.title??''):undefined }), input('subcategory', 'Subcategory'), input('payment', 'Payment method'),
@@ -165,7 +163,7 @@ function GoalEditor({ existing }: { existing?: Goal }) {
   const today = todayKey(data.profile.zone);
   const convert = (value?: number) => value === undefined ? '' : String(value / (existing?.unit === 'money' ? unitScale(data.currency) : 1));
   return <Form fields={[input('title', 'Goal title'), selectPillar, input('unit', 'Unit · money, tasks, minutes, hours or custom'),
-    num('target', 'Target amount'), num('current', 'Current amount'), num('monthly', 'Monthly contribution'), date('date', 'Target date'), note()]}
+    num('target', 'Target amount'), num('current', 'Current amount'), num('monthly', 'Monthly contribution'), dateInput('date', 'Target date'), note()]}
     values={{ ...existing, target: convert(existing?.target), current: convert(existing?.current), monthly: convert(existing?.monthly), date: existing?.date ?? today }}
     done={values => save(state => {
       const parse = (value: string) => values.unit === 'money' ? amountMinor(value || '0', state.currency) : Number(value);
@@ -177,7 +175,7 @@ function GoalEditor({ existing }: { existing?: Goal }) {
 }
 function HabitEditor({ day, existing }: { day: string; existing?: Habit }) {
   const save = useStore(state => state.save);
-  return <Form fields={[input('title', 'Habit title'), selectPillar, date('start', 'Start date'), input('weekdays', 'Days · 0 Sun, 1 Mon … 6 Sat')]}
+  return <Form fields={[input('title', 'Habit title'), selectPillar, dateInput('start', 'Start date'), input('weekdays', 'Days · 0 Sun, 1 Mon … 6 Sat', { picker: 'weekdays' })]}
     values={{ ...existing, start: existing?.start ?? day, weekdays: existing?.weekdays.join(',') ?? '0,1,2,3,4,5,6' }}
     done={values => save(state => ({ ...state, habits: replace(state.habits, habitSchema.parse({
       ...values, id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, weekdays: [...new Set(values.weekdays.split(',').filter(item => item.trim()).map(Number))],
@@ -278,10 +276,10 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
   const [expanded, setExpanded] = useState(false);
   const fields = (modules[kind].fields as ModuleField[]).map((item, i): FormField => {
     const key = 'f' + i;
-    if (typeof item === 'string') return input(key, item, { multiline: /notes|evidence|details|lessons|impact|entry|content|milestones/i.test(item) });
+    if (typeof item === 'string') return recordInput(key, item, /notes|evidence|details|lessons|impact|entry|content|milestones/i.test(item));
     return item.options ? choose(key, ['Unspecified', ...item.options], item.name) : num(key, item.name);
   });
-  return <Form fields={[input('title', 'Title'), date(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f),...(kind==='bills'?[num('paid','Already paid ('+data.currency+')')]:[]), ...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
+  return <Form fields={[input('title', 'Title'), dateInput(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f),...(kind==='bills'?[num('paid','Already paid ('+data.currency+')')]:[]), ...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
     visible={(field,v) => field.key === 'invoice' ? v.f0 === 'Revenue' : !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
     values={{ invoice: choices[invoices.findIndex(r => r.id === existing?.parent)], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
       ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])),

@@ -14,7 +14,7 @@ import {
   type Planning,
   type Tx,
 } from './domain';
-import { choose, Run, Form, input, useDialog } from './forms';
+import { dateInput, choose, Run, Form, input, useDialog } from './forms';
 import { Button, Card, Field, Row, Section, Txt } from './ui';
 import { matches, relink, unlink } from './reconcile';
 import { amortize, carryBudget, patterns, simulate } from './scenarios';
@@ -136,7 +136,7 @@ export function PaymentTools({ t }: { t: Tx }) {
                   <Form
                     fields={[
                       numeric('amount', 'Refund amount'),
-                      input('day', 'Refund date', { placeholder: 'YYYY-MM-DD' }),
+                      dateInput('day', 'Refund date'),
                       choose(
                         'category',
                         remaining.map(([k]) => k),
@@ -280,7 +280,7 @@ export function MoneyTools({ month }: { month: string }) {
           input('title', 'Purpose'),
           numeric('target', 'Target'),
           numeric('saved', 'Already set aside'),
-          input('day', 'Due date', { placeholder: 'YYYY-MM-DD' }),
+          dateInput('day', 'Due date'),
         ]}
         values={{
           title: row?.title ?? '',
@@ -374,7 +374,7 @@ export function MoneyTools({ month }: { month: string }) {
                 x.name,
                 <Form
                   fields={[
-                    input('day', 'Statement close', { placeholder: 'YYYY-MM-DD' }),
+                    dateInput('day', 'Statement close'),
                     numeric('balance', 'Closing balance · negative for debt'),
                   ]}
                   values={{ day: today }}

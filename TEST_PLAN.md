@@ -7,11 +7,13 @@
 - Real SQLite integration test for DDL migration, prepared writes, invalid JSON rejection and durable read after reopen.
 - Browser journeys across all five tabs, including task creation and completion, date-specific saved edits, INR transaction entry, theme persistence, local backup import and export.
 
-## v2.0 upgrade and device checks
+## v2.1 pickers and device checks
+
+Run `python tests/browser_v21.py http://127.0.0.1:4321` against the web export. It checks leap day, manual edits, cancellation, exact times, weekday selection, finance months, reminders and a career revision date in light and dark themes.
 
 Run `python tests/browser_v20.py http://127.0.0.1:4320` against the web export to exercise Home shortcuts, habit completion and undo, indexed search, deletion, reload, recovery and dashboard navigation.
 
-Use an authorized USB test phone with Android platform-tools on PATH. Back up v1.9 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.0.0-android.apk` to check an in-place update. For an existing v2.0 installation omit the upgrade flag. The script checks the version, launch, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
+Use an authorized USB test phone with Android platform-tools on PATH. Back up v2.0 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.1.0-android.apk` to check an in-place update. For an existing v2.1 installation omit the upgrade flag. The script checks the version, launch, date and time entry, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
 
 ## Android device matrix
 

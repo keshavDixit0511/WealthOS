@@ -8,6 +8,12 @@
 6. Under **More → Settings**, open your profile to change **Theme** or time zone. **Programmes** lets you activate or create a programme. Notifications, app lock, and backup and restore are also in Settings.
 7. Save a private local backup before replacing the workspace. Restoring replaces existing records and disables reminders.
 
+## Dates and times
+
+Tap the calendar beside a field to pick a day. Tap the month heading to switch years and choose a month. Finance month fields skip the day selection. Tap the clock to pick an hour and minute in 24-hour time. **Today**, **Tomorrow** and **Now** use the time zone in your profile.
+
+Tap the field itself to type or edit a value. Closing a picker with **×** keeps the original text. For repeating tasks and habits, select the days and tap **Use weekdays**.
+
 Course CSVs need a `title` header. Other columns correspond to the course form labels. Statement CSVs use `date,title,type,amount,from,to,category,reference`. Use exact account names and in-app transaction types, positive amounts in major currency units, and dates in `YYYY-MM-DD`. Where the bank supplies a stable reference, retain it for duplicate detection.
 
 ## Business ledger

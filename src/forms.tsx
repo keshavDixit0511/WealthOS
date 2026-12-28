@@ -1,11 +1,9 @@
-import { Calendar } from './dashboard';
-import { addDays, clockTime, labelDate, minuteIndex, todayKey, validDay } from './domain';
-import { useStore } from './store';
+import { PickerField, type PickerKind } from './pickers';
 import { Suspense, createContext, useContext, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { View } from 'react-native';
 import { z } from 'zod';
-import { Button, Field, Segments, Sheet, Txt, styles, useTheme } from './ui';
+import { Button, Segments, Sheet, Txt, styles, useTheme } from './ui';
 
 type Dialog = { title: string; content: ReactNode };
 const DialogContext = createContext<{ show: (title: string, content: ReactNode) => void; close: () => void } | null>(
@@ -39,10 +37,18 @@ export type FormField = {
   numeric?: boolean;
   multiline?: boolean;
   placeholder?: string;
+  picker?: PickerKind;
   secret?: boolean;
   suggest?: (values: Partial<Record<string, string>>) => string | undefined;
 };
 export const input = (key: string, label?: string, extra?: Partial<FormField>): FormField => ({ key, label, ...extra });
+export const dateInput = (key = 'day', label = 'Date (YYYY-MM-DD)') => input(key, label, { picker: 'date' });
+export const timeInput = (key: string, label: string) => input(key, label, { picker: 'time' });
+export function recordInput(key: string, label: string, multiline: boolean) {
+  if (['Bedtime', 'Wake time', 'Time'].includes(label)) return timeInput(key, label);
+  if (['Deadline', 'Revision date', 'Next date', 'Follow-up date', 'Expiry', 'Replacement date', 'Last contact', 'Next follow-up', 'Invoice due', 'Planned window'].includes(label)) return dateInput(key, label);
+  return input(key, label, { multiline });
+}
 export const choose = (key: string, options: readonly string[], label?: string): FormField => ({ key, options, label });
 
 export function readable(error: unknown) {
@@ -107,7 +113,8 @@ export function Form({
                   </View>
                 ) : (
                   <>
-                    <Field
+                    <PickerField
+                      kind={field.picker}
                       label={field.label ?? field.key}
                       placeholder={field.placeholder}
                       multiline={field.multiline}
@@ -117,9 +124,6 @@ export function Form({
                       onBlur={item.onBlur}
                       onChangeText={item.onChange}
                     />
-                    {!field.secret && !field.multiline && !field.numeric && (
-                      <Picker field={field} value={item.value ?? ''} update={item.onChange} />
-                    )}
                     {!!suggestion && suggestion !== item.value && (
                       <Button
                         label={'Use previous category · ' + suggestion}
@@ -211,57 +215,5 @@ export function Run({
         </Txt>
       )}
     </View>
-  );
-}
-function Picker({ field, value, update }: { field: FormField; value: string; update: (v: string) => void }) {
-  const [show, set] = useState(false);
-  const [cursor, move] = useState('');
-  const label = [field.key, field.placeholder, field.label].join(' ');
-  const time = /HH:mm/i.test(label);
-  const date = /YYYY-MM-DD|\b(date|deadline|day)\b/i.test(label);
-  if (!date && !time) return null;
-  const today = todayKey(useStore.getState().data.profile.zone);
-  const day = cursor || (validDay(value) ? value : today);
-  const pick = (x: string) => {
-    set(false);
-    move('');
-    update(x);
-  };
-  const first = day.slice(0, 7) + '-01';
-  const n = /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? minuteIndex(value) : 540;
-  return (
-    <>
-      <Button
-        label={show ? 'Hide picker' : time ? 'Choose time' : 'Choose date'}
-        mode="text"
-        onPress={() => set(!show)}
-      />
-      {show &&
-        (time ? (
-          <View style={styles.wrap}>
-            {[-60, -15, 15, 60].map((m) => (
-              <Button
-                mode="secondary"
-                key={m}
-                label={clockTime((n + m + 1440) % 1440)}
-                onPress={() => update(clockTime((n + m + 1440) % 1440))}
-              />
-            ))}
-          </View>
-        ) : (
-          <>
-            <View style={styles.between}>
-              <Button mode="text" label="Previous" onPress={() => move(addDays(first, -1))} />
-              <Txt>{labelDate(day, { month: 'short', year: 'numeric' })}</Txt>
-              <Button label="Next" mode="text" onPress={() => move(addDays(first, 32).slice(0, 7) + '-01')} />
-            </View>
-            <Calendar day={day} select={pick} month />
-            <View style={styles.wrap}>
-              <Button mode="secondary" label="Today" onPress={() => pick(today)} />
-              <Button mode="secondary" label="Tomorrow" onPress={() => pick(addDays(today, 1))} />
-            </View>
-          </>
-        ))}
-    </>
   );
 }

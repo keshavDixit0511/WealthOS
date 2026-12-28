@@ -15,8 +15,8 @@ import { cardDue } from './commitments';
 import { payoff, performance, revalue } from './money';
 import { useActions } from './actions';
 import { Button, Card, Field, Progress, Row, Section, Txt, styles, useTheme } from './ui';
-import { Form, useDialog } from './forms';
-import { date, num, updatePlan } from './cash-plan';
+import { dateInput, Form, useDialog } from './forms';
+import { num, updatePlan } from './cash-plan';
 import { useData, useStore } from './store';
 
 function edit<T extends { account: string }>(rows: T[], account: string, value?: T) {
@@ -40,8 +40,8 @@ function StatementEditor({
   return (
     <Form
       fields={[
-        date('close', 'Statement closing date'),
-        date('due', 'Payment due date'),
+        dateInput('close', 'Statement closing date'),
+        dateInput('due', 'Payment due date'),
         num('balance', 'Statement balance'),
         num('minimum', 'Minimum due'),
         num('limit', 'Credit limit'),
@@ -334,7 +334,7 @@ export function Investments({ today }: Props) {
                   show(
                     'Opening investment',
                     <Form
-                      fields={[date('day', 'Original purchase date'), num('cost', 'Cost of opening holding')]}
+                      fields={[dateInput('day', 'Original purchase date'), num('cost', 'Cost of opening holding')]}
                       values={{ day: base?.day ?? '', cost: units(base?.cost ?? a.opening) }}
                       done={(v) =>
                         updatePlan((plan) => {

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useStore } from './store';
 import { type State, type Pillar, pillarIds, uid, timeSchema, labelDate } from './domain';
 import { Button, Card, Row, Section, Segments, Txt, styles } from './ui';
-import { Form, choose, input, Run, useDialog } from './forms';
+import { timeInput, Form, choose, input, Run, useDialog } from './forms';
 import { routinePreview } from './productivity';
 type Routine = State['routines'][number];
 type Block = Routine['blocks'][number];
@@ -187,7 +187,7 @@ function EditBlock({ routine, index }: { routine: Routine; index: number }) {
     <Form
       fields={[
         input('title', 'Activity'),
-        input('time', 'Start (HH:mm)'),
+        timeInput('time', 'Start (HH:mm)'),
         input('minutes', 'Duration (min)', { numeric: true }),
         choose('pillar', pillarIds, 'Pillar'),
         choose('priority', ['High', 'Medium', 'Low']),

@@ -21,13 +21,12 @@ import { settle } from './money';
 import { useActions } from './actions';
 import { Calendar, Emerald, Switch } from './dashboard';
 import { Button, Card, Row, Section, Txt, styles, useTheme } from './ui';
-import { Form, choose, input, useDialog } from './forms';
+import { dateInput, timeInput, Form, choose, input, useDialog } from './forms';
 import { Page } from './history';
 import { useData, useStore } from './store';
 import { inQuietHours } from './reminder-plan';
 
 export const num = (key: string, label: string) => input(key, label, { numeric: true });
-export const date = (key: string, label: string) => input(key, label, { placeholder: 'YYYY-MM-DD' });
 export const updatePlan = (edit: (p: Planning) => Planning) =>
   useStore.getState().save((s) => ({ ...s, planning: edit(s.planning ?? defaultPlanning) }));
 
@@ -44,7 +43,7 @@ export function PlanSettings() {
       fields={[
         num('alert', 'Budget warning (%)'),
         choose('notify', ['No', 'Yes'], 'Remind me on payment dates'),
-        input('time', 'Local reminder time (HH:mm)'),
+        timeInput('time', 'Local reminder time (HH:mm)'),
       ]}
       values={{ alert: String(plan.alert), notify: plan.notify ? 'Yes' : 'No', time: plan.time }}
       done={(v) =>
@@ -90,8 +89,8 @@ function ScheduleEditor({ existing }: { existing?: Schedule }) {
         ),
         input('category', 'Category'),
         choose('repeat', ['Monthly', 'Weekly', 'Fortnightly', 'Yearly'], 'Frequency'),
-        date('day', 'Next due date'),
-        date('end', 'Last date (optional)'),
+        dateInput('day', 'Next due date'),
+        dateInput('end', 'Last date (optional)'),
         choose('essential', ['Yes', 'No'], 'Protect before extra debt payments'),
       ]}
       visible={(field, v) =>
@@ -208,7 +207,7 @@ function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
         fields={[
           choose('action', ['Record', 'Skip'], 'This occurrence'),
           num('amount', 'Actual amount'),
-          date('day', 'Posted on'),
+          dateInput('day', 'Posted on'),
         ]}
         visible={(f, v) => f.key === 'action' || v.action !== 'Skip'}
         values={{

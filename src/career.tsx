@@ -28,7 +28,7 @@ import {
   minutes,
 } from './learning';
 import { useStore } from './store';
-import { choose, Form, input, useDialog } from './forms';
+import { dateInput, recordInput, choose, Form, input, useDialog } from './forms';
 import { Badge, Button, Card, Field, Progress, Row, Section, Segments, Trend, Txt, styles, useTheme } from './ui';
 import { Emerald } from './dashboard';
 import { AttachmentEditor } from './attachment-editor';
@@ -252,7 +252,7 @@ export function Career({ importCourses }: { importCourses: () => void }) {
                   show(
                     '12 learning phases',
                     <Form
-                      fields={[input('day', 'Starting date')]}
+                      fields={[dateInput('day', 'Starting date')]}
                       values={{ day }}
                       done={(v) => useStore.getState().save((s) => addRoadmap(s, v.day))}
                     >
@@ -355,7 +355,7 @@ function LearningForm({
   );
   const fields = (modules[kind].fields as Definition[]).map((f) =>
     typeof f === 'string'
-      ? input(f, f, { multiline: /notes|answer|evidence|solution|feedback|achievement/i.test(f) })
+      ? recordInput(f, f, /notes|answer|evidence|solution|feedback|achievement/i.test(f))
       : f.options
         ? choose(f.name, f.options)
         : number(f.name, f.name),
@@ -379,7 +379,7 @@ function LearningForm({
     <Form
       fields={[
         ...(kind === 'attempt' ? [] : [input('title', kind === 'role' ? 'Target role' : 'Title')]),
-        input('day', 'Date (YYYY-MM-DD)'),
+        dateInput(),
         ...fields,
         ...(kind === 'attempt' ? [choose('Time', ['Match logged time', 'Separate'], 'Same problem, date and minutes')] : []),
       ]}
@@ -446,7 +446,7 @@ export function LearningDetail({ id }: { id: string }) {
     show(
       'Schedule learning',
       <Form
-        fields={[input('date', 'Plan date'), number('minutes', 'Planned minutes')]}
+        fields={[dateInput('date', 'Plan date'), number('minutes', 'Planned minutes')]}
         values={{ date, minutes: String(Math.min(60, p.left || 25)) }}
         done={(v) => save((s) => planLearning(s, r, v.date, +v.minutes))}
       >

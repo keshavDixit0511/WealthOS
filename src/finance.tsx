@@ -1,3 +1,4 @@
+import { PickerField } from './pickers';
 import {progressFor} from './productivity'
 import {MoneyTools,Rollover} from './financial-tools'
 import {matches,reconcile,paymentLink} from './reconcile'
@@ -144,7 +145,7 @@ export function Finance({section,set}:Navigation) {
       <Txt variant="small" color={c.sub}>History assumes all opening balances applied throughout the chart. Verify provisional balances in Accounts.</Txt>
       <Card>
         <Section title="Monthly cash flow" />
-        <Field label="Month (YYYY-MM)" value={month} onChangeText={setMonth} />
+        <PickerField kind="month" label="Month (YYYY-MM)" value={month} onChangeText={setMonth} />
         <Row title="Income" end={<Txt color={c.good}>{money(flow.income)}</Txt>} />
         <Row title="Expenses" end={<Txt>{money(flow.expenses)}</Txt>} />
         <Row title="Savings rate" end={<Txt>{flow.savingsRate === null ? '—' : flow.savingsRate.toFixed(1) + '%'}</Txt>} />
@@ -176,7 +177,7 @@ export function Finance({section,set}:Navigation) {
         icon="wallet-outline" end={<Txt variant="small">{money(balancesNow[row.id])}</Txt>} onPress={() => actions.account(row.id)} />)}</Card>
     </>}
     {section === 'Budget' && <>
-      <Field label="Budget month (YYYY-MM)" value={month} onChangeText={setMonth} />
+      <PickerField kind="month" label="Budget month (YYYY-MM)" value={month} onChangeText={setMonth} />
       <Section title="Budget vs actual" action={<Button label="Add category" icon="add" onPress={() => show('Budget category', <BudgetEditor month={selected} />)} />} />
       <Card><Row title="Monthly budget" end={<Txt>{money(budgetTotal)}</Txt>} /><Row title="Logged spending" end={<Txt>{money(flow.expenses)}</Txt>} /></Card>
       <Card><Row title="Alerts and reminders" body={'Warn at '+insight.threshold+'% of each budget'} icon="notifications-outline" onPress={()=>show('Alerts and reminders',<PlanSettings/>)}/>

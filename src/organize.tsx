@@ -1,3 +1,4 @@
+import { PickerField } from './pickers';
 import { useRouter } from 'expo-router';
 import { careerStats, planLearning, fieldDue } from './learning';
 import { useMemo, useRef, useState } from 'react';
@@ -7,7 +8,7 @@ import { useActions } from './actions';
 import { Page } from './history';
 import { Focus } from './focus';
 import { Button, Card, Field, IconButton, Row, Section, Segments, Progress, Txt, useTheme, styles } from './ui';
-import { Run, choose, Form, input, useDialog } from './forms';
+import { dateInput, timeInput, Run, choose, Form, input, useDialog } from './forms';
 import { usePlannerFeedback, usePlanner } from './planner';
 import {
   pillarIds,
@@ -63,13 +64,13 @@ export function Preferences() {
   return (
     <Form
       fields={[
-        input('start', 'Available from (HH:mm)'),
-        input('end', 'Until (HH:mm)'),
+        timeInput('start', 'Available from (HH:mm)'),
+        timeInput('end', 'Until (HH:mm)'),
         number('capacity', 'Daily capacity in minutes'),
         number('buffer', 'Break or travel between tasks (min)'),
         choose('weekend', ['Same', 'Custom'], 'Weekend availability'),
-        input('sat', 'Weekend from (HH:mm)'),
-        input('sun', 'Weekend until (HH:mm)'),
+        timeInput('sat', 'Weekend from (HH:mm)'),
+        timeInput('sun', 'Weekend until (HH:mm)'),
         number('limit', 'Weekend capacity (min)'),
         ...pillarIds.map((k) => number('target' + k, k + ' focus target · min (optional)')),
         choose('widget', ['Off', 'On'], 'Android Today widget · hidden with privacy mode or app lock'),
@@ -584,7 +585,7 @@ function Batch({ day, recovery = false }: { day: string; recovery?: boolean }) {
         <>
           <Field label="Reason or obstacle" value={reason} onChangeText={change} />
           <Segments options={['Suggest', 'Move', 'Complete', 'Cancel']} value={mode} select={select} />
-          {mode === 'Move' && <Field label="Destination (YYYY-MM-DD)" value={date} onChangeText={pick} />}
+          {mode === 'Move' && <PickerField kind="date" label="Destination (YYYY-MM-DD)" value={date} onChangeText={pick} />}
           {mode === 'Move' && !validDay(date) ? (
             <Txt>Enter a date</Txt>
           ) : ['Suggest', 'Move'].includes(mode) ? (
@@ -682,7 +683,7 @@ export function TaskTools({ row }: { row: Item }) {
             show(
               'Duplicate task',
               <Form
-                fields={[input('day', 'Date'), input('title', 'Task title')]}
+                fields={[dateInput('day', 'Date'), input('title', 'Task title')]}
                 values={{ day: row.date, title: task.title }}
                 done={(v) =>
                   save((s) => ({

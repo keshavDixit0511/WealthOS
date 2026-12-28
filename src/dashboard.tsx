@@ -14,22 +14,24 @@ export function Switch({options,value,select}:{options:string[];value:string;sel
     </Pressable>)}
   </View>;
 }
-export function Calendar({day,select,month=false,marked,min,max}:{day:string;select:(d:string)=>void;month?:boolean;marked?:Set<string>;min?:string;max?:string}) {
+export function Calendar({day,selected=day,select,month=false,marked,min,max}:{day:string;selected?:string;select:(d:string)=>void;month?:boolean;marked?:Set<string>;min?:string;max?:string}) {
   const {c}=useTheme();
   const first=month?day.slice(0,7)+'-01':day;
-  const start=addDays(first,-((weekday(first)+6)%7));
-  const end=addDays(first,32).slice(0,7)+'-01';
+  const offset=(weekday(first)+6)%7;
+  const last=new Date(first+'T00:00:00Z');
+  last.setUTCMonth(last.getUTCMonth()+1,0);
+  const weeks=month?Math.ceil((offset+last.getUTCDate())/7):1;
   return <View style={{flexDirection:'row',borderBottomWidth:1,borderColor:c.line,paddingVertical:10}}>
     {Array.from({length:7},(_,i)=><View key={i} style={{flex:1,alignItems:'center',gap:4}}>
       <Txt variant="small">{'MTWTFSS'[i]}</Txt>
-      {Array.from({length:month?6:1},(_,j)=>{
-        const d=addDays(start,i+j*7);
-        if(month&&addDays(start,j*7)>=end)return null;
+      {Array.from({length:weeks},(_,j)=>{
+        const d=addDays(first,i+j*7-offset);
+        if(d[0]==='-'||d[0]==='+')return <View key={j} style={{height:40}}/>;
         const outside=!!((min&&d<min)||(max&&d>max));
-        return <Pressable disabled={outside} key={d} accessibilityRole="button" accessibilityLabel={labelDate(d)} accessibilityState={{selected:day===d}} onPress={()=>select(d)}
-          style={{width:37,height:37,borderRadius:11,backgroundColor:d===day?c.gold:'transparent',alignItems:'center',justifyContent:'center',opacity:outside?0.25:month&&d.slice(0,7)!==day.slice(0,7)?0.45:1}}>
-          <Txt color={d===day?c.ink:c.text}>{Number(d.slice(-2))}</Txt>
-          {marked?.has(d)&&<View style={{position:'absolute',bottom:3,width:5,height:5,borderRadius:3,backgroundColor:d===day?c.ink:c.gold}}/>}
+        return <Pressable disabled={outside} key={d} accessibilityRole="button" accessibilityLabel={labelDate(d)} accessibilityState={{selected:selected===d}} onPress={()=>select(d)}
+          style={{width:'100%',maxWidth:48,height:40,borderRadius:11,backgroundColor:d===selected?c.gold:'transparent',alignItems:'center',justifyContent:'center',opacity:outside?0.25:month&&d.slice(0,7)!==day.slice(0,7)?0.45:1}}>
+          <Txt color={d===selected?c.ink:c.text}>{Number(d.slice(-2))}</Txt>
+          {marked?.has(d)&&<View style={{position:'absolute',bottom:3,width:5,height:5,borderRadius:3,backgroundColor:d===selected?c.ink:c.gold}}/>}
         </Pressable>;
       })}
     </View>)}

@@ -5,7 +5,7 @@ import {
   plannedMinutes,actionableTask, activityStatus, addDays, labelDate, linkedActivities, loggedMinutes, movePlannedTask, occurrenceKey, savePlannedActivity,
   taskStatus, todayKey, type TaskOccurrence,
 } from './domain';
-import { Form, input, readable, useDialog } from './forms';
+import { dateInput, timeInput, Form, input, readable, useDialog } from './forms';
 import { useData, useStore } from './store';
 import { Button, Card, Field, Icon, Row, Txt, styles, useTheme } from './ui';
 
@@ -157,7 +157,7 @@ function MoveTask({ row }: { row: TaskOccurrence }) {
     }} />}
     {!!error && <Txt variant="small" color={c.bad}>{error}</Txt>}
     {!custom && <Button label="Change date or time" mode="secondary" disabled={busy} onPress={() => setCustom(true)} />}
-    {custom && <Form fields={[input('day', 'New date (YYYY-MM-DD)'),input('time','New time (HH:mm)'),input('reason','Reason')]} values={{day:date,time:task.time}}
+    {custom && <Form fields={[dateInput('day', 'New date (YYYY-MM-DD)'),timeInput('time','New time (HH:mm)'),input('reason','Reason')]} values={{day:date,time:task.time}}
       footer="Move to selected date" done={values => move(values.day,values.time,values.reason)} />}
   </>;
 }

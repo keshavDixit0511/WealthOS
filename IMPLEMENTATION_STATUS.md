@@ -14,6 +14,12 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.1.0 date and time entry
+
+- Calendar and clock buttons accompany editable fields throughout the planner, finance, trackers, programmes and notifications. Users can pick a month and year, a day, or any hour and minute. Finance periods use a month picker. Reminders, habits and custom task schedules support tapping weekdays.
+- Pickers use the profile time zone for shortcuts and preserve existing storage formats. Closing a picker discards unconfirmed changes. No data migration is required.
+- Strict TypeScript, lint, 79 automated tests, eight browser workflows and web and iOS exports passed. The browser checks covered 320 and 390 pixel widths. A physical Android upgrade and keyboard check remain pending because no USB phone was connected.
+
 ## v2.0.0 performance and recovery
 
 - **Startup and search**. Storage initialization starts before the first render. SQLite opens and migrates in one transaction. IndexedDB and SQLite fetch up to 1,024 rows per batch. Backup tools load on demand. Global search caches a substring index per immutable collection and pages the results.
