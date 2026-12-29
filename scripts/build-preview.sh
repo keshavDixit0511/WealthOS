@@ -3,8 +3,8 @@
 set -euo pipefail
 : "${ANDROID_HOME:?Set ANDROID_HOME}" "${WEALTH_KEY_DIR:?Set WEALTH_KEY_DIR}" "${WEALTH_PREVIOUS_APK:?Set WEALTH_PREVIOUS_APK}"
 tools="$ANDROID_HOME/build-tools/37.0.0"
-version=$(node -p "require('./app.json').expo.version")
-code=$(node -p "require('./app.json').expo.android.versionCode")
+version=${WEALTH_VERSION:-$(node -p "require('./app.json').expo.version")}
+code=${WEALTH_CODE:-$(node -p "require('./app.json').expo.android.versionCode")}
 output="${WEALTH_OUTPUT_DIR:-..}/WealthOS-v$version-android.apk"
 test -r "$WEALTH_KEY_DIR/preview.p12"
 test -r "$WEALTH_KEY_DIR/preview.pass"

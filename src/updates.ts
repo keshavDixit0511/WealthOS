@@ -15,3 +15,40 @@ export async function checkUpdate(installed: number, signal: AbortSignal) {
   const release = releaseSchema.parse(await response.json());
   return release.versionCode > installed ? release : null;
 }
+
+// Check silently while the app is active. Ignore stale results after a lock or background transition.
+export function watchUpdates(installed: number, notify: (release: Release | null) => void) {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let request: AbortController | undefined;
+  let last = -Infinity;
+  async function check() {
+    if (request || Date.now() - last < 60000) return;
+    const current = new AbortController();
+    request = current;
+    const timeout = setTimeout(() => current.abort(), 15000);
+    try {
+      const release = await checkUpdate(installed, current.signal);
+      if (!current.signal.aborted) {
+        last = Date.now();
+        notify(release);
+      }
+    } catch {
+      // Offline use is normal. The manual check still reports failures.
+    } finally {
+      clearTimeout(timeout);
+      if (request === current) request = undefined;
+    }
+  }
+  return {
+    active(on: boolean) {
+      clearInterval(timer);
+      if (on) {
+        void check();
+        timer = setInterval(check, 15 * 60000);
+      } else {
+        request?.abort();
+        request = undefined;
+      }
+    },
+  };
+}

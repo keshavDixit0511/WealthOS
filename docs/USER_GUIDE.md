@@ -12,7 +12,7 @@
 ## Updating WealthOS on Android
 
 1. Back up your records under **More → Backup & recovery**. If you have an older preview, open the v2.3.2 APK once and tap **Update**. Keep the existing app installed.
-2. In v2.3.2 or later, open **More → Check for updates** when online. This contacts GitHub only when you ask.
+2. On v2.3.2, open **More → Check for updates**. From v2.3.3, Today also checks GitHub on launch, on returning to the app and every 15 minutes while active. Automatic checks send no personal records. You can still check manually.
 3. If a newer build appears, tap **Update**. If Android opens settings, allow this source, return to WealthOS and tap **Update** again. Confirm Android’s update prompt. You can turn off the install permission afterwards.
 
 If a check fails, try again when online. If Android reports a signing conflict, keep your current installation and backup. The original v1.2 package stays separate from the preview.

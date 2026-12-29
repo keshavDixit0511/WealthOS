@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkUpdate, downloads, releaseSchema } from '../src/updates.ts';
+import { checkUpdate, downloads, releaseSchema, watchUpdates } from '../src/updates.ts';
 
 const release = { version: '2.4.0', versionCode: 17, bytes: 57275000, sha256: 'a'.repeat(64) };
 
@@ -36,4 +36,54 @@ test('an unavailable or invalid update feed never reports up to date', async (t)
   await assert.rejects(checkUpdate(16, signal));
   mock.mock.mockImplementation(async () => Response.json({}));
   await assert.rejects(checkUpdate(16, signal));
+});
+
+test('automatic checks are quiet offline, throttled after success and paused in the background', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'] });
+  const results = [];
+  const response = t.mock.method(globalThis, 'fetch', async () => Response.json(release));
+  response.mock.mockImplementationOnce(async () => {
+    throw Error('offline');
+  });
+  const watch = watchUpdates(16, (value) => results.push(value));
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  try {
+    watch.active(true);
+    await flush();
+    assert.deepEqual(results, []);
+    watch.active(false);
+    watch.active(true);
+    await flush();
+    assert.deepEqual(results, [release]);
+    watch.active(true);
+    assert.equal(response.mock.callCount(), 2);
+    t.mock.timers.tick(900000);
+    await flush();
+    assert.equal(response.mock.callCount(), 3);
+    watch.active(false);
+    t.mock.timers.tick(900000);
+    assert.equal(response.mock.callCount(), 3);
+  } finally {
+    watch.active(false);
+  }
+});
+
+test('closing the app during a check cancels it and ignores late responses', async (t) => {
+  let finish;
+  const fetcher = t.mock.method(
+    globalThis,
+    'fetch',
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  const results = [];
+  const watch = watchUpdates(16, (value) => results.push(value));
+  watch.active(true);
+  watch.active(false);
+  assert.equal(fetcher.mock.calls[0].arguments[1].signal.aborted, true);
+  finish(Response.json(release));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(results, []);
 });

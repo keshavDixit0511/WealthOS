@@ -1,3 +1,4 @@
+import { UpdateNotice } from '../app-updates';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -494,6 +495,7 @@ export function Today() {
       >
         <Txt color={c.sub}>{labelDate(day, { weekday: 'long', day: 'numeric', month: 'long' })} ⌄</Txt>
       </Pressable>
+      <UpdateNotice />
       {needsReview && (
         <Card style={{ backgroundColor: c.tint }}>
           <Section title="Keep what works for you" />

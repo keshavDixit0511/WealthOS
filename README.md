@@ -8,7 +8,7 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 ## Android updates
 
-[Download the signed Android preview](https://github.com/keshavDixit0511/WealthOS/tree/android-downloads). Install v2.3.2 or newer once over the existing preview. Leave your app installed. For later releases, tap **More → Check for updates**, then **Update**. Android may ask you to allow installs from WealthOS. Confirm the update in the system installer. Checks run on request and send no records to GitHub.
+[Download the signed Android preview](https://github.com/keshavDixit0511/WealthOS/tree/android-downloads). Keep the existing preview installed. From v2.3.2, use **More → Check for updates**. From v2.3.3, Today also offers an update automatically when it finds a newer version. Android may ask you to allow installs from WealthOS. Confirm the update in the system installer. Checks send no personal records to GitHub.
 
 ## Start with one thing in v2.3
 
@@ -108,7 +108,11 @@ To run the browser version, use `npm run web`. To export static assets, use `npm
 
 For the separate Android preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the last trusted signed preview APK. Run `bash scripts/build-preview.sh` from the repository root.
 
-To push a release, commit your changes on `main` and run `npm run push:android` with the same signing environment and a recent Node version supporting TypeScript stripping. If the version and build code still match the public feed, the command increments both and commits the version change. It builds locally and pushes the source, signed APK and `android-downloads/latest.json` together. Keep the signing files private. A source-only `git push` leaves the offered update unchanged. The download branch retains older packages.
+On the configured signing machine, commit your changes on `main` and run a normal `git push`. When Git records a successful push to `origin/main`, the local hook builds the APK, signs and verifies it, and publishes the APK and `android-downloads/latest.json` together. Keep your working tree clean until the push returns. Each new commit gets a higher build number and at least a patch increase, without another commit on `main`. The app reads the installed version from Android.
+
+The hook runs in the configured checkout only. GitHub web edits and other clones do not have access to its signing identity. To configure another trusted checkout, install `scripts/reference-transaction` as an executable Git hook after checking for existing hooks. Put the signing environment exports and `WEALTH_ORIGIN` (the exact origin URL) in the private file `.git/wealthos-release.env`. Use Node 24, Git with reflogs enabled, and the preview's Android SDK. Keep signing material outside Git.
+
+A failed Android release leaves the pushed source on GitHub and the previous download available. Inspect `.git/wealthos-release.log`. To retry with the same environment, use `npm run push:android`. The publisher skips a previously published commit.
 
 The script updates generated Android release files to use `app.wealthos.tracker.preview`, the preview scheme and a versioned launcher label. It verifies the new APK against the previous one and writes the result to the parent directory or `WEALTH_OUTPUT_DIR`. Keep a secure, separate backup of the signing material. The original production package uses a different certificate.
 

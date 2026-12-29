@@ -1,6 +1,8 @@
 // Apply only to Expo-generated Android files. Keep v1.2 and preview installs independent.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const { expo } = JSON.parse(readFileSync('app.json', 'utf8'));
+if (process.env.WEALTH_VERSION) expo.version = process.env.WEALTH_VERSION;
+if (process.env.WEALTH_CODE) expo.android.versionCode = Number(process.env.WEALTH_CODE);
 const dir = 'android/app/';
 function update(path, pattern, replacement) {
   const current = readFileSync(dir + path, 'utf8');

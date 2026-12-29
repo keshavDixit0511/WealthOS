@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, NativeModules, Platform } from 'react-native';
+import { AppState, Linking, NativeModules, Platform } from 'react-native';
 import { expo } from '../app.json';
 import { useDialog } from './forms';
 import { Button, Row, Txt, useTheme } from './ui';
-import { checkUpdate, downloads, type Release } from './updates';
+import { checkUpdate, watchUpdates, downloads, type Release } from './updates';
+
+const updater = Platform.OS === 'android' && NativeModules.WealthUpdater;
+const version: string = updater?.version || expo.version;
+const versionCode: number = updater?.versionCode || expo.android.versionCode;
 
 export function UpdateButton() {
   const { show } = useDialog();
@@ -12,26 +16,55 @@ export function UpdateButton() {
     <Row
       title="Check for updates"
       icon="cloud-download-outline"
-      body={'WealthOS ' + expo.version}
+      body={'WealthOS ' + version}
       onPress={() => show('App updates', <Updates />)}
     />
   );
 }
 
-function Updates() {
+export function UpdateNotice() {
+  const { show } = useDialog();
+  const [next, setNext] = useState<Release | null>(null);
+  useEffect(() => {
+    if (!updater) return;
+    const watch = watchUpdates(versionCode, setNext);
+    const subscription = AppState.addEventListener('change', (state) => watch.active(state === 'active'));
+    watch.active(AppState.currentState !== 'background');
+    return () => {
+      subscription.remove();
+      watch.active(false);
+    };
+  }, []);
+  return (
+    next && (
+      <Button
+        label={'Update to WealthOS ' + next.version}
+        icon="cloud-download-outline"
+        mode="secondary"
+        onPress={() => show('App updates', <Updates available={next} />)}
+      />
+    )
+  );
+}
+
+function Updates({ available }: { available?: Release }) {
   const { c } = useTheme();
-  const [release, set] = useState<Release | null>(null);
-  const [status, change] = useState('Checking GitHub…');
-  const [busy, wait] = useState(true);
+  const [release, set] = useState<Release | null>(available ?? null);
+  const [status, change] = useState(available ? 'WealthOS ' + available.version + ' is available' : 'Checking GitHub…');
+  const [busy, wait] = useState(!available);
   const [attempt, retry] = useState(0);
   const active = useRef(false);
   useEffect(() => {
     active.current = true;
+    if (available && !attempt)
+      return () => {
+        active.current = false;
+      };
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     async function check() {
       try {
-        const next = await checkUpdate(expo.android.versionCode, controller.signal);
+        const next = await checkUpdate(versionCode, controller.signal);
         if (!active.current) return;
         set(next);
         change(next ? 'WealthOS ' + next.version + ' is available' : 'You’re up to date');
@@ -48,9 +81,8 @@ function Updates() {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [attempt]);
+  }, [available, attempt]);
 
-  const updater = Platform.OS === 'android' && NativeModules.WealthUpdater;
   async function update(r: Release) {
     wait(true);
     try {
@@ -83,7 +115,7 @@ function Updates() {
   return (
     <>
       <Txt variant="small" color={c.sub}>
-        Current version · {expo.version}
+        Current version · {version}
       </Txt>
       <Txt variant="heading">{status}</Txt>
       {release && (

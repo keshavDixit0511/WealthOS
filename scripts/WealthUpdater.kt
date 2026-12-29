@@ -20,6 +20,7 @@ class WealthUpdateProvider : FileProvider()
 @Suppress("DEPRECATION")
 class WealthUpdater(private val c: ReactApplicationContext) : ReactContextBaseJavaModule(c) {
   override fun getName() = "WealthUpdater"
+  override fun getConstants() = mapOf<String, Any>("version" to BuildConfig.VERSION_NAME, "versionCode" to BuildConfig.VERSION_CODE)
   private val busy = AtomicBoolean()
   private val modern = Build.VERSION.SDK_INT >= 28
   private val flags = if (modern) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES

@@ -14,6 +14,12 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.3.3 Automatic Android updates
+
+- A local Git hook on the signing checkout publishes a verified preview after a successful push to `origin/main`. It keeps the signing key outside GitHub, skips already published commits, and advances the version from the download feed. Other clones do not run this hook.
+- Android checks for updates on launch, foreground and every 15 minutes of active use. Today only shows the update button for a newer build. Checks are silent when offline and stop in the background. Android still asks the user to approve installation.
+- Automated coverage includes real pushes to a disposable repository with a simulated build, version selection, offline retry, throttling and cancellation. Physical Android testing remains pending.
+
 ## v2.3.2 Android preview updates
 
 - More → Check for updates checks the GitHub download branch on request. The native preview verifies the file size, SHA-256, package, higher build number, version and signing identity before opening the Android installer. Installation requires user confirmation.

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Git updates origin/main after a successful push. A fetch, dry run or rejected push must not sign anything.
+set -eu
+[[ "$1" == committed && -z "${WEALTH_PUBLISHING:-}" ]] || exit 0
+while read -r old new ref; do
+  [[ "$ref" == refs/remotes/origin/main && "$new" != "$old" && ! "$new" =~ ^0+$ ]] || continue
+  [[ "$(git reflog -1 --format=%gs "$ref")" == 'update by push' ]] || continue
+  [[ "$(git rev-parse HEAD)" == "$new" && "$(git branch --show-current)" == main ]] || continue
+  settings=$(git rev-parse --git-path wealthos-release.env)
+  [[ -f "$settings" ]] || exit 0
+  source "$settings"
+  [[ "$(git remote get-url --push origin)" == "$WEALTH_ORIGIN" && "$(git remote get-url origin)" == "$WEALTH_ORIGIN" ]] || exit 0
+  if [[ -n "$(git status --porcelain -- . ':(exclude).agents')" ]]; then
+    echo 'WealthOS update skipped. Commit all app changes before pushing.' >&2
+    exit 1
+  fi
+  echo 'Publishing the signed WealthOS update…' >&2
+  log=$(git rev-parse --git-path wealthos-release.log)
+  if node --experimental-strip-types scripts/push-android.mjs "$new" </dev/null >"$log" 2>&1; then
+    tail -1 "$log" >&2
+  else
+    tail -25 "$log" >&2
+    echo "Source pushed. Android release failed. See $log." >&2
+    exit 1
+  fi
+done
