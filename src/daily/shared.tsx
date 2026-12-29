@@ -8,11 +8,13 @@ import { Button, Icon, Txt, fonts, styles, useTheme } from '../ui';
 import { schedule } from './plans';
 import type { Action, Plan } from './schema';
 
-export function useToday() {
-  const zone = useStore((s) => s.data.profile.zone);
-  const [day, set] = useState(() => todayKey(zone));
+const readClock = (zone?: string) => zone ? todayKey(zone) : Math.floor(Date.now() / 60000);
+function useClock(zone: string): string;
+function useClock(): number;
+function useClock(zone?: string) {
+  const [value, set] = useState(() => readClock(zone));
   useEffect(() => {
-    const refresh = () => set(todayKey(zone));
+    const refresh = () => set(readClock(zone));
     refresh();
     const timer = setInterval(refresh, 30000);
     const sub = AppState.addEventListener('change', refresh);
@@ -21,7 +23,13 @@ export function useToday() {
       sub.remove();
     };
   }, [zone]);
-  return day;
+  return value;
+}
+export function useToday() {
+  return useClock(useStore((s) => s.data.profile.zone));
+}
+export function useMinute() {
+  return useClock() * 60000;
 }
 export const dateText = (day: string) => labelDate(day, { day: 'numeric', month: 'short', year: 'numeric' });
 export const range = (p: Plan) => dateText(p.start) + (p.end ? ' – ' + dateText(p.end) : ' onwards');
@@ -63,7 +71,7 @@ export function Switcher<T extends string>({
           onPress={() => select(o)}
           style={{
             flexGrow: 1,
-            flexBasis: width / fontScale < 355 && options.length > 3 ? '50%' : 0,
+            flexBasis: options.length===5 && width/fontScale<420 ? '33%' : width / fontScale < 355 && options.length > 3 ? '50%' : 0,
             minHeight: 48,
             alignItems: 'center',
             justifyContent: 'center',

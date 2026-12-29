@@ -1,3 +1,4 @@
+import { PillarHome } from '../src/daily/pillar'
 import {Career,LearningDetail} from '../src/career'
 import { studyKinds } from '../src/catalog'
 import {learningKinds} from '../src/learning'
@@ -24,6 +25,7 @@ export default function Track() {
 }
 function TrackWorkspace({ destination }: { destination: Pillar }) {
   const pillar = destination;
+  const [details,toggle]=useState(false);
   const [section,set] = useState('Overview');
   const [month,setMonth]=useState(()=>todayKey(useStore.getState().data.profile.zone).slice(0,7));
   const router = useRouter();
@@ -50,14 +52,16 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
   return <Screen key={section} title={config.short} action={headerActions}>
     {pillar==='finance' && <Finance section={section} set={set} month={month} setMonth={setMonth}/>}
       {pillar !== 'finance' && <>
-        {pillar==='career'&&<Career importCourses={()=>show("Import courses",<CourseImport/>)}/>}
+        <PillarHome pillar={pillar} open={setModule}/>
+        {pillar==='career'&&<Button label={details?'Hide career tools':'Career goals & learning'} mode="secondary" icon="school-outline" onPress={()=>toggle(!details)}/>}
+        {pillar==='career'&&details&&<Career importCourses={()=>show("Import courses",<CourseImport/>)}/>}
         {pillar === 'fitness' && <Card><Txt variant="small" color={c.sub}>Log training, recovery and symptoms. Review any provisional lower-body exercise with a qualified professional before progressing to heavy loads.</Txt></Card>}
         {pillar === 'discipline' && <FocusCard />}
         {pillar === 'business' && <BusinessSummary />}
-        <Section title={config.short + ' goals'} action={<Button label="New goal" mode="text" onPress={() => actions.goal()} />} />
+        <Section title="Goals" action={<Button label="New goal" mode="text" onPress={() => actions.goal()} />} />
         {data.goals.filter(goal => goal.programme === data.active && goal.pillar === pillar).map(goal => <GoalCard key={goal.id} goal={goal} />)}
       </>}
-      {(pillar!=='finance'||section==='Overview') && <><Section title={pillar==='finance'?'Records':'Trackers & registers'} />
+      {(pillar!=='finance'||section==='Overview') && <><Section title={pillar==='finance'?'Records':'Your records'} />
       <View style={styles.grid}>{choices.map(key => {
         const item = modules[key];
         const count = counts.get(key) ?? 0;

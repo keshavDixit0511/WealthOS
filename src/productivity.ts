@@ -4,6 +4,7 @@ import {
   actionableTask,
   addDays,
   clockTime,
+  localClock,
   minuteIndex,
   occurrenceKey,
   planOccurrences,
@@ -32,11 +33,7 @@ export function hours(s: Pick<State, 'prefs'>, date: string) {
   const p = settings(s);
   return [0, 6].includes(weekday(date)) && p.weekend ? { ...p, ...p.weekend } : p;
 }
-const clocks = new Map<string, Intl.DateTimeFormat>();
-export function localClock(zone: string, instant = new Date()) {
-  if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
-  return clocks.get(zone)!.format(instant);
-}
+export { localClock } from './domain.ts';
 export function blocked(s: State, r: Item) {
   for (const id of [...(r.task.prerequisites ?? []), ...(r.task.blockedBy ? [r.task.blockedBy] : [])]) {
     const t = s.tasks.find((x) => x.id === id);

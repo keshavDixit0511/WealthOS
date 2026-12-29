@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const sections = ['My plans', 'Tasks', 'Activities'] as const;
 export const shortcuts = ['None', 'Expense', 'Study', 'Focus', 'Journal', 'Finance'] as const;
+export const favourites = ['Finance','Study','Fitness','Focus','Expense','Journal','Planner','Insights','Career','Business','Discipline','Annual dashboard','Study now','Calendar'] as const;
+export type Favourite = typeof favourites[number];
 const name = z.string().trim().min(1).max(120);
 const day = z.iso.date().refine((d) => d >= '0001-01-01' && d < '9999-01-01', 'Check the year.');
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time as HH:mm.');
@@ -27,6 +29,7 @@ const action = config.safeExtend({
   until: day.optional(),
   past: z.array(z.object({ until: day, config })).optional(),
   logs: z.record(day, z.number().int().min(-1).max(1e9)),
+  times: z.record(day, clock).optional(),
   moves: z.record(day, day).optional(),
   snoozed: z.number().int().positive().max(8640000000000000).optional(),
 });
@@ -50,6 +53,9 @@ export const dailySchema = z.object({
       order: z.array(z.enum(sections)).length(3).refine(unique),
       hidden: z.array(z.enum(sections)).refine(unique),
       pin: z.enum(shortcuts),
+      pins: z.array(z.enum(favourites)).max(4).refine(unique).optional(),
+      large: z.boolean().optional(),
+      reduce: z.boolean().optional(),
     })
     .optional(),
 });

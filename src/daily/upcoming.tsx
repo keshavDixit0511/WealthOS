@@ -1,14 +1,24 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
-import { actionableTask, addDays, movePlannedTask, planOccurrences, taskStatus, validDay, type TaskOccurrence } from '../domain';
+import {
+  actionableTask,
+  addDays,
+  movePlannedTask,
+  planOccurrences,
+  taskStatus,
+  validDay,
+  type TaskOccurrence,
+} from '../domain';
+import { Focus } from '../focus';
 import { useDialog } from '../forms';
+import { displayTime } from '../planner';
 import { PickerField } from '../pickers';
 import { keyOf } from '../productivity';
 import { zonedTime } from '../reminder-plan';
 import { useStore } from '../store';
-import { Button, Card, IconButton, Txt, styles } from '../ui';
+import { Button, Card, IconButton, Txt, styles, useTheme } from '../ui';
 import { Toggle } from './alerts';
-import { done, entries, resting } from './plans';
+import { done, entries, resting, type Entry } from './plans';
 import { Choice, dateText, Hint, useSubmit } from './shared';
 
 function CatchUp({ rows, day }: { rows: TaskOccurrence[]; day: string }) {
@@ -50,14 +60,17 @@ function CatchUp({ rows, day }: { rows: TaskOccurrence[]; day: string }) {
     </>
   );
 }
-export function Upcoming({ day }: { day: string }) {
+export function Upcoming({ day, edit, now }: { now: number; day: string; edit: (entry: Entry) => void }) {
+  const { c } = useTheme();
   const s = useStore((x) => x.data);
   const { show } = useDialog();
-  const [now, update] = useState(() => Date.now());
+
   const { list, missed } = useMemo(() => {
     const hidden = s.daily?.layout?.hidden ?? [];
     const tasks = (date: string) =>
-      hidden.includes('Tasks') ? [] : planOccurrences(s, date).filter((r) => actionableTask(taskStatus(s, r.task, r.original)));
+      hidden.includes('Tasks')
+        ? []
+        : planOccurrences(s, date).filter((r) => actionableTask(taskStatus(s, r.task, r.original)));
     const missed = Array.from({ length: 7 }, (_, i) => addDays(day, -1 - i))
       .flatMap(tasks)
       .filter((r) => !r.task.fixed);
@@ -65,28 +78,39 @@ export function Upcoming({ day }: { day: string }) {
       ? []
       : entries(s.daily?.plans ?? [], day)
           .filter(({ p, a }) => !resting(p, day) && !done(a, day) && a.logs[day] !== -1)
-          .map(({ a }) => ({ time: a.time || a.reminder, title: a.title }));
-    const list = [...tasks(day).map((r) => r.task), ...plans]
-      .flatMap((t) => (t.time ? [{ title: t.title, time: t.time, at: zonedTime(day, t.time, s.profile.zone) }] : []))
+          .map((entry) => ({ time: entry.a.time || entry.a.reminder, title: entry.a.title, entry, task: undefined }));
+    const list = [
+      ...tasks(day).map((task) => ({ time: task.task.time, title: task.task.title, task, entry: undefined })),
+      ...plans,
+    ]
+      .flatMap((t) => (t.time ? [{ ...t, at: zonedTime(day, t.time, s.profile.zone) }] : []))
       .sort((a, b) => a.at - b.at);
     return { list, missed };
   }, [s, day]);
-  useEffect(() => {
-    if (!list.length) return;
-    const timer = setInterval(() => update(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, [list]);
   const next = list.find((t) => t.at >= now);
+  const minutes = next ? (next.at - now) / 60000 : 0;
+  const wait =
+    minutes < 60
+      ? minutes + ' min'
+      : Math.floor(minutes / 60) + ' hr' + (minutes % 60 ? ' ' + (minutes % 60) + ' min' : '');
   if (!next && !missed.length) return null;
   return (
     <Card>
       {next && (
-        <>
-          <Txt variant="small">
-            Next · {next.time} · in {Math.ceil((next.at - now) / 60000)} min
-          </Txt>
-          <Txt>{next.title}</Txt>
-        </>
+        <View style={styles.between}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Txt variant="small" color={c.amber}>
+              {minutes ? 'Next' : 'Now'} · {displayTime(next.time!)}
+              {minutes ? ' · in ' + wait : ''}
+            </Txt>
+            <Txt>{next.title}</Txt>
+          </View>
+          <Button
+            mode="secondary"
+            label={next.entry ? 'Log' : s.timer ? 'Open timer' : 'Start'}
+            onPress={() => (next.entry ? edit(next.entry) : show('Focus', <Focus row={next.task} />))}
+          />
+        </View>
       )}
       {!!missed.length && (
         <Choice
@@ -119,7 +143,8 @@ export function TaskGesture({
   const pan = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) =>
       reorder ? Math.abs(g.dy) > 8 : Math.abs(g.dx) > 14 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
-    onPanResponderMove: (_, g) => offset.setValue(reorder ? { x: 0, y: g.dy } : { x: Math.max(-80, Math.min(80, g.dx)), y: 0 }),
+    onPanResponderMove: (_, g) =>
+      offset.setValue(reorder ? { x: 0, y: g.dy } : { x: Math.max(-80, Math.min(80, g.dx)), y: 0 }),
     onPanResponderTerminate: reset,
     onPanResponderRelease: (_, g) => {
       reset();

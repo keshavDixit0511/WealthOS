@@ -1,6 +1,13 @@
 import { UpdateButton } from '../app-updates';
 import { useState } from 'react';
-import { View, Switch } from 'react-native';
+import { create } from 'zustand';
+import { Toggle, Inbox } from './alerts';
+import { Add } from './add';
+import { usePlannerFeedback } from '../planner';
+import { startTimer } from '../productivity';
+import { studyData } from '../study';
+import { todayKey, uid } from '../domain';
+import { View, Switch, Pressable, useWindowDimensions } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { Backup, NotificationsList, Settings } from '../../app/more';
 import { useActions } from '../actions';
@@ -8,10 +15,23 @@ import { Compass } from '../coach';
 import { Focus } from '../focus';
 import { useDialog } from '../forms';
 import { useStore } from '../store';
-import { Button, Card, IconButton, Row, Section, Segments, Txt, styles, useTheme } from '../ui';
+import {
+  Icon,
+  type IconName,
+  fonts,
+  Button,
+  Card,
+  IconButton,
+  Row,
+  Section,
+  Segments,
+  Txt,
+  styles,
+  useTheme,
+} from '../ui';
 import { Choice, Hint, useSubmit, useToday } from './shared';
 import { review, starters } from './starters';
-import { sections, shortcuts, type Layout } from './schema';
+import { sections, favourites, type Favourite, type Layout } from './schema';
 
 export const defaultLayout: Layout = { order: [...sections], hidden: [], pin: 'None' };
 export function useTools() {
@@ -22,7 +42,24 @@ export function useTools() {
     router.navigate(route);
     close();
   }
-  return {
+  const { announce } = usePlannerFeedback();
+  const tools: Record<Favourite, () => void> = {
+    Expense: () => show('Add', <Add initial="Expense" notify={(title) => announce({ title })} />),
+    Calendar: () => open(('/history?calendar=1&visit=' + uid()) as Href),
+    'Study now': () => {
+      const focus = () => show('Focus', <Focus />);
+      if (useStore.getState().data.timer) return focus();
+      void useStore
+        .getState()
+        .save((s) => {
+          const d = studyData(s.records, s.active, todayKey(s.profile.zone));
+          const node = d.logs.map((r) => d.byId.get(r.parent ?? '')).find((x) => x && !x.fields.Done) ?? d.pending[0];
+          const next = startTimer(s, undefined, 'Stopwatch', 0, 0, node?.title ?? 'Study', 'career');
+          return { ...next, timer: { ...next.timer!, studyId: node?.id } };
+        })
+        .then(focus)
+        .catch((e) => announce({ title: e.message }));
+    },
     Finance: () => open('/track?pillar=finance'),
     Study: () => open('/study'),
     Focus: () => show('Focus', <Focus />),
@@ -35,16 +72,119 @@ export function useTools() {
     Discipline: () => open('/track?pillar=discipline'),
     'Annual dashboard': () => open('/dashboard'),
   };
+  return Object.fromEntries(
+    favourites.map((name) => [
+      name,
+      () => {
+        useRecent.setState(({ items }) => ({ items: [name, ...items.filter((x) => x !== name)].slice(0, 6) }));
+        tools[name]();
+      },
+    ])
+  ) as typeof tools;
 }
-export function More() {
+const useRecent = create<{ items: Favourite[] }>(() => ({ items: [] }));
+const icons: Record<Favourite, IconName> = {
+  Finance: 'wallet-outline',
+  Study: 'book-outline',
+  Focus: 'timer-outline',
+  Journal: 'create-outline',
+  Planner: 'calendar-outline',
+  Insights: 'stats-chart-outline',
+  Fitness: 'barbell-outline',
+  Career: 'briefcase-outline',
+  Business: 'storefront-outline',
+  Discipline: 'shield-checkmark-outline',
+  'Annual dashboard': 'speedometer-outline',
+  Expense: 'card-outline',
+  Calendar: 'calendar-number-outline',
+  'Study now': 'play-outline',
+};
+export function pins(layout: Layout): Favourite[] {
+  return layout.pins ?? (layout.pin === 'None' ? ['Finance', 'Study', 'Fitness'] : [layout.pin]);
+}
+function Tools({ items, columns = 3 }: { items: readonly Favourite[]; columns?: number }) {
+  const tools = useTools();
+  const { c, dark } = useTheme();
+  const { fontScale, width } = useWindowDimensions();
+  const large = useStore((s) => s.data.daily?.layout?.large);
+  const count = width / fontScale < 310 || large ? Math.min(2, columns) : columns;
+  const inks = [c.gold, c.info, dark ? '#FFB7A0' : '#A34024', dark ? '#D2C2FF' : '#6946A6'];
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+      {items.map((name) => {
+        const ink = inks[favourites.indexOf(name) % 4];
+        return (
+          <Pressable
+            key={name}
+            accessibilityRole="button"
+            accessibilityLabel={name}
+            onPress={tools[name]}
+            style={({ pressed }) => ({
+              width: (100 / count + '%') as `${number}%`,
+              minHeight: 78,
+              alignItems: 'center',
+              padding: 4,
+              gap: 5,
+              opacity: pressed ? 0.62 : 1,
+            })}
+          >
+            <View
+              style={{
+                height: 44,
+                width: 46,
+                borderRadius: 16,
+                backgroundColor: ink + '1A',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Icon name={icons[name]} color={ink} size={23} />
+            </View>
+            <Txt variant="small" style={{ textAlign: 'center', fontFamily: fonts.bold }}>
+              {name}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+export function Shortcuts() {
+  const layout = useStore((x) => x.data.daily?.layout) ?? defaultLayout;
+  const items = pins(layout);
   const { show } = useDialog();
-  return <Button icon="menu-outline" label="More" mode="secondary" onPress={() => show('More', <Menu />)} />;
+  return items.length ? (
+    <View>
+      <View style={styles.between}>
+        <Txt variant="heading">Quick access</Txt>
+        <IconButton
+          name="options-outline"
+          label="Edit shortcuts"
+          onPress={() => show('Your shortcuts', <Personalise quick />)}
+        />
+      </View>
+      <Tools items={items} columns={Math.max(3, items.length)} />
+    </View>
+  ) : null;
 }
-function Menu() {
+export function Bell() {
+  const { show } = useDialog();
+  return (
+    <IconButton
+      label="Notification centre"
+      name="notifications-outline"
+      onPress={() => show('Notification centre', <Inbox manage={() => show('Reminders', <NotificationsList />)} />)}
+    />
+  );
+}
+export function Menu() {
   const { show } = useDialog();
   const tools = useTools();
   const starter = useStore((s) => s.data.active.startsWith('transformation-'));
-  const [all, toggle] = useState(false);
+  const recent = useRecent((s) => s.items);
+  const selected = pins(useStore((s) => s.data.daily?.layout) ?? defaultLayout);
+  const rest = recent.filter((x) => !selected.includes(x)).slice(0, 3);
+  const others = favourites.filter((x) => !selected.includes(x) && !rest.includes(x));
   return (
     <>
       <Button
@@ -53,71 +193,143 @@ function Menu() {
         label="Find a tool or entry"
         onPress={() => show('Global search', <Compass tools={tools} />)}
       />
-      <Card>
-        <Choice title="Personalise Today" icon="options-outline" open={() => show('Personalise Today', <Personalise />)} />
+      {!!selected.length && (
+        <>
+          <Section
+            title="Favourites"
+            action={
+              <IconButton
+                label="Edit shortcuts"
+                name="options-outline"
+                onPress={() => show('Your shortcuts', <Personalise quick />)}
+              />
+            }
+          />
+          <Tools items={selected} columns={Math.max(3, selected.length)} />
+        </>
+      )}
+      {!!rest.length && (
+        <>
+          <Section title="Recently used" />
+          <Tools items={rest} />
+        </>
+      )}
+      <Section title="All tools" />
+      <Tools items={others} />
+      <Card style={{ gap: 2 }}>
+        <Choice
+          title="Personalise Today"
+          icon="options-outline"
+          open={() => show('Personalise Today', <Personalise />)}
+        />
         <Choice title="Reminders" icon="notifications-outline" open={() => show('Reminders', <NotificationsList />)} />
         <Choice title="Settings & privacy" icon="settings-outline" open={() => show('Settings', <Settings />)} />
-        <UpdateButton />
-      </Card>
-      <Card>
-        <Choice title="Finance" icon="wallet-outline" open={tools.Finance} />
-        <Choice title="Study" icon="book-outline" open={tools.Study} />
-        <Choice title="All tools" icon="grid-outline" open={() => toggle(!all)} />
-        {all &&
-          Object.entries(tools)
-            .filter(([t]) => t !== 'Finance' && t !== 'Study')
-            .map(([name, open]) => <Choice key={name} title={name} open={open} />)}
         {starter && (
-          <Choice title="Manage starter items" icon="list-outline" open={() => show('Manage starter items', <Starters />)} />
+          <Choice
+            title="Manage starter items"
+            icon="list-outline"
+            open={() => show('Manage starter items', <Starters />)}
+          />
         )}
         <Choice title="Backup & recovery" icon="archive-outline" open={() => show('Backup and restore', <Backup />)} />
+        <UpdateButton />
       </Card>
     </>
   );
 }
-function Personalise() {
+export function Personalise({ quick = false }: { quick?: boolean }) {
   const [layout, set] = useState(() => useStore.getState().data.daily?.layout ?? defaultLayout);
   const { submit, error } = useSubmit();
-  const { order, hidden, pin } = layout;
+  const { order, hidden } = layout;
+  const selected = pins(layout);
+  const { c } = useTheme();
   return (
     <>
-      <Section title="What to show" />
-      <Txt variant="small">Hide a section or change the order. Your entries stay in History.</Txt>
-      <Card>
-        {order.map((title, i) => {
-          const arrow = (step: number) => (
-            <IconButton
-              name={step === 1 ? 'arrow-down' : 'arrow-up'}
-              label={'Move ' + title + (step === 1 ? ' down' : ' up')}
-              onPress={() => {
-                const next = order.slice();
-                next.splice(i, 1);
-                next.splice(i + step, 0, title);
-                set({ ...layout, order: next });
-              }}
-            />
-          );
+      <Section title="What do you use most?" />
+      <Txt variant="small" color={c.sub}>
+        Choose up to four shortcuts for Today. Tap again to remove one.
+      </Txt>
+      <View style={styles.wrap}>
+        {favourites.map((name) => {
+          const active = selected.includes(name),
+            disabled = !active && selected.length >= 4;
           return (
-            <View key={title} style={styles.between}>
-              <Switch
-                accessibilityLabel={title}
-                value={!hidden.includes(title)}
-                onValueChange={(on) => set({ ...layout, hidden: on ? hidden.filter((x) => x !== title) : [...hidden, title] })}
-              />
-              <Txt style={{ flex: 1 }}>{title}</Txt>
-              {i > 0 && arrow(-1)}
-              {i < order.length - 1 && arrow(1)}
-            </View>
+            <Pressable
+              key={name}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled }}
+              accessibilityLabel={name}
+              disabled={disabled}
+              onPress={() =>
+                set({ ...layout, pin: 'None', pins: active ? selected.filter((x) => x !== name) : [...selected, name] })
+              }
+              style={{
+                minHeight: 48,
+                paddingHorizontal: 12,
+                gap: 6,
+                borderRadius: 14,
+                alignItems: 'center',
+                flexDirection: 'row',
+                backgroundColor: active ? c.gold : c.muted,
+                opacity: disabled ? 0.65 : 1,
+              }}
+            >
+              <Icon size={16} name={active ? 'checkmark' : icons[name]} color={active ? c.ink : c.sub} />
+              <Txt variant="small" color={active ? c.ink : c.text}>
+                {name}
+              </Txt>
+            </Pressable>
           );
         })}
-      </Card>
-      <Section title="Pin a shortcut" />
-      <Segments options={shortcuts} value={pin} select={(v) => set({ ...layout, pin: v as Layout['pin'] })} />
-      <Button label="Restore default layout" mode="text" onPress={() => set(defaultLayout)} />
+      </View>
+      {!quick && (
+        <>
+          <Section title="Display" />
+          <Card>
+            <Toggle title="Larger text" on={!!layout.large} set={(large) => set({ ...layout, large })} />
+            <Toggle title="Reduce motion" on={!!layout.reduce} set={(reduce) => set({ ...layout, reduce })} />
+          </Card>
+          <Section title="What to show" />
+          <Txt variant="small">Hide a section or change the order. Your entries stay in History.</Txt>
+          <Card>
+            {order.map((title, i) => {
+              const arrow = (step: number) => (
+                <IconButton
+                  name={step === 1 ? 'arrow-down' : 'arrow-up'}
+                  label={'Move ' + title + (step === 1 ? ' down' : ' up')}
+                  onPress={() => {
+                    const next = order.slice();
+                    next.splice(i, 1);
+                    next.splice(i + step, 0, title);
+                    set({ ...layout, order: next });
+                  }}
+                />
+              );
+              return (
+                <View key={title} style={styles.between}>
+                  <Switch
+                    accessibilityLabel={title}
+                    value={!hidden.includes(title)}
+                    onValueChange={(on) =>
+                      set({ ...layout, hidden: on ? hidden.filter((x) => x !== title) : [...hidden, title] })
+                    }
+                  />
+                  <Txt style={{ flex: 1 }}>{title}</Txt>
+                  {i > 0 && arrow(-1)}
+                  {i < order.length - 1 && arrow(1)}
+                </View>
+              );
+            })}
+          </Card>
+        </>
+      )}
+      {!quick && <Button label="Restore default layout" mode="text" onPress={() => set(defaultLayout)} />}
       {error}
       <Button
-        label="Save layout"
-        onPress={() => submit(() => useStore.getState().save((s) => ({ ...s, daily: { plans: [], ...s.daily, layout } })))}
+        label={quick ? 'Save shortcuts' : 'Save layout'}
+        onPress={() =>
+          submit(() => useStore.getState().save((s) => ({ ...s, daily: { plans: [], ...s.daily, layout } })))
+        }
       />
     </>
   );

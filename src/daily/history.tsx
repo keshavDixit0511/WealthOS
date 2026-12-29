@@ -6,9 +6,10 @@ import { useDialog } from '../forms';
 import { PickerField } from '../pickers';
 import { useStore } from '../store';
 import { Button, Card, IconButton, Row, Screen, Section, Txt, styles, useTheme } from '../ui';
-import { More } from './more';
+import { Bell } from './more';
 import { asOf, done, due, week, weekStats, weekStart } from './plans';
 import { Choice, dateText, Hint, Switcher, useToday } from './shared';
+import { Timeline } from './timeline';
 import { DailyList } from './today';
 
 function Jump({ day, pick }: { day: string; pick: (v: string) => void }) {
@@ -30,13 +31,16 @@ function Jump({ day, pick }: { day: string; pick: (v: string) => void }) {
 }
 
 export function History() {
-  const { day, visit } = useLocalSearchParams<{ day?: string; visit?: string }>();
-  return <Report key={visit} initial={day && validDay(day) ? day : undefined} />;
+  const { day, visit, calendar } = useLocalSearchParams<{ day?: string; visit?: string; calendar?: string }>();
+  return <Report calendar={!!calendar} key={visit} initial={day && validDay(day) ? day : undefined} />;
 }
-function Report({ initial }: { initial?: string }) {
+function Report({ initial, calendar }: { initial?: string; calendar: boolean }) {
   const today = useToday();
   const [day, set] = useState(initial ?? today);
-  const [tab, select] = useState<'Day' | 'Week' | 'Month'>(initial ? 'Day' : 'Week');
+  const [tab, select] = useState<'Day' | 'Week' | 'Month' | 'Calendar'>(
+    calendar ? 'Calendar' : initial ? 'Day' : 'Week'
+  );
+  const [edit, toggle] = useState(false);
   const [selected, choose] = useState('');
   const { c } = useTheme();
   const { show, close } = useDialog();
@@ -56,7 +60,8 @@ function Report({ initial }: { initial?: string }) {
       : month
         ? labelDate(day, { month: 'long', year: 'numeric' })
         : labelDate(dates[0]) + ' – ' + dateText(dates[6]);
-  const offset = (n: number) => set(month ? (n === 1 ? next : addDays(first, -1)) : addDays(day, n * (tab === 'Week' ? 7 : 1)));
+  const offset = (n: number) =>
+    set(month ? (n === 1 ? next : addDays(first, -1)) : addDays(day, n * (tab === 'Week' ? 7 : 1)));
   function pick(d: string) {
     set(d);
     select('Day');
@@ -148,101 +153,104 @@ function Report({ initial }: { initial?: string }) {
     );
   };
   return (
-    <Screen title="History" action={<More />}>
-      <View style={styles.between}>
-        <IconButton name="chevron-back" label={'Previous ' + tab.toLowerCase()} onPress={() => offset(-1)} />
-        <View style={{ flex: 1 }}>
-          <Button label={label} mode="text" onPress={() => show('Choose a date', <Jump day={day} pick={pick} />)} />
-        </View>
-        <IconButton name="chevron-forward" label={'Next ' + tab.toLowerCase()} onPress={() => offset(1)} />
-      </View>
-      <Switcher options={['Day', 'Week', 'Month'] as const} value={tab} select={select} />
-      {tab === 'Day' ? (
-        day > today ? (
-          <>
-            <Hint>Upcoming · {dateText(day)}</Hint>
-            {planOccurrences(s, day).map((r) => (
-              <Row key={r.task.id + r.original} title={r.task.title} body={r.task.time || 'Any time'} />
-            ))}
-            {actions
-              .filter((x) => due(x.p, x.a, day))
-              .map((x) => (
-                <Row key={x.a.id} title={x.a.title} body={x.p.title} />
-              ))}
-          </>
-        ) : (
-          <DailyList day={day} history />
-        )
+    <Screen title="History" action={<Bell />}>
+      <Switcher options={['Day', 'Week', 'Month', 'Calendar'] as const} value={tab} select={select} />
+      {tab === 'Calendar' ? (
+        <Timeline calendar day={day} pick={set} />
       ) : (
         <>
-          <Card>
-            {report()}
-            <View style={{ flexDirection: 'row' }}>
-              {week(dates[0]).map((start, i) => (
-                <View key={start} style={{ flex: 1, alignItems: 'center' }}>
-                  <Txt variant="small">{'MTWTFSS'[i]}</Txt>
-                  {Array.from({ length: month ? 6 : 1 }, (_, j) => {
-                    const d = addDays(weekStart(dates[0]), i + j * 7);
-                    if (!dates.includes(d)) return <View key={d} style={{ height: 48 }} />;
-                    const check = active && done(asOf(active.a, d), d);
-                    const expected = active && due(active.p, active.a, d);
-                    const skip = active?.a.logs[d] === -1;
-                    const status =
-                      d > today
-                        ? 'Upcoming'
-                        : check
-                          ? 'Done'
-                          : skip
-                            ? 'Skipped'
-                            : active?.a.logs[d]
-                              ? 'Partial'
-                              : expected
-                                ? 'No entry'
-                                : 'Rest';
-                    return (
-                      <Pressable
-                        key={d}
-                        accessibilityLabel={dateText(d) + ' · ' + status}
-                        accessibilityRole="button"
-                        onPress={() => pick(d)}
-                        style={{ minHeight: 48, width: '100%', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        <View
-                          style={{
-                            borderRadius: 24,
-                            borderWidth: 1,
-                            borderColor: expected && !skip ? c.gold : 'transparent',
-                            width: '94%',
-                            maxWidth: 40,
-                            minHeight: 34,
-                            justifyContent: 'center',
-                            alignItems: 'center',
-                            backgroundColor: check ? c.gold : d === today ? c.tint : 'transparent',
-                          }}
-                        >
-                          <Txt variant="small" color={check ? c.ink : d > today ? c.sub : c.text}>
-                            {Number(d.slice(-2))}
-                          </Txt>
-                        </View>
-                        {!month && active && (
-                          <Txt variant="small" style={{ fontSize: 10, textAlign: 'center' }}>
-                            {status === 'Upcoming' ? (expected ? 'Next' : 'Rest') : status}
-                          </Txt>
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ))}
+          <View style={styles.between}>
+            <IconButton name="chevron-back" label={'Previous ' + tab.toLowerCase()} onPress={() => offset(-1)} />
+            <View style={{ flex: 1 }}>
+              <Button label={label} mode="text" onPress={() => show('Choose a date', <Jump day={day} pick={pick} />)} />
             </View>
-            <Txt variant="small" color={c.sub}>
-              {active ? 'Filled days are done. Outlines show planned days. ' : ''}Tap a date to see your entries.
-            </Txt>
-          </Card>
-          {!!taskRows.length && <Hint>Tasks · {completed} completed</Hint>}
+            <IconButton name="chevron-forward" label={'Next ' + tab.toLowerCase()} onPress={() => offset(1)} />
+          </View>
+          {tab === 'Day' ? (
+            <>
+              {day > today && <Hint>Upcoming · {dateText(day)}</Hint>}
+              <Timeline day={day} pick={set} />
+              {day <= today && (
+                <Button
+                  label={edit ? 'Hide daily controls' : 'Edit daily entries'}
+                  mode="secondary"
+                  onPress={() => toggle(!edit)}
+                />
+              )}
+              {day <= today && edit && <DailyList day={day} history />}
+            </>
+          ) : (
+            <>
+              <Card>
+                {report()}
+                <View style={{ flexDirection: 'row' }}>
+                  {week(dates[0]).map((start, i) => (
+                    <View key={start} style={{ flex: 1, alignItems: 'center' }}>
+                      <Txt variant="small">{'MTWTFSS'[i]}</Txt>
+                      {Array.from({ length: month ? 6 : 1 }, (_, j) => {
+                        const d = addDays(weekStart(dates[0]), i + j * 7);
+                        if (!dates.includes(d)) return <View key={d} style={{ height: 48 }} />;
+                        const check = active && done(asOf(active.a, d), d);
+                        const expected = active && due(active.p, active.a, d);
+                        const skip = active?.a.logs[d] === -1;
+                        const status =
+                          d > today
+                            ? 'Upcoming'
+                            : check
+                              ? 'Done'
+                              : skip
+                                ? 'Skipped'
+                                : active?.a.logs[d]
+                                  ? 'Partial'
+                                  : expected
+                                    ? 'No entry'
+                                    : 'Rest';
+                        return (
+                          <Pressable
+                            key={d}
+                            accessibilityLabel={dateText(d) + ' · ' + status}
+                            accessibilityRole="button"
+                            onPress={() => pick(d)}
+                            style={{ minHeight: 48, width: '100%', alignItems: 'center', justifyContent: 'center' }}
+                          >
+                            <View
+                              style={{
+                                borderRadius: 24,
+                                borderWidth: 1,
+                                borderColor: expected && !skip ? c.gold : 'transparent',
+                                width: '94%',
+                                maxWidth: 40,
+                                minHeight: 34,
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                backgroundColor: check ? c.gold : d === today ? c.tint : 'transparent',
+                              }}
+                            >
+                              <Txt variant="small" color={check ? c.ink : d > today ? c.sub : c.text}>
+                                {Number(d.slice(-2))}
+                              </Txt>
+                            </View>
+                            {!month && active && (
+                              <Txt variant="small" style={{ fontSize: 10, textAlign: 'center' }}>
+                                {status === 'Upcoming' ? (expected ? 'Next' : 'Rest') : status}
+                              </Txt>
+                            )}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+                <Txt variant="small" color={c.sub}>
+                  {active ? 'Filled days are done. Outlines show planned days. ' : ''}Tap a date to see your entries.
+                </Txt>
+              </Card>
+              {!!taskRows.length && <Hint>Tasks · {completed} completed</Hint>}
+            </>
+          )}
+          {day !== today && <Button label="Back to today" mode="text" onPress={() => set(today)} />}
         </>
       )}
-      {day !== today && <Button label="Back to today" mode="text" onPress={() => set(today)} />}
     </Screen>
   );
 }

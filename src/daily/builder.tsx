@@ -9,7 +9,7 @@ import { Button, Card, Field, Icon, Row, Screen, Section, Txt, styles, useSheetB
 import { Choice, dateText, Footer, Hills, Hint, range, summary, Switcher, useSubmit, useToday } from './shared';
 import { finished, live, newAction, newPlan, paused, repeat, revise, schedule, updatePlan, weekdays } from './plans';
 import type { Action, Plan } from './schema';
-import { More } from './more';
+import { Bell } from './more';
 import { usePlannerFeedback } from '../planner';
 import { requestReminderPermission } from '../notify';
 import { inQuietHours } from '../reminder-plan';
@@ -70,11 +70,21 @@ export function Frequency({ a, set }: { a: Action; set: (a: Action) => void }) {
       )}
       {!!a.weekly && (
         <View style={styles.between}>
-          <Button label="−" mode="secondary" disabled={a.weekly === 1} onPress={() => set({ ...a, weekly: a.weekly! - 1 })} />
+          <Button
+            label="−"
+            mode="secondary"
+            disabled={a.weekly === 1}
+            onPress={() => set({ ...a, weekly: a.weekly! - 1 })}
+          />
           <Txt>
             {a.weekly} {a.weekly === 1 ? 'day' : 'days'} a week
           </Txt>
-          <Button label="+" mode="secondary" disabled={a.weekly === 7} onPress={() => set({ ...a, weekly: a.weekly! + 1 })} />
+          <Button
+            label="+"
+            mode="secondary"
+            disabled={a.weekly === 7}
+            onPress={() => set({ ...a, weekly: a.weekly! + 1 })}
+          />
         </View>
       )}
     </>
@@ -127,12 +137,19 @@ function Dates({ p, save, back, started }: { p: Plan; save: (p: Plan) => void; b
           setMode(m);
         }}
       />
-      {mode === 'Duration' && <Field label="Number of days" keyboardType="number-pad" value={days} onChangeText={setDays} />}
+      {mode === 'Duration' && (
+        <Field label="Number of days" keyboardType="number-pad" value={days} onChangeText={setDays} />
+      )}
       {mode === 'End date' && <PickerField label="Last day" value={last} onChangeText={setLast} kind="date" />}
       <Hint>
         {error ||
           (end
-            ? dateText(start) + ' to ' + dateText(end) + ' · ' + (diffDays(start, end) + 1) + ' days, including both dates.'
+            ? dateText(start) +
+              ' to ' +
+              dateText(end) +
+              ' · ' +
+              (diffDays(start, end) + 1) +
+              ' days, including both dates.'
             : dateText(start) + ' onwards')}
       </Hint>
       <Footer label="Use these dates" back={back} disabled={!!error} run={() => save({ ...p, start, end })} />
@@ -202,6 +219,8 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
   const start = () =>
     submit(
       async () => {
+        if (live(p).some((x) => x.reminder != null && !timeSchema.safeParse(x.reminder).success))
+          throw Error('Choose a reminder time or turn the reminder off.');
         const actions = p.actions.map((item) => {
           const old = original?.actions.find((v) => v.id === item.id);
           if (!old || !started) return { ...item, start: started ? today : p.start };
@@ -236,7 +255,7 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
       <Txt variant="label" color={c.gold}>
         STEP {step} OF 3
       </Txt>
-      <Section title={['What will you do?', 'Which days work for you?', 'Ready to start?'][step - 1]} />
+      <Section title={['What will you do?', 'Which days work for you?', 'Reminders & review'][step - 1]} />
       {step === 1 ? (
         <>
           <Field
@@ -247,9 +266,7 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
             onChangeText={(title) => edit({ ...a, title })}
             onSubmitEditing={() => a.title.trim() && go(2)}
           />
-          <Txt variant="small" color={c.sub}>
-            One small action is enough.
-          </Txt>
+
           <Txt>How will you track it?</Txt>
           <Switcher
             options={['Tick it off', 'Count', 'Time'] as const}
@@ -322,21 +339,6 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
                 }
               />
             )}
-            {time && !!a.time && (
-              <Toggle
-                title="Remind me"
-                on={!!a.reminder}
-                set={(v) =>
-                  edit({
-                    ...a,
-                    reminder: v ? a.time : undefined,
-                    extraTimes: undefined,
-                    intervalHours: undefined,
-                    untilTime: undefined,
-                  })
-                }
-              />
-            )}
             {planDates}
           </Card>
           {a.time && !timeSchema.safeParse(a.time).success && <Txt color={c.bad}>Use HH:mm or choose a time.</Txt>}
@@ -351,15 +353,36 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
         <>
           <Field label="Plan name" maxLength={120} value={p.title} onChangeText={(title) => set({ ...p, title })} />
           <Card>
-            {live(p).map((item) => (
-              <Row
-                key={item.id}
-                title={item.title}
-                body={summary(item) + (item.reminder ? ' · Reminder ' + item.reminder : '')}
-                end={<Icon name="create-outline" />}
-                onPress={() => begin(item)}
-              />
-            ))}
+            {live(p).map((item) => {
+              const change = (reminder?: string) => {
+                const next = {
+                  ...item,
+                  reminder,
+                  ...(!reminder ? { extraTimes: undefined, intervalHours: undefined, untilTime: undefined } : {}),
+                };
+                set({ ...p, actions: p.actions.map((x) => (x === item ? next : x)) });
+                if (item.id === a.id) edit(next);
+              };
+              return (
+                <View key={item.id}>
+                  <Row
+                    key={item.id}
+                    title={item.title}
+                    body={summary(item)}
+                    end={<Icon name="create-outline" />}
+                    onPress={() => begin(item)}
+                  />
+                  <Toggle
+                    title={live(p).length === 1 ? 'Remind me' : 'Remind me · ' + item.title}
+                    on={item.reminder != null}
+                    set={(on) => change(on ? item.time || '09:00' : undefined)}
+                  />
+                  {item.reminder != null && (
+                    <PickerField label="Reminder time" kind="time" value={item.reminder} onChangeText={change} />
+                  )}
+                </View>
+              );
+            })}
             <Button icon="add" label="Add another action" mode="text" onPress={() => begin(newAction(p.start))} />
           </Card>
           {planDates}
@@ -388,9 +411,10 @@ export function Manage({ plan }: { plan: Plan }) {
       mode="text"
       onPress={() =>
         submit(() =>
-          useStore
-            .getState()
-            .save((s) => ({ ...s, daily: { ...s.daily!, templates: [...(s.daily?.templates ?? []), repeat(p, today)] } }))
+          useStore.getState().save((s) => ({
+            ...s,
+            daily: { ...s.daily!, templates: [...(s.daily?.templates ?? []), repeat(p, today)] },
+          }))
         )
       }
     />
@@ -434,7 +458,14 @@ export function Manage({ plan }: { plan: Plan }) {
       {paused(p) ? (
         <>
           <Hint>Paused days stay empty. Resume with the original dates or extend the plan.</Hint>
-          {p.end && <Field label="Extend by days (optional)" keyboardType="number-pad" value={duration} onChangeText={setDays} />}
+          {p.end && (
+            <Field
+              label="Extend by days (optional)"
+              keyboardType="number-pad"
+              value={duration}
+              onChangeText={setDays}
+            />
+          )}
           <Button
             label="Resume plan"
             disabled={!/^\d*$/.test(duration) || +duration > 365000}
@@ -478,7 +509,12 @@ export function Manage({ plan }: { plan: Plan }) {
               <Button
                 label="Save break"
                 disabled={
-                  !validDay(from) || !validDay(to) || from < today || from < p.start || to < from || !!(p.end && to > p.end)
+                  !validDay(from) ||
+                  !validDay(to) ||
+                  from < today ||
+                  from < p.start ||
+                  to < from ||
+                  !!(p.end && to > p.end)
                 }
                 onPress={() => save({ ...p, pauses: [...p.pauses, { start: from, resume: addDays(to, 1) }] })}
               />
@@ -520,11 +556,21 @@ export function Plans() {
   const [archive, toggle] = useState(false);
   const examples = [
     {
-      ...newPlan(today, { ...newAction(today, 'Read'), mode: 'Time' as const, target: 10, unit: 'min', days: every.slice(0, 5) }),
+      ...newPlan(today, {
+        ...newAction(today, 'Read'),
+        mode: 'Time' as const,
+        target: 10,
+        unit: 'min',
+        days: every.slice(0, 5),
+      }),
       title: 'Read more',
     },
     { ...newPlan(today, { ...newAction(today, 'Walk'), weekly: 3 }), title: 'Move more' },
-    { ...newPlan(today), title: 'A calmer morning', actions: ['Stretch', 'Drink water'].map((t) => newAction(today, t)) },
+    {
+      ...newPlan(today),
+      title: 'A calmer morning',
+      actions: ['Stretch', 'Drink water'].map((t) => newAction(today, t)),
+    },
   ];
   const archived = (p: Plan) => paused(p) || finished(p, today);
   const list = plans.filter((p) => !archived(p));
@@ -532,7 +578,9 @@ export function Plans() {
     <Card key={p.id}>
       <Row
         title={p.title}
-        body={(paused(p) ? 'Paused · ' : finished(p, today) ? 'Finished · ' : p.start > today ? 'Starts · ' : '') + range(p)}
+        body={
+          (paused(p) ? 'Paused · ' : finished(p, today) ? 'Finished · ' : p.start > today ? 'Starts · ' : '') + range(p)
+        }
         onPress={() => show(p.title, <Manage plan={p} />)}
       />
       {live(p).map((a) => (
@@ -542,7 +590,12 @@ export function Plans() {
       ))}
       {!archived(p) && (
         <View style={styles.wrap}>
-          <Button label="Add action" icon="add" mode="text" onPress={() => show('Edit plan', <Builder original={p} add />)} />
+          <Button
+            label="Add action"
+            icon="add"
+            mode="text"
+            onPress={() => show('Edit plan', <Builder original={p} add />)}
+          />
           <Button label="Edit plan" mode="secondary" onPress={() => show('Edit plan', <Builder original={p} />)} />
           <Button label="Manage" mode="text" onPress={() => show(p.title, <Manage plan={p} />)} />
         </View>
@@ -550,7 +603,7 @@ export function Plans() {
     </Card>
   );
   return (
-    <Screen title="Plans" subtitle="Your routines in one place." action={<More />}>
+    <Screen title="Plans" subtitle="Your routines in one place." action={<Bell />}>
       <Switcher options={['My plans', 'Examples'] as const} value={tab} select={select} />
       {tab === 'Examples' ? (
         <>

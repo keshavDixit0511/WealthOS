@@ -1,4 +1,4 @@
-import { timeSchema, amountMinor, txSchema, uid, validateTransaction, type Currency, type State } from '../domain.ts';
+import { localClock, todayKey, timeSchema, amountMinor, txSchema, uid, validateTransaction, type Currency, type State } from '../domain.ts';
 import { hasMoney } from '../safety.ts';
 import { entries, log, type Entry } from './plans.ts';
 
@@ -13,6 +13,7 @@ export function spend(s: State, day: string, amount: string, currency: Currency,
     type: accounts.find((x) => x.id === from)?.type === 'Credit card' ? 'Card purchase' : 'Expense',
     amount: amountMinor(amount, currency),
     day,
+    time: day === todayKey(s.profile.zone) ? localClock(s.profile.zone) : undefined,
     from,
     to: '',
     title: category.trim() || 'Expense',

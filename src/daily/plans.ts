@@ -1,4 +1,4 @@
-import { addDays, diffDays, todayKey, uid, validDay, weekday, type State } from '../domain.ts';
+import { localClock, addDays, diffDays, todayKey, uid, validDay, weekday, type State } from '../domain.ts';
 import type { Action, Plan } from './schema.ts';
 
 export const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -117,7 +117,10 @@ export function log(s: State, row: Entry, value: number, today = todayKey(s.prof
     const logs = { ...a.logs };
     if (value === 0) delete logs[row.day];
     else logs[row.day] = value;
-    return { ...a, logs, snoozed: undefined };
+    const times = { ...a.times };
+    if (value <= 0) delete times[row.day];
+    else if (row.day === todayKey(s.profile.zone)) times[row.day] = localClock(s.profile.zone);
+    return { ...a, logs, times: Object.keys(times).length ? times : undefined, snoozed: undefined };
   });
 }
 export function move(s: State, row: Entry, date: string) {

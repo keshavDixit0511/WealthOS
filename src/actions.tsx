@@ -218,7 +218,8 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
   const bill=kind==='bills';
   const inputs=bill?[input('title','Bill name',{placeholder:'e.g. Electricity'}),moneyInput('f0','Bill amount'),dateInput('day','Due date'),choose('f1',['Unpaid','Paid'],'Payment status'),
     {...moneyInput('paid','Already paid'),extra:true}, {...choose('f2',yesNo,'Essential'),extra:true}, {...choose('f3',['Provisional','Verified'],'Amount confirmed'),extra:true},{...note('f4'),extra:true}]
-    :[input('title','Title'),dateInput(),...fields.map(f=>kind==='investments'&&f.key==='f1'?moneyInput(f.key,'Monthly contribution'):f)];
+    :[input('title',({workoutSessions:'Workout',meals:'Food or meal',journal:'Journal title',leads:'Contact name',workouts:'Exercise',businessMoney:'Description'} as Partial<Record<ModuleKey,string>>)[kind]??'Title'),dateInput(),...fields.map((f,i)=>kind==='investments'&&f.key==='f1'?moneyInput(f.key,'Monthly contribution'):
+      !quick&&!existing&&!prefill&&i>=3&&!['businessMoney','investments','sleep','recovery','workouts','screen'].includes(kind)?{...f,extra:true}:f)];
   return <Form fields={[...inputs,...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
     visible={(field,v) => field.key === 'invoice' ? v.f0 === 'Revenue' : !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
     values={{ invoice: choices[invoices.findIndex(r => r.id === existing?.parent)], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),

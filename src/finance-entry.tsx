@@ -10,6 +10,7 @@ import {
   expenseCategories,
   formatMoney,
   liabilityTypes,
+  localClock,
   todayKey,
   transactionTypes,
   txSchema,
@@ -262,6 +263,7 @@ export function TransactionEditor({
             : state.accounts;
           const tx = txSchema.parse({
             ...t,
+            time: t ? (t.day === day ? t.time : undefined) : day === todayKey(state.profile.zone) ? localClock(state.profile.zone) : undefined,
             id: t?.id ?? uid(),
             title: title.trim() || selected || kind,
             amount: value,

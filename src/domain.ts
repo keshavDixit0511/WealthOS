@@ -395,6 +395,7 @@ export const statementSchema = z
   .refine((r) => r.minimum <= r.balance && r.due > r.close, 'Check the minimum amount and due date.');
 export type Statement = z.infer<typeof statementSchema>;
 export const txSchema = z.object({
+  time: timeSchema.optional(),
   id,
   day: daySchema,
   type: z.enum(transactionTypes),
@@ -618,6 +619,11 @@ export function validDay(day: string) {
   return !Number.isNaN(+value) && value.toISOString().slice(0, 10) === day;
 }
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
+const clocks = new Map<string, Intl.DateTimeFormat>();
+export function localClock(zone: string, instant = new Date()) {
+  if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+  return clocks.get(zone)!.format(instant);
+}
 export function todayKey(zone: string, now = new Date()) {
   const format =
     dayFormats.get(zone) ??

@@ -1,3 +1,4 @@
+import { Selection } from './finance-fields';
 import { adjustLink } from './daily/quick';
 import { settings } from './productivity';
 import { useEffect, useMemo, useState } from 'react';
@@ -124,7 +125,7 @@ export function Career({ importCourses }: { importCourses: () => void }) {
             .join(' · ') || 'Build evidence as you learn'}
         </Txt>
       </Emerald>
-      <Segments
+      <Selection label="Career view"
         options={['Today', ...Object.keys(paths)]}
         value={section}
         select={(x) => {

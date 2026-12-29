@@ -34,7 +34,7 @@ with sync_playwright() as pw:
         fill('What’s on your mind?', 'Private call today at 10 am')
         toggle('Remind me')
         click('Add task')
-        see('Next · 10:00 · in 120 min')
+        see('Next · 10:00 AM · in 2 hr')
         click('Add')
         fill('What’s on your mind?', 'Second')
         click('Add task')
@@ -74,7 +74,7 @@ with sync_playwright() as pw:
         click('Save reminder')
         reminders()
         click('Upcoming reminders')
-        see('12 May 2027 · 11:00')
+        see('12 May 2027 · 11:00 AM')
         click('Close dialog')
         click('Manage')
         click('Save as template')
@@ -86,8 +86,8 @@ with sync_playwright() as pw:
         click('Save break')
         reminders()
         click('Upcoming reminders')
-        see('13 May 2027 · 09:00')
-        expect(page.get_by_text('12 May 2027 · 11:00',exact=True)).to_have_count(0)
+        see('13 May 2027 · 9:00 AM')
+        expect(page.get_by_text('12 May 2027 · 11:00 AM',exact=True)).to_have_count(0)
         assert not errors, errors
         print('Passed task ordering, alert settings, preview, completion, intervals, saved template and rest day')
     except Exception:

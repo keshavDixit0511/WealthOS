@@ -12,8 +12,8 @@ import * as Haptics from 'expo-haptics';
 import { useStore } from './store';
 
 const palettes = {
-  dark: { bg: '#0D1B17', panel: '#182D26', muted: '#213B32', line: '#365046', text: '#F5F8F2', sub: '#C5C9BE', gold: '#B8ECA5', tint: '#2B4B38', ink: '#11261B', good: '#B6ED91', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
-  light: { bg: '#FAF9F4', panel: '#FFFFFF', muted: '#EDF0E9', line: '#D7E3DB', text: '#102F2A', sub: '#48635B', gold: '#055344', tint: '#E1F1E5', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#EDF0E9', warm: '#F6DFB1', warmText: '#6A400A' },
+  dark: { bg: '#0D1B17', panel: '#182D26', muted: '#213B32', line: '#365046', text: '#F5F8F2', sub: '#CDD8D1', info: '#A6D5FF', amber: '#FFD184', gold: '#B8ECA5', tint: '#2B4B38', ink: '#11261B', good: '#B6ED91', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
+  light: { bg: '#FAF9F4', panel: '#FFFFFF', muted: '#EDF0E9', line: '#D7E3DB', text: '#102F2A', sub: '#405E55', info: '#195F9F', amber: '#864B00', gold: '#055344', tint: '#E1F1E5', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#EDF0E9', warm: '#F6DFB1', warmText: '#6A400A' },
 };
 export type Palette = typeof palettes.dark;
 export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_600SemiBold', bold: 'Manrope_700Bold', heavy: 'Manrope_800ExtraBold', title: 'Fraunces_700Bold' };
@@ -32,13 +32,14 @@ export function Icon({ name, size = 21, color }: { name: IconName; size?: number
   return <Ionicons name={name} size={size} color={color ?? c.text} accessible={false} />;
 }
 export function useReduceMotion() {
+  const preference=useStore(s=>s.data.daily?.layout?.reduce);
   const [reduce, set] = useState(Platform.OS === 'web' && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(set);
     const event = AccessibilityInfo.addEventListener('reduceMotionChanged', set);
     return () => event.remove();
   }, []);
-  return reduce;
+  return reduce || !!preference;
 }
 export function Motion({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
   const reduce = useReduceMotion();
@@ -56,7 +57,9 @@ export function Txt({ children, variant = 'body', color, style, lines }: {
   style?: ComponentProps<typeof Text>['style']; lines?: number;
 }) {
   const { c } = useTheme();
-  return <Text numberOfLines={lines} style={[{ color: color ?? c.text }, text[variant], style]}>{children}</Text>;
+  const large=useStore(s=>s.data.daily?.layout?.large);
+  const font=text[variant];
+  return <Text numberOfLines={lines} style={[{ color: color ?? c.text }, font, large && {fontSize:font.fontSize+2,lineHeight:font.lineHeight+3}, style]}>{children}</Text>;
 }
 const text = StyleSheet.create({
   body: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24 },
@@ -80,7 +83,7 @@ export function Button({ label, onPress, icon, mode = 'gold', disabled = false }
       opacity: disabled ? 0.45 : pressed ? 0.78 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
     }]}>
     {icon && <Icon name={icon} color={color} size={18} />}
-    <Txt variant="small" color={color} style={{ fontFamily: fonts.heavy }}>{label}</Txt>
+    <Txt variant="small" color={color} style={{ flexShrink:1,textAlign:'center',fontFamily: fonts.heavy }}>{label}</Txt>
   </Pressable>;
 }
 export function IconButton({ name, label, onPress, color }: { name: IconName; label: string; onPress: () => void; color?: string }) {
@@ -136,24 +139,25 @@ export function Screen({ title, subtitle, action, children, compactTitle }: { ti
 export function Section({ title, action }: { title: string; action?: ReactNode }) {
   return <View style={styles.between}><Txt variant="heading" style={{ flex: 1 }}>{title}</Txt>{action}</View>;
 }
-export function Row({ title, body, icon, color, end, endAction, onPress }: {
-  title: string; body?: string; icon?: IconName; color?: string; end?: ReactNode; endAction?: ReactNode; onPress?: () => void;
+export function Row({ title, body, icon, color, end, endAction, onPress, onLongPress, hint }: {
+  title: string; body?: string; icon?: IconName; color?: string; end?: ReactNode; endAction?: ReactNode; onPress?: () => void; onLongPress?:()=>void; hint?:string;
 }) {
   const { c } = useTheme();
   const content = <>{icon && <View style={[styles.tileIcon, { backgroundColor: (color ?? c.gold) + '1B' }]}><Icon name={icon} size={18} color={color ?? c.gold} /></View>}
     <View style={{ flex: 1 }}><Txt style={{ fontFamily: fonts.bold }}>{title}</Txt>{!!body && <Txt variant="small" color={c.sub}>{body}</Txt>}</View>
     {end ?? (onPress && !endAction && <Icon name="chevron-forward" size={16} color={c.sub} />)}</>;
   if (!onPress) return <View style={styles.row}>{content}</View>;
-  const item = <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
+  const item = <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={hint??body} onPress={onPress} onLongPress={onLongPress}
     style={({ pressed }) => [styles.row, { flex: endAction ? 1 : undefined, opacity: pressed ? 0.64 : 1 }]}>{content}</Pressable>;
   return endAction ? <View style={styles.between}>{item}{endAction}</View> : item;
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const { c } = useTheme();
+  const large=useStore(s=>s.data.daily?.layout?.large);
   return <View style={{ gap: 5 }}>
     <Txt variant="small" color={c.sub}>{label}</Txt>
     <TextInput accessibilityLabel={label} placeholderTextColor={c.sub} selectionColor={c.gold}
-      style={[styles.input, { backgroundColor: c.bg, borderColor: c.line, color: c.text, minHeight: props.multiline ? 86 : 46 }, props.multiline && { textAlignVertical: 'top' }]} {...props} />
+      style={[styles.input, { backgroundColor: c.bg, borderColor: c.line, color: c.text, fontSize: large?18:15, minHeight: props.multiline ? 86 : 48 }, props.multiline && { textAlignVertical: 'top' }]} {...props} />
   </View>;
 }
 export function Segments({ options, value, select }: { options: readonly string[]; value: string; select: (value: string) => void }) {
@@ -263,7 +267,7 @@ export function Trend({ values, label, color }: { values: number[]; label: strin
 export function useWide() { return useWindowDimensions().width >= 800; }
 export const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 680, paddingHorizontal: 15, gap: 14 },
-  card: { padding: 14, borderRadius: 15, borderWidth: 1, gap: 10 },
+  card: { padding: 14, borderRadius: 18, borderWidth: 1, gap: 10 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 49, gap: 11, paddingVertical: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },

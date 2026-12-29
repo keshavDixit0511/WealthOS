@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState, Linking, Platform, Switch, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { uid, defaultPlanning, planOccurrences, todayKey, actionableTask, taskStatus, type State } from '../domain';
+import { displayTime } from '../planner';
+import { snoozed } from './agenda';
 import { entries, pending } from './plans';
 import { queueFor, type Health } from '../alert-actions';
 import { useDialog } from '../forms';
@@ -11,12 +13,12 @@ import { settings, localClock } from '../productivity';
 import { inQuietHours } from '../reminder-plan';
 import { useStore } from '../store';
 import { Button, Card, Field, Row, Txt, styles } from '../ui';
-import { Choice, dateText, Hint, Switcher, useSubmit } from './shared';
+import { Choice, dateText, Hint, Switcher, useMinute, useSubmit } from './shared';
 import { Nudge } from './reminders';
 
 export function Toggle({ title, on, set }: { title: string; on: boolean; set: (v: boolean) => void }) {
   return (
-    <View style={styles.between}>
+    <View style={[styles.between, { minHeight: 48 }]}>
       <Txt style={{ flex: 1 }}>{title}</Txt>
       <Switch accessibilityLabel={title} value={on} onValueChange={set} />
     </View>
@@ -34,7 +36,11 @@ function Preferences() {
   return (
     <>
       <Txt>How often should we remind you?</Txt>
-      <Switcher options={['Minimal', 'Balanced', 'Strict'] as const} value={style} select={(style) => patch({ style })} />
+      <Switcher
+        options={['Minimal', 'Balanced', 'Strict'] as const}
+        value={style}
+        select={(style) => patch({ style })}
+      />
       <Hint>
         {style === 'Minimal'
           ? 'Only at the times you choose.'
@@ -68,7 +74,12 @@ function Preferences() {
       <Toggle title="Payments due" on={b.notify} set={(notify) => bill({ ...b, notify })} />
       {b.notify && (
         <>
-          <PickerField kind="time" label="Payment reminder time" value={b.time} onChangeText={(time) => bill({ ...b, time })} />
+          <PickerField
+            kind="time"
+            label="Payment reminder time"
+            value={b.time}
+            onChangeText={(time) => bill({ ...b, time })}
+          />
           <Toggle title="Also one day before" on={!!p.billLead} set={(billLead) => patch({ billLead })} />
         </>
       )}
@@ -78,7 +89,8 @@ function Preferences() {
         <Toggle title="Today widget with Done button" on={!!p.widget} set={(widget) => patch({ widget })} />
       )}
       <Hint>
-        Quiet hours {s.quietStart} – {s.quietEnd}. {s.reminderPermission ? '' : 'Enable notifications in Reminders for delivery.'}{' '}
+        Quiet hours {s.quietStart} – {s.quietEnd}.{' '}
+        {s.reminderPermission ? '' : 'Enable notifications in Reminders for delivery.'}{' '}
         {p.privacy || s.profile.lock ? 'Privacy or app lock hides the widget.' : ''}
       </Hint>
       {error}
@@ -107,14 +119,12 @@ function Preferences() {
               Platform.OS !== 'web' &&
               (p.alerts || p.focusAlerts || b.notify || !!p.morning || !!p.evening) &&
               (await requestReminderPermission());
-            await useStore
-              .getState()
-              .save((x) => ({
-                ...x,
-                reminderPermission: x.reminderPermission || grant,
-                prefs: { ...p, lead: +lead, snooze: +minutes },
-                planning: { ...(x.planning ?? defaultPlanning), notify: b.notify, time: b.time },
-              }));
+            await useStore.getState().save((x) => ({
+              ...x,
+              reminderPermission: x.reminderPermission || grant,
+              prefs: { ...p, lead: +lead, snooze: +minutes },
+              planning: { ...(x.planning ?? defaultPlanning), notify: b.notify, time: b.time },
+            }));
           })
         }
       />
@@ -122,12 +132,13 @@ function Preferences() {
   );
 }
 
-function Schedule({ history }: { history?: Health['history'] }) {
+function Schedule({ history, mode }: { history?: Health['history']; mode?: string }) {
   const s = useStore((x) => x.data);
   const router = useRouter();
   const { close, show } = useDialog();
+  const now = useMinute();
   const [limit, more] = useState(12);
-  const [missed, filter] = useState(false);
+  const [missed, filter] = useState(mode === 'Missed');
   const rows = useMemo(
     () =>
       history
@@ -135,8 +146,10 @@ function Schedule({ history }: { history?: Health['history'] }) {
             .slice()
             .reverse()
             .filter((r) => !missed || ['Missed', 'Blocked', 'Dismissed'].includes(r.status))
-        : queueFor(s, new Date(), Platform.OS === 'android' ? 256 : 54).rows,
-    [s, history, missed]
+        : queueFor(s, new Date(now), Platform.OS === 'android' ? 256 : 54).rows.filter(
+            (r) => !mode || !!snoozed(s, r) === (mode === 'Snoozed')
+          ),
+    [s, history, missed, mode, now]
   );
   const today = todayKey(s.profile.zone);
   function open(data: (typeof rows)[number]['data']) {
@@ -144,7 +157,8 @@ function Schedule({ history }: { history?: Health['history'] }) {
       const row = entries(s.daily?.plans ?? [], today).find((r) => r.a.id === data.daily);
       if (row && pending(row.p, row.a, today)) return show('Plan reminder', <Nudge row={row} />);
       const task = planOccurrences(s, today).find((r) => r.task.id === data.task && r.original === data.original);
-      if (task && actionableTask(taskStatus(s, task.task, task.original))) return show('Task reminder', <Nudge task={task} />);
+      if (task && actionableTask(taskStatus(s, task.task, task.original)))
+        return show('Task reminder', <Nudge task={task} />);
     }
     close();
     if (data.daily || data.task) router.navigate({ pathname: '/history', params: { day: data.date, visit: uid() } });
@@ -152,18 +166,28 @@ function Schedule({ history }: { history?: Health['history'] }) {
   }
   return (
     <>
-      {history ? (
-        <Toggle title="Missed, blocked or dismissed only" on={missed} set={filter} />
-      ) : (
-        <Hint>Preview in {s.profile.zone}. Reopen WealthOS regularly to refill the schedule. Quiet hours are excluded.</Hint>
+      {!mode &&
+        (history ? (
+          <Toggle title="Missed, blocked or dismissed only" on={missed} set={filter} />
+        ) : (
+          <Hint>
+            Preview in {s.profile.zone}. Reopen WealthOS regularly to refill the schedule. Quiet hours are excluded.
+          </Hint>
+        ))}
+      {!rows.length && (
+        <Txt>
+          {mode === 'Snoozed' ? 'Nothing snoozed.' : history ? 'No matching reminders.' : 'No upcoming reminders.'}
+        </Txt>
       )}
-      {!rows.length && <Txt>{history ? 'No matching reminders.' : 'No upcoming reminders.'}</Txt>}
       {rows.slice(0, limit).map((r) => (
         <Row
           key={r.key}
           title={s.profile.lock || s.prefs?.privacy ? 'WealthOS reminder' : r.title}
           body={
-            dateText(r.data.date) + ' · ' + localClock(s.profile.zone, new Date(r.at)) + ('status' in r ? ' · ' + r.status : '')
+            dateText(r.data.date) +
+            ' · ' +
+            displayTime(localClock(s.profile.zone, new Date(r.at))) +
+            ('status' in r ? ' · ' + r.status : '')
           }
           onPress={() => open(r.data)}
         />
@@ -192,7 +216,9 @@ export function AlertCenter({ enabled }: { enabled: State['reminderPermission'] 
     <>
       {h && Platform.OS !== 'web' && (
         <Card>
-          <Txt>{!enabled ? 'Reminders off' : h.granted && !h.muted ? h.count + ' scheduled' : 'Notifications blocked'}</Txt>
+          <Txt>
+            {!enabled ? 'Reminders off' : h.granted && !h.muted ? h.count + ' scheduled' : 'Notifications blocked'}
+          </Txt>
           {h.exact === false && (
             <>
               <Txt variant="small">Android may delay alerts. Precise timing is optional.</Txt>
@@ -224,6 +250,56 @@ export function AlertCenter({ enabled }: { enabled: State['reminderPermission'] 
           value="Last 100"
           open={() => show('Reminder history', <Schedule history={h.history} />)}
         />
+      )}
+    </>
+  );
+}
+
+export function Inbox({ manage }: { manage: () => void }) {
+  const [mode, set] = useState('Upcoming');
+  const [log, update] = useState<Health['history']>([]);
+  const enabled = useStore((s) => s.data.reminderPermission);
+  const [available, supported] = useState(Platform.OS === 'android');
+  useEffect(() => {
+    let alive = true;
+    const check = () =>
+      void health()
+        .then((h) => {
+          if (alive) {
+            update(h.history);
+            supported(h.exact !== undefined || h.history.length > 0);
+          }
+        })
+        .catch(() => {
+          if (alive) supported(false);
+        });
+    check();
+    const sub = AppState.addEventListener('change', (x) => {
+      if (x === 'active') check();
+    });
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, []);
+  return (
+    <>
+      <Switcher options={['Upcoming', 'Missed', 'Snoozed']} value={mode} select={set} />
+      <Choice
+        title="Reminder settings"
+        icon="settings-outline"
+        value={enabled && Platform.OS !== 'web' ? 'On' : 'Off'}
+        open={manage}
+      />
+      {mode === 'Missed' && !available ? (
+        <Hint>Missed, blocked and dismissed alerts appear here on supported Android devices.</Hint>
+      ) : (
+        <>
+          {mode === 'Upcoming' && (!enabled || Platform.OS === 'web') && (
+            <Hint>Schedule preview only. Enable notifications on your phone for delivery.</Hint>
+          )}
+          <Schedule key={mode} history={mode === 'Missed' ? log : undefined} mode={mode} />
+        </>
       )}
     </>
   );

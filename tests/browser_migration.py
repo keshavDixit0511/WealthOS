@@ -35,7 +35,7 @@ with sync_playwright() as pw:
         page.get_by_role(role, name=name, exact=True).click()
 
     click("More")
-    click("Finance")
+    page.get_by_role("button", name="Finance", exact=True).last.click()
     assert page.evaluate("localStorage.getItem('wealth-os.workspace.v1')") is None
     click("Activity")
     expect(page.get_by_role("button", name="Coffee 27", exact=True)).to_be_visible()

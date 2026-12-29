@@ -24,7 +24,7 @@ import {
   formatMoney,
   goalSchema,
   labelDate,
-  expenseCategories,
+  expenseCategories, expenseParts,
   pillars,
   todayKey,
   txSchema,
@@ -271,10 +271,10 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
               }
             />
             {!!periodBudget.length && (
-              <Progress
+              <Pressable accessibilityLabel="Budget details" accessibilityRole="button" onPress={()=>set('Budget')} hitSlop={10}><Progress
                 value={budgetTotal ? flow.expenses / budgetTotal : flow.expenses ? 1 : 0}
                 color={flow.expenses > budgetTotal ? c.bad : c.good}
-              />
+              /></Pressable>
             )}
             {!!warnings.length && <Button label="View budget warnings" mode="danger" onPress={() => set('Budget')} />}
           </Card>
@@ -361,13 +361,16 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
           {Object.entries(flow.categories)
             .sort((a, b) => b[1] - a[1])
             .map(([category, amount]) => (
-              <View key={category} style={{ gap: 6 }}>
+              <Pressable key={category} accessibilityRole="button" accessibilityLabel={category+' transactions'} style={{ gap: 6,minHeight:48 }} onPress={()=>{
+                const rows=transactions.filter(t=>t.day>=start&&t.day<=end&&t.day<=today&&expenseParts(t).some(p=>p.category===category))
+                show(category,<><Txt variant="metric">{money(amount)}</Txt><Page rows={rows} render={t=><Row key={t.id} title={t.title||category} body={t.day} end={<Txt>{money(expenseParts(t).reduce((n,p)=>p.category===category?n+p.amount:n,0))}</Txt>}/>}/></>)
+              }}>
                 <View style={styles.between}>
                   <Txt style={{ flex: 1 }}>{category}</Txt>
                   <Txt>{money(amount)}</Txt>
                 </View>
                 <Progress value={flow.expenses > 0 ? amount / flow.expenses : 0} />
-              </View>
+              </Pressable>
             ))}
           <Button
             mode="secondary"

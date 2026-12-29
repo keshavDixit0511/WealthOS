@@ -14,6 +14,14 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.5 Everyday use
+
+- Today, Plans, Add, History and More stay available at the bottom. New users can start immediately or choose shortcuts. Today includes next actions, expandable progress, task gestures and undo. More groups favourites, recently used tools in the current session and other tools with local search.
+- Add supports tasks, habits, activities, expenses and study sessions. The programme builder puts optional reminders in the final review. The bell groups upcoming, missed and snoozed alerts. Missed delivery history depends on the Android preview.
+- Calendar and Day combine tasks, habits, study deadlines, payment commitments, reminders, activities and transactions. Linked completions appear once in the combined list. Timed entries use programme-local time. Optional layout and time fields keep older backups readable.
+- Career, fitness, discipline and business have quick actions and tappable seven-day activity charts. Study and finance have drill-downs. Both palettes use labels with status colours. Larger text and reduced motion can be enabled independently.
+- Automated coverage includes 114 tests and mobile browser flows in light and dark modes. Physical Android checks for installation, TalkBack, widgets and delivery remain pending.
+
 ## v2.4 Study
 
 - More → Study opens Today, Subjects, Revision and Progress. Both themes support one-tap stopwatch, Pomodoro, countdown, paused sessions, distraction counts and quick manual entry. No sample subjects or required onboarding.

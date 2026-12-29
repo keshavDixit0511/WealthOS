@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NativeModules, PermissionsAndroid, Platform, Switch, View } from 'react-native';
 import { currencies, timeSchema, validDay, type Currency } from '../domain';
+import { useActions } from '../actions';
 import { useDialog } from '../forms';
 import { requestReminderPermission } from '../notify';
 import { AmountField, CategoryField, Selection } from '../finance-fields';
@@ -19,6 +20,7 @@ import { Choice, dateText, Footer, Hint, Switcher, useSubmit, useToday } from '.
 type Kind = 'Task' | 'Habit' | 'Activity' | 'Expense';
 export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: string) => void }) {
   const today = useToday();
+  const actions = useActions();
   const { close } = useDialog();
   const { error, submit, fail } = useSubmit();
   const s = useStore((x) => x.data);
@@ -77,7 +79,8 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
   const candidates = (kind === 'Activity' && validDay(day) ? entries(s.daily?.plans ?? [], day) : [])
     .filter(({ a }) => a.logs[day] !== -1 && !done(a, day))
     .sort(
-      (x, y) => Number(y.a.title.toLowerCase() === text.toLowerCase()) - Number(x.a.title.toLowerCase() === text.toLowerCase())
+      (x, y) =>
+        Number(y.a.title.toLowerCase() === text.toLowerCase()) - Number(x.a.title.toLowerCase() === text.toLowerCase())
     );
   const match = candidates.find((r) => r.a.id === link);
   const valid = validDay(day) && (!time || timeSchema.safeParse(time).success);
@@ -105,7 +108,10 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
             return {
               ...state,
               reminderPermission: state.reminderPermission || permission,
-              tasks: [...state.tasks, { ...draft(state, day, title), minutes: 0, time, alert: time ? alert : undefined }],
+              tasks: [
+                ...state.tasks,
+                { ...draft(state, day, title), minutes: 0, time, alert: time ? alert : undefined },
+              ],
             };
           if (habit) {
             const item = { ...action, title, reminder: action.reminder };
@@ -165,9 +171,10 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
   return (
     <>
       <Switcher
-        options={['Task', 'Habit', 'Activity', 'Expense'] as const}
+        options={['Task', 'Habit', 'Activity', 'Expense', 'Study'] as const}
         value={kind}
         select={(v) => {
+          if (v === 'Study') return actions.study();
           if (kind === v) return;
           if (expense || v === 'Expense') type('');
           setDate(today);
@@ -183,6 +190,10 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
         <AmountField large autoFocus currency={currency} label={label} value={text} onChangeText={type} />
       ) : (
         <Field
+          returnKeyType="done"
+          onSubmitEditing={() => {
+            if (text.trim() && valid && (!habit || action.days.length)) save();
+          }}
           key={kind}
           autoFocus
           label={label}
@@ -261,7 +272,12 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
           {expense && (
             <>
               {!hasMoney(s) && (
-                <Selection label="Currency" options={currencies} value={currency} select={(v) => setCurrency(v as Currency)} />
+                <Selection
+                  label="Currency"
+                  options={currencies}
+                  value={currency}
+                  select={(v) => setCurrency(v as Currency)}
+                />
               )}
               <Choice
                 title="Paid from"
@@ -300,7 +316,9 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
           <Choice
             title={hint ? 'Edit' : 'When'}
             icon="calendar-outline"
-            value={(day === today ? 'Today' : validDay(day) ? dateText(day) : day) + (time ? ' · ' + displayTime(time) : '')}
+            value={
+              (day === today ? 'Today' : validDay(day) ? dateText(day) : day) + (time ? ' · ' + displayTime(time) : '')
+            }
             open={when}
           />
           {task && !!time && (

@@ -10,16 +10,17 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 [Download the signed Android preview](https://github.com/keshavDixit0511/WealthOS/tree/android-downloads). Keep the existing preview installed. From v2.3.2, use **More → Check for updates**. From v2.3.3, Today also offers an update automatically when it finds a newer version. Android may ask you to allow installs from WealthOS. Confirm the update in the system installer. Checks send no personal records to GitHub.
 
-## Start with one thing in v2.4
+## Start with one thing in v2.5
 
-- **Today → Add** saves a task, habit, activity or expense. A new install starts empty, follows the device theme and uses the device time zone.
-- **Plans → Make a plan** lets you name an action, pick days and check the result. Choose **Plan dates** for a fixed challenge. A habit can grow into a plan with more actions.
-- **History** shows the week. Choose a date to check or correct an entry. The month view separates planned days from days you logged.
-- **More → Personalise Today** changes section order, visibility and one favourite shortcut. Advanced tools are under **More → All tools**.
+- Tap **Add** from any main screen to save a task, habit, activity, expense or study session. A new install starts empty and follows the device theme and time zone.
+- **Today** shows your progress and next timed action. Pick up to four shortcuts or leave the defaults. Tap a task to finish, hold to edit or swipe left to reschedule.
+- **Plans → Make a plan** lets you name an action, choose days and optionally set a reminder at review. Add more actions whenever you like.
+- **History → Day** shows your timeline. Use **Calendar → Show** to find bills, study deadlines or reminders. Week and Month compare planned days with days you logged.
+- **More → Personalise Today** changes shortcuts, section order, visibility, text size and motion. **Find a tool or entry** searches tools and local records.
 
 ## Set a reminder
 
-Give a task a time and turn on **Remind me**. For a repeatable action, open **Plans → Manage**, tap the action and choose a time, several times or an interval. In **More → Reminders**, grant permission and check **Upcoming reminders**. Android preview users can also review missed alerts and check whether precise timing is available. See the [reminder guide](docs/USER_GUIDE.md#reminders).
+Tap the bell to see upcoming, missed or snoozed reminders. Missed alert history requires the Android preview. Give a task a time and turn on **Remind me**. For a repeatable action, open **Plans → Manage**, tap the action and choose a time, several times or an interval. In **More → Reminders**, grant permission and check **Upcoming reminders**. Android preview users can also review missed alerts and check whether precise timing is available. See the [reminder guide](docs/USER_GUIDE.md#reminders).
 
 ## Plan a week
 

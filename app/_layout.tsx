@@ -1,3 +1,5 @@
+import { Add } from '../src/daily/add';
+import { Menu } from '../src/daily/more';
 import { Nudge } from '../src/daily/reminders';
 import { entries, pending } from '../src/daily/plans';
 import { useToday } from '../src/daily/shared';
@@ -6,10 +8,15 @@ import { snapshot } from '../src/widget';
 import { respond } from '../src/alert-actions';
 import { todayKey, planOccurrences, actionableTask, taskStatus, reminderRoutes } from '../src/domain';
 import { onReminderOpen, refreshReminders } from '../src/notify';
-import { usePlanner, PlannerNotice, PlannerProvider } from '../src/planner';
+import { usePlannerFeedback, usePlanner, PlannerNotice, PlannerProvider } from '../src/planner';
 import { TimerBar } from '../src/focus';
 import { Fraunces_700Bold } from '@expo-google-fonts/fraunces';
-import { Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
+import {
+  Manrope_400Regular,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope';
 import { useFonts } from 'expo-font';
 import { Tabs, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -69,7 +76,9 @@ export default function Layout() {
         {error ? (
           <>
             <Txt variant="heading">Storage could not open</Txt>
-            <Txt variant="small">Your saved data has not been replaced. A raw recovery file contains private information.</Txt>
+            <Txt variant="small">
+              Your saved data has not been replaced. A raw recovery file contains private information.
+            </Txt>
             <Button label="Retry storage" onPress={() => void initialize()} />
             <Run
               label="Export raw recovery file"
@@ -187,6 +196,7 @@ function Workspace() {
   }, [planner.move]);
   const today = useToday();
   const dialog = useDialog();
+  const { announce } = usePlannerFeedback();
   const show = useRef(dialog.show);
   useEffect(() => {
     show.current = dialog.show;
@@ -287,52 +297,63 @@ function Workspace() {
           >
             <TimerBar />
             <View style={{ maxWidth: 600, width: '100%', flexDirection: 'row', paddingHorizontal: 8, paddingTop: 7 }}>
-              {tabNames
-                .map((item) => state.routes.find((route) => route.name === item.name)!)
-                .map((route) => {
-                  const tab = tabNames.find((tab) => tab.name === route.name)!;
-                  const current = state.routes[state.index];
-                  const selected = current?.key === route.key;
-                  return (
-                    <Pressable
-                      key={route.key}
-                      accessibilityRole="tab"
-                      accessibilityLabel={tab.label}
-                      accessibilityState={{ selected }}
-                      onPress={() => {
-                        if (current?.key !== route.key)
-                          router.navigate((route.name === 'index' ? '/' : '/' + route.name) as Href);
-                      }}
-                      style={({ pressed }) => ({
-                        flex: 1,
-                        marginHorizontal: 3,
-                        borderRadius: 13,
+              {[
+                tabNames[0],
+                tabNames[1],
+                { name: 'add', label: 'Add', icon: 'add', active: 'add' } as const,
+                tabNames[2],
+                { name: 'menu', label: 'More', icon: 'grid-outline', active: 'grid' } as const,
+              ].map((tab) => {
+                const add = tab.name === 'add',
+                  menu = tab.name === 'menu',
+                  selected = state.routes[state.index].name === tab.name;
+                const color = selected ? c.gold : c.sub;
+                return (
+                  <Pressable
+                    key={tab.name}
+                    accessibilityRole={add || menu ? 'button' : 'tab'}
+                    accessibilityLabel={tab.label}
+                    accessibilityState={add || menu ? undefined : { selected }}
+                    onPress={() => {
+                      if (add) dialog.show('Add', <Add notify={(title) => announce({ title })} />);
+                      else if (menu) dialog.show('More', <Menu />);
+                      else if (!selected) router.navigate((tab.name === 'index' ? '/' : '/' + tab.name) as Href);
+                    }}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minHeight: 54,
+                      opacity: pressed ? 0.65 : 1,
+                      gap: 2,
+                    })}
+                  >
+                    <View
+                      style={{
+                        backgroundColor: add ? c.gold : selected ? c.tint : 'transparent',
+                        borderRadius: 18,
+                        width: add ? 50 : 44,
+                        height: add ? 34 : 30,
                         alignItems: 'center',
-                        gap: 1,
-                        opacity: pressed ? 0.65 : 1,
-                        minHeight: 48,
-                      })}
+                        justifyContent: 'center',
+                      }}
                     >
-                      <View
-                        style={{
-                          backgroundColor: selected ? c.tint : 'transparent',
-                          borderRadius: 12,
-                          paddingHorizontal: 14,
-                          paddingVertical: 4,
-                        }}
-                      >
-                        <Icon name={(selected ? tab.active : tab.icon) as IconName} color={selected ? c.gold : c.sub} size={21} />
-                      </View>
-                      <Txt
-                        variant="small"
-                        color={selected ? c.gold : c.sub}
-                        style={{ fontSize: 11, lineHeight: 17, fontFamily: fonts.bold }}
-                      >
-                        {tab.label}
-                      </Txt>
-                    </Pressable>
-                  );
-                })}
+                      <Icon
+                        name={(selected ? tab.active : tab.icon) as IconName}
+                        color={add ? c.ink : color}
+                        size={add ? 26 : 21}
+                      />
+                    </View>
+                    <Txt
+                      variant="small"
+                      color={add ? c.gold : color}
+                      style={{ fontSize: 11, lineHeight: 16, fontFamily: fonts.heavy }}
+                    >
+                      {tab.label}
+                    </Txt>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         )}

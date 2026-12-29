@@ -5,9 +5,12 @@
 1. Tap **Add**, type something such as “Call Mum” and tap **Add task**. To repeat it, choose **Habit** before saving. Tap a circle to mark it done.
 2. To build a routine, open **Plans → Make a plan**. Enter “Walk after breakfast”, leave **Tick it off** selected and tap **Next**. Tap **Choose days** and select Monday, Wednesday and Friday.
 3. For a challenge, open **Plan dates**, set a start date and choose **Duration**. Enter 30 and tap **Use these dates**. The first day counts. Otherwise keep **No end**.
-4. Tap **Review**. You can give the plan a name or add another action such as “Read” for 10 minutes on any three days each week. Tap **Start plan** when ready.
+4. Tap **Review**. Turn on **Remind me** beside an action to choose a time. You can give the plan a name or add another action such as “Read” for 10 minutes on any three days each week. Tap **Start plan** when ready.
 5. Open **Today** to see what is due. Tap an action name to change its total, skip or set a reminder. For a break, open the plan in **Plans** and choose **Pause plan**. Resuming keeps your previous entries.
-6. In **History**, tap the action name to choose a different one. Tap a date to see that day's entries. **More → Personalise Today** lets you hide or rearrange sections without deleting anything.
+6. Tap the progress circle on **Today** to check what remains. Tap a task to finish it and use **Undo** if needed. Hold the task to edit it or swipe left to move it. The options button also gives you these controls.
+7. Tap the calendar on **Today** to choose a day. Use **Show** to filter the list. The combined list groups task and habit reminders with their action. Choose **Reminders** for individual times. **History → Day** lists timed entries first, followed by entries without a time. Choose **Edit daily entries** to correct a log.
+8. Use **More → Personalise Today** to choose up to four shortcuts, turn on larger text, reduce motion or rearrange and hide sections. Hidden tasks and habits stay in History and are excluded from the Today progress circle.
+9. Tap the bell for **Upcoming**, **Missed** and **Snoozed**. The Android preview records missed, blocked and dismissed alerts. The browser shows a schedule preview.
 
 ## Updating WealthOS on Android
 

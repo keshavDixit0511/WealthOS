@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { BackHandler, View } from 'react-native';
+import { BackHandler, Pressable, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useData, useStore } from '../src/store';
-import { labelDate, type RecordItem as R } from '../src/domain';
+import { addDays, labelDate, type RecordItem as R } from '../src/domain';
 import { useActions } from '../src/actions';
 import { useDialog, Run } from '../src/forms';
 import { Focus } from '../src/focus';
@@ -458,7 +458,23 @@ function Results({ d, add }: { d: Study; add: () => void }) {
           {n > 1 && a.active + ' of ' + n + ' days studied · '}
           {a.interruptions.length} {a.interruptions.length === 1 ? 'distraction' : 'distractions'}
         </Txt>
-        {n > 1 && !!a.total && <Trend values={a.trend} label="Daily study minutes" />}
+        {n > 1 && !!a.total && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Study time by day"
+            onPress={() =>
+              show(
+                'Study time by day',
+                <Page
+                  rows={a.trend.map((value, i) => ({ day: addDays(d.today, i - n + 1), value })).reverse()}
+                  render={(r) => <Row key={r.day} title={date(r.day)} body={spanText(r.value)} />}
+                />
+              )
+            }
+          >
+            <Trend values={a.trend} label="Daily study minutes" />
+          </Pressable>
+        )}
         {a.hours.length > 0 && <Txt variant="small">Most study time from sessions starting at {a.hours[0][0]}.</Txt>}
         {!!a.interruptions.length && (
           <Txt variant="small">
