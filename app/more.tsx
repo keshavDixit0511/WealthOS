@@ -1,3 +1,4 @@
+import {AlertCenter} from '../src/daily/alerts';
 import { Page } from '../src/history'
 import { restoreItem } from '../src/recovery'
 import {localClock,settings} from '../src/productivity'
@@ -115,7 +116,6 @@ function WeightsEditor() {
 export function NotificationsList() {
   const data = useData('profile', 'reminderPermission', 'quietStart', 'quietEnd', 'reminders','prefs');
   const [report,setReport]=useState('')
-  const p=settings(data)
   const save = useStore(state => state.save);
   const { show } = useDialog();
   const { c } = useTheme();
@@ -126,9 +126,7 @@ export function NotificationsList() {
         if (!enabled && !data.reminderPermission) throw new Error('Notification permission was declined.');
         await save(state => ({ ...state, reminderPermission: enabled }));
       }} />}
-    <Button label="Task & focus alerts" mode="secondary" onPress={()=>show('Alert preferences',<Form fields={[choose('task',['Off','On'],'Tasks, career reviews and weekly backup reminders'),input('lead','Advance notice (min)',{numeric:true}),choose('focus',['Off','On'],'Focus and break completion'),input('snooze','Snooze minutes',{numeric:true})]}
-    values={{task:p.alerts?'On':'Off',focus:p.focusAlerts?'On':'Off',lead:String(p.lead),snooze:String(p.snooze)}} done={v=>save(s=>({...s,prefs:{...settings(s),alerts:v.task==='On',focusAlerts:v.focus==='On',lead:+v.lead,snooze:+v.snooze}}))}>
-    <Txt>Enable notification permission on your phone. Quiet hours apply to all alerts.</Txt></Form>)}/>
+    <AlertCenter enabled={data.reminderPermission}/>
     <Run label="Check notification status" run={async()=>setReport(await diagnostics())}/>
     {!!report&&<Txt>{report}</Txt>}
     {Platform.OS === 'android' && data.reminderPermission && <Run label="Send test notification" success="Scheduled for 10 seconds from now. Tap the notification to open Home." run={async()=>{
@@ -150,17 +148,17 @@ function ReminderEditor({ existing }: { existing?: State['reminders'][number] })
   return <Form fields={[input('title', 'Reminder title'), timeInput('time', 'Time (HH:mm)'), choose('repeat', ['Daily', 'Weekly', 'Month end', 'Quarter end', 'Once'], 'Repeat'),
     input('weekday', 'Weekly day (0 Sun through 6 Sat)', { numeric: true, picker: 'weekday' }), dateInput('day', 'One-off date (YYYY-MM-DD)'),
     choose('route', reminderRoutes, 'Open screen'), choose('enabled', ['Yes', 'No'], 'Enabled')]}
-    values={{ ...existing, day: existing?.day ?? todayKey(data.profile.zone), time: existing?.time ?? '09:00', weekday: String(existing?.weekday ?? 0), enabled: existing?.enabled === false ? 'No' : 'Yes' }}
+    values={{ title:existing?.title??'', repeat:existing?.repeat??'Daily',route:existing?.route??'/', day: existing?.day ?? todayKey(data.profile.zone), time: existing?.time ?? '09:00', weekday: String(existing?.weekday ?? 0), enabled: existing?.enabled === false ? 'No' : 'Yes' }}
     done={values => save(state => {
       const row = reminderSchema.parse({ ...values, id: existing?.id ?? uid(), weekday: Number(values.weekday), enabled: values.enabled === 'Yes' });
       return { ...state, reminders: [...state.reminders.filter(item => item.id !== row.id), row] };
     })}
     remove={existing ? () => save(state => ({ ...state, reminders: state.reminders.filter(row => row.id !== existing.id) })) : undefined}>
-    {existing && data.reminderPermission && Platform.OS !== 'web' &&
+    {existing?.enabled && data.reminderPermission && Platform.OS !== 'web' &&
       <Run label={'Remind me in '+minutes+' minutes'} run={async () => { const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: data.profile.zone })
         .format(new Date(Date.now() + minutes*60000));
       if (inQuietHours(time, data.quietStart, data.quietEnd)) throw new Error('The snooze would fall during quiet hours.');
-      await snooze(existing.id, existing.title, existing.route,minutes); }} />}
+      await save(s=>({...s,reminders:s.reminders.map(r=>r.id===existing.id?{...r,later:Date.now()+minutes*60000}:r)})); }} />}
   </Form>;
 }
 export function Backup() {

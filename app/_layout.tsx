@@ -2,10 +2,10 @@ import { Nudge } from '../src/daily/reminders';
 import { entries, pending } from '../src/daily/plans';
 import { useToday } from '../src/daily/shared';
 import { snapshot } from '../src/widget';
-import { localClock, settings, statusChange } from '../src/productivity';
-import { inQuietHours } from '../src/reminder-plan';
-import { planOccurrences, actionableTask, taskStatus, reminderRoutes } from '../src/domain';
-import { snooze, onReminderOpen, refreshReminders } from '../src/notify';
+
+import { respond } from '../src/alert-actions';
+import { todayKey, planOccurrences, actionableTask, taskStatus, reminderRoutes } from '../src/domain';
+import { onReminderOpen, refreshReminders } from '../src/notify';
 import { usePlanner, PlannerNotice, PlannerProvider } from '../src/planner';
 import { TimerBar } from '../src/focus';
 import { Fraunces_700Bold } from '@expo-google-fonts/fraunces';
@@ -204,33 +204,32 @@ function Workspace() {
           setNotice('Reminders could not refresh. Check notification permission in More.')
         );
     });
-    const unsubscribe = onReminderOpen((route, action, link, daily) => {
-      if (daily) {
-        router.navigate('/');
-        const row = entries(latest.current.daily?.plans ?? [], today).find((r) => r.a.id === daily);
-        if (row && pending(row.p, row.a, row.day)) show.current('Plan reminder', <Nudge row={row} />);
-        return;
-      }
+    const unsubscribe = onReminderOpen((data, action) => {
+      const { route, daily, task, date, original } = data;
       if (!routes.includes(route)) return;
-      if (!link) {
+      const { data: s, save } = useStore.getState();
+      if (!daily && !task) {
         router.navigate(route as Href);
         return;
       }
-      const { data: s, save } = useStore.getState();
-      const row = planOccurrences(s, link.date).find((r) => r.task.id === link.task && r.original === link.original);
-      if (!row || !actionableTask(taskStatus(s, row.task, row.original))) return;
-      const minutes = settings(s).snooze;
-      if (action === 'later') {
-        if (inQuietHours(localClock(s.profile.zone, new Date(Date.now() + minutes * 60000)), s.quietStart, s.quietEnd)) {
-          setNotice('This snooze falls during quiet hours.');
-          return;
-        }
-        void snooze(link.task + link.original, 'Task reminder', route, minutes).catch(() => setNotice('Could not snooze.'));
+      router.navigate('/');
+      if (['done', 'later', 'widget', 'skip'].includes(action)) {
+        void save((state) => respond(state, data, action)).catch((e) => setNotice(e.message));
         return;
       }
-      router.navigate({ pathname: '/plan', params: { day: link.date } });
-      if (action === 'done') void save((s) => statusChange(s, row, 'Completed', 'Reminder')).catch((e) => setNotice(e.message));
+      if (date !== todayKey(s.profile.zone)) {
+        setNotice('That reminder is from another day. Check History.');
+        return;
+      }
+      if (daily) {
+        const row = entries(s.daily?.plans ?? [], date).find((r) => r.a.id === daily);
+        if (row && pending(row.p, row.a, date)) show.current('Plan reminder', <Nudge row={row} />);
+        return;
+      }
+      const row = planOccurrences(s, date).find((r) => r.task.id === task && r.original === original);
+      if (!row || !actionableTask(taskStatus(s, row.task, row.original))) return;
       if (action === 'move') move.current(row);
+      else show.current('Task reminder', <Nudge task={row} />);
     });
     return () => {
       subscription.remove();
@@ -248,6 +247,7 @@ function Workspace() {
     data.reminders,
     data.reminderPermission,
     data.profile.zone,
+    data.profile.lock,
     data.quietStart,
     data.quietEnd,
     data.planning,

@@ -22,13 +22,16 @@ import { Button, Card, Field, Icon, IconButton, Progress, Row, Screen, Section, 
 import { Add } from './add';
 import { Builder, Manage } from './builder';
 import { defaultLayout, More, Starters, useTools } from './more';
-import { done, due, entries, log, move, paused, target, updatePlan, type Entry } from './plans';
-import { Reminder } from './reminders';
+import { done, due, entries, log, move, paused, resting, target, updatePlan, type Entry } from './plans';
+import { Reminder, Nudge } from './reminders';
+import { keyOf, settings } from '../productivity';
+import { TaskGesture, Upcoming } from './upcoming';
 import { Hills, Hint, useSubmit, useToday } from './shared';
 import { starters, review } from './starters';
 
 function ActionMenu({ row }: { row: Entry }) {
   const { p, a, day } = row;
+  const enabled = useStore((x) => x.data.reminderPermission);
   const { show } = useDialog();
   const today = useToday();
   const [value, set] = useState(String(Math.max(a.logs[day] ?? 0, 0)));
@@ -75,6 +78,9 @@ function ActionMenu({ row }: { row: Entry }) {
                   <Button label="Move today only" mode="text" onPress={() => choose(addDays(day, 1))} />
                 ))}
             </>
+          )}
+          {enabled && a.reminder && !done(a, day) && a.logs[day] !== -1 && (
+            <Button label="Snooze" mode="secondary" onPress={() => show('Plan reminder', <Nudge row={row} />)} />
           )}
           <Button
             label="Reminder"
@@ -218,12 +224,27 @@ export function DailyList({ day, history = false, controls }: { day: string; his
   const layout = history ? defaultLayout : (s.daily?.layout ?? defaultLayout);
   const groups = new Map<string, Entry[]>();
   for (const row of entries(s.daily?.plans ?? [], day)) {
-    if (!history && paused(row.p)) continue;
+    if (!history && resting(row.p, day)) continue;
     const list = groups.get(row.p.id) ?? [];
     list.push(row);
     groups.set(row.p.id, list);
   }
   const tasks = planOccurrences(s, day).filter((r) => taskStatus(s, r.task, r.original) !== 'Cancelled');
+  const [reorder, sort] = useState(false);
+  const order = s.prefs?.taskOrder;
+  if (!history && order?.day === day) {
+    const rank = new Map(order.keys.map((k, i) => [k, i]));
+    tasks.sort((a, b) => (rank.get(keyOf(a)) ?? Infinity) - (rank.get(keyOf(b)) ?? Infinity));
+  }
+  function shift(i: number, n: number) {
+    if (!n) return;
+    const keys = tasks.map(keyOf);
+    const [key] = keys.splice(i, 1);
+    keys.splice(Math.max(0, i + n), 0, key);
+    void save((x) => ({ ...x, prefs: { ...settings(x), taskOrder: { day, keys } } })).catch((e) =>
+      announce({ title: readable(e) })
+    );
+  }
   const activities = s.records.filter((r) => r.kind === 'dailyActivity' && r.day === day && r.programme === s.active);
   const purchases = s.transactions.filter((t) => t.day === day && isExpense(t.type));
   const habits = s.habits.filter(
@@ -303,47 +324,80 @@ export function DailyList({ day, history = false, controls }: { day: string; his
       ) : null,
     Tasks: tasks.length ? (
       <View key="tasks" style={{ gap: 8 }}>
-        <Section title="Tasks" />
+        <View style={styles.between}>
+          <Section title="Tasks" />
+          {!history && tasks.length > 1 && (
+            <Button mode="text" label={reorder ? 'Finish sorting' : 'Reorder'} onPress={() => sort(!reorder)} />
+          )}
+        </View>
+        {reorder && <Hint>Drag tasks or use the arrows. Times stay the same.</Hint>}
         <Card>
-          {tasks.map((row) => {
+          {tasks.map((row, i) => {
             const status = taskStatus(s, row.task, row.original);
             const toggle = () => planner.complete(row);
-            return (
+            const complete = () =>
+              void toggle()
+                .then(() => announce({ title: status === 'Completed' ? 'Reopened' : 'Task done', undo: toggle }))
+                .catch((e) => announce({ title: readable(e) }));
+            const item = (
               <Row
-                key={row.task.id + row.original}
+                key={keyOf(row)}
                 title={row.task.title}
                 body={status === 'Completed' ? 'Done' : displayTime(row.task.time)}
                 icon={status === 'Completed' ? 'checkmark-circle' : 'ellipse-outline'}
-                onPress={() =>
-                  void toggle()
-                    .then(() => announce({ title: status === 'Completed' ? 'Reopened' : 'Task done', undo: toggle }))
-                    .catch((e) => announce({ title: readable(e) }))
-                }
+                onPress={reorder ? undefined : complete}
                 endAction={
-                  <IconButton
-                    name="ellipsis-horizontal"
-                    label={'Options for ' + row.task.title}
-                    onPress={() =>
-                      show(
-                        row.task.title,
-                        <>
-                          <Button
-                            label="Edit task"
-                            onPress={() =>
-                              actions.task(
-                                row.original,
-                                s.tasks.find((t) => t.id === row.task.id)
-                              )
-                            }
-                          />
-                          <Button label="Move task" mode="secondary" onPress={() => planner.move(row)} />
-                          <Button label="Log activity" mode="text" onPress={() => planner.log(row)} />
-                        </>
-                      )
-                    }
-                  />
+                  !reorder && (
+                    <IconButton
+                      name="ellipsis-horizontal"
+                      label={'Options for ' + row.task.title}
+                      onPress={() =>
+                        show(
+                          row.task.title,
+                          <>
+                            <Button
+                              label="Edit task"
+                              onPress={() =>
+                                actions.task(
+                                  row.original,
+                                  s.tasks.find((t) => t.id === row.task.id)
+                                )
+                              }
+                            />
+                            {s.reminderPermission &&
+                              row.task.time &&
+                              (row.task.alert ?? s.prefs?.alerts) &&
+                              !history &&
+                              status !== 'Completed' && (
+                                <Button
+                                  label="Snooze"
+                                  mode="secondary"
+                                  onPress={() => show('Task reminder', <Nudge task={row} />)}
+                                />
+                              )}
+                            <Button label="Move task" mode="secondary" onPress={() => planner.move(row)} />
+                            <Button label="Log activity" mode="text" onPress={() => planner.log(row)} />
+                          </>
+                        )
+                      }
+                    />
+                  )
                 }
               />
+            );
+            return history ? (
+              item
+            ) : (
+              <TaskGesture
+                key={keyOf(row)}
+                title={row.task.title}
+                reorder={reorder}
+                shift={(n) => shift(i, n)}
+                complete={complete}
+                move={() => planner.move(row)}
+              >
+                {item}
+              </TaskGesture>
             );
           })}
         </Card>
@@ -459,6 +513,7 @@ export function Today() {
           </View>
         </Card>
       )}
+      <Upcoming day={day} />
       <DailyList
         day={day}
         controls={

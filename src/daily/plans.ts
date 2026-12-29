@@ -57,6 +57,7 @@ export function revise(old: Action, next: Action, today: string): Action {
         : [...past, { until, config: { title, mode, time, days, weekly, unit, target, reminder } }],
   };
 }
+export const resting = (p: Plan, d: string) => p.pauses.some((b) => d >= b.start && (!b.resume || d < b.resume));
 function available(p: Plan, a: Action, d: string) {
   if (a.logs[d] != null) return true;
   if (
@@ -64,7 +65,7 @@ function available(p: Plan, a: Action, d: string) {
     d < a.start ||
     finished(p, d) ||
     (a.until && d >= a.until) ||
-    p.pauses.some((b) => d >= b.start && (!b.resume || d < b.resume)) ||
+    resting(p,d) ||
     a.moves?.[d]
   )
     return false;
@@ -88,7 +89,7 @@ export function entries(plans: Plan[], day: string) {
 export type Entry = ReturnType<typeof entries>[number];
 export function pending(p: Plan, a: Action, day: string) {
   return (
-    !paused(p) &&
+    !resting(p,day) &&
     !finished(p, day) &&
     !a.until &&
     !!a.reminder &&
@@ -120,7 +121,7 @@ export function log(s: State, row: Entry, value: number, today = todayKey(s.prof
   });
 }
 export function move(s: State, row: Entry, date: string) {
-  if (!validDay(date) || date <= row.day || finished(row.p, date)) throw Error('Choose a later day inside the plan.');
+  if (!validDay(date) || date <= row.day || resting(row.p,date) || finished(row.p, date)) throw Error('Choose a later day inside the plan.');
   if (row.a.logs[row.day] != null || paused(row.p)) throw Error('Only an open action can move.');
   if (row.a.weekly ? weekStart(date) !== weekStart(row.day) || row.a.logs[date] != null : available(row.p, row.a, date))
     throw Error('Choose a free day in the same week for a weekly goal, or a rest day for a fixed routine.');

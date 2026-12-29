@@ -105,6 +105,7 @@ def run(browser, theme, width, height):
             shot('more')
             click('Find a tool or entry')
             fill('Search WealthOS', 'after breakfast')
+            see('1 matches')
             click('My 30 days')
             see('Edit plan')
         else:

@@ -14,6 +14,13 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.3.0 reminders and daily routines
+
+- Timed tasks support a per-task override, configurable advance notice and bounded follow-ups. Plan actions support selected times or hourly intervals. A completed, skipped, moved or paused item drops its obsolete alerts. Optional summaries and payment reminders use the programme time zone and respect quiet hours.
+- More → Reminders includes a schedule preview and delivery settings. The signed Android preview includes an alarm queue, recovery after reboot or update, optional precise timing, local history and notification actions. The Expo fallback uses local scheduled notifications. The web export previews the schedule.
+- Today includes an upcoming countdown, swipe controls, ordering and catch-up for recent flexible tasks. Plans supports reusable templates and scheduled breaks. History includes comparisons and optional streaks. Android adds an opt-in widget action and on-device voice entry on supported phones.
+- Verified 95 automated tests, lint, strict TypeScript, web and iOS exports. The Android preview has version code 14 and matches the v2.2 preview package and signing certificate. The APK passed alignment and bundle checks. Browser checks covered light and dark mode, scheduling and cancellation, templates and rest days, reordering after reload, date pickers, workspace migration and backup. A physical Android device was unavailable. Notification delivery, reboot recovery, upgrade, speech recognition and widget interaction still require the checks in TEST_PLAN.md.
+
 ## v2.2.0 daily tracking and personal programmes
 
 - A new installation opens to an empty Today in the device theme. Add accepts a task, habit, activity or expense. More holds layout controls, search, advanced tools, reminders and recovery.

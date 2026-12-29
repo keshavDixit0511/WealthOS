@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { addDays, diffDays, timeSchema, validDay } from '../domain';
 import { useDialog } from '../forms';
@@ -10,6 +10,10 @@ import { Choice, dateText, Footer, Hills, Hint, range, summary, Switcher, useSub
 import { finished, live, newAction, newPlan, paused, repeat, revise, schedule, updatePlan, weekdays } from './plans';
 import type { Action, Plan } from './schema';
 import { More } from './more';
+import { usePlannerFeedback } from '../planner';
+import { requestReminderPermission } from '../notify';
+import { inQuietHours } from '../reminder-plan';
+import { Toggle } from './alerts';
 import { Reminder } from './reminders';
 
 const every = [1, 2, 3, 4, 5, 6, 0];
@@ -140,6 +144,7 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
   const today = useToday();
   const { c } = useTheme();
   const router = useRouter();
+  const { announce } = usePlannerFeedback();
   const { close } = useDialog();
   const { error, submit, fail } = useSubmit();
   const [p, set] = useState(() => original ?? initial ?? newPlan(today));
@@ -204,7 +209,17 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
         });
         const plan = { ...p, actions };
         if (plan.end && !actions.some((x) => !x.until && x.start <= plan.end!)) throw Error('Choose a later end date.');
-        await useStore.getState().save((s) => updatePlan(s, plan, original));
+        const state = useStore.getState().data;
+        const changed = live(plan).filter(
+          (a) => a.reminder && a.reminder !== original?.actions.find((x) => x.id === a.id)?.reminder
+        );
+        if (changed.some((a) => inQuietHours(a.reminder!, state.quietStart, state.quietEnd)))
+          throw Error('Choose a reminder outside quiet hours (' + state.quietStart + ' – ' + state.quietEnd + ').');
+        const granted = changed.length > 0 && Platform.OS !== 'web' && (await requestReminderPermission());
+        await useStore
+          .getState()
+          .save((s) => ({ ...updatePlan(s, plan, original), reminderPermission: s.reminderPermission || granted }));
+        if (changed.length && !granted) announce({ title: 'Plan saved. Notifications are off.' });
       },
       () => {
         close();
@@ -298,7 +313,29 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
           <Card style={{ gap: 0, paddingVertical: 4 }}>
             <Choice title="Time" icon="time-outline" value={a.time || 'Any time'} open={() => showTime(!time)} />
             {time && (
-              <PickerField label="Time (optional)" kind="time" value={a.time} onChangeText={(v) => edit({ ...a, time: v })} />
+              <PickerField
+                label="Time (optional)"
+                kind="time"
+                value={a.time}
+                onChangeText={(v) =>
+                  edit({ ...a, time: v, reminder: a.reminder && a.reminder === a.time ? v || undefined : a.reminder })
+                }
+              />
+            )}
+            {time && !!a.time && (
+              <Toggle
+                title="Remind me"
+                on={!!a.reminder}
+                set={(v) =>
+                  edit({
+                    ...a,
+                    reminder: v ? a.time : undefined,
+                    extraTimes: undefined,
+                    intervalHours: undefined,
+                    untilTime: undefined,
+                  })
+                }
+              />
             )}
             {planDates}
           </Card>
@@ -318,7 +355,7 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
               <Row
                 key={item.id}
                 title={item.title}
-                body={summary(item)}
+                body={summary(item) + (item.reminder ? ' · Reminder ' + item.reminder : '')}
                 end={<Icon name="create-outline" />}
                 onPress={() => begin(item)}
               />
@@ -343,6 +380,21 @@ export function Manage({ plan }: { plan: Plan }) {
   const { submit, error } = useSubmit();
   const [duration, setDays] = useState('');
   const [confirm, ask] = useState('');
+  const [from, setFrom] = useState(today),
+    [to, setTo] = useState(today);
+  const template = (
+    <Button
+      label="Save as template"
+      mode="text"
+      onPress={() =>
+        submit(() =>
+          useStore
+            .getState()
+            .save((s) => ({ ...s, daily: { ...s.daily!, templates: [...(s.daily?.templates ?? []), repeat(p, today)] } }))
+        )
+      }
+    />
+  );
   const save = (next: Plan) => submit(() => useStore.getState().save((s) => updatePlan(s, next, p)));
   const copy = () => show('Make a plan', <Builder initial={repeat(p, today)} />);
   if (finished(p, today) && !paused(p))
@@ -361,6 +413,8 @@ export function Manage({ plan }: { plan: Plan }) {
         })}
         <Hint>Your entries are in History. Plan reminders have stopped.</Hint>
         <Button label="Repeat with new dates" onPress={copy} />
+        {template}
+        {error}
       </>
     );
   return (
@@ -404,6 +458,37 @@ export function Manage({ plan }: { plan: Plan }) {
       ) : (
         <Button label="Pause plan" mode="secondary" onPress={() => ask('pause')} />
       )}
+      {!paused(p) && (
+        <>
+          {p.pauses
+            .filter((b) => b.resume && b.resume > today)
+            .map((b, i) => (
+              <Choice
+                key={i}
+                title={'Rest ' + dateText(b.start) + ' – ' + dateText(addDays(b.resume!, -1))}
+                value="Cancel"
+                open={() => save({ ...p, pauses: p.pauses.filter((x) => x !== b) })}
+              />
+            ))}
+          {confirm === 'break' ? (
+            <>
+              <PickerField kind="date" label="First rest day" value={from} onChangeText={setFrom} />
+              <PickerField kind="date" label="Last rest day" value={to} onChangeText={setTo} />
+              <Hint>Entries stay in History. Reminders resume automatically after your break.</Hint>
+              <Button
+                label="Save break"
+                disabled={
+                  !validDay(from) || !validDay(to) || from < today || from < p.start || to < from || !!(p.end && to > p.end)
+                }
+                onPress={() => save({ ...p, pauses: [...p.pauses, { start: from, resume: addDays(to, 1) }] })}
+              />
+            </>
+          ) : (
+            <Button label="Plan rest days" mode="text" onPress={() => ask('break')} />
+          )}
+        </>
+      )}
+      {template}
       <Button label="Copy with new dates" mode="text" onPress={copy} />
       {error}
     </>
@@ -429,6 +514,8 @@ export function Plans() {
   const { show } = useDialog();
   const today = useToday();
   const plans = useStore((s) => s.data.daily?.plans) ?? [];
+  const templates = useStore((s) => s.data.daily?.templates);
+  const { error, submit } = useSubmit();
   const [tab, select] = useState<'My plans' | 'Examples'>('My plans');
   const [archive, toggle] = useState(false);
   const examples = [
@@ -467,6 +554,36 @@ export function Plans() {
       <Switcher options={['My plans', 'Examples'] as const} value={tab} select={select} />
       {tab === 'Examples' ? (
         <>
+          {!!templates?.length && (
+            <>
+              <Section title="My templates" />
+              <Hint>Start a fresh copy with no entries or reminders.</Hint>
+              {templates.map((p) => (
+                <Card key={p.id}>
+                  <Choice
+                    title={p.title}
+                    value="Use template"
+                    open={() => show('Make a plan', <Builder initial={repeat(p, today)} />)}
+                  />
+                  <Button
+                    mode="text"
+                    label="Remove template"
+                    onPress={() =>
+                      submit(
+                        () =>
+                          useStore.getState().save((s) => ({
+                            ...s,
+                            daily: { ...s.daily!, templates: s.daily?.templates?.filter((x) => x.id !== p.id) },
+                          })),
+                        () => {}
+                      )
+                    }
+                  />
+                </Card>
+              ))}
+              {error}
+            </>
+          )}
           <Section title="Choose an example" />
           <Txt>Preview first. Change anything you like.</Txt>
           <Card>

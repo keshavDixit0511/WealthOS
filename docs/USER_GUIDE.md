@@ -9,6 +9,22 @@
 5. Open **Today** to see what is due. Tap an action name to change its total, skip or set a reminder. For a break, open the plan in **Plans** and choose **Pause plan**. Resuming keeps your previous entries.
 6. In **History**, tap the action name to choose a different one. Tap a date to see that day's entries. **More → Personalise Today** lets you hide or rearrange sections without deleting anything.
 
+## Reminders
+
+1. Try **Add → Task** and type “Call Mum today at 6 pm”. Check the date and time, turn on **Remind me**, then save. On supported Android 12+ phones, **Speak a task** uses an installed offline speech model. Review the text before saving.
+2. Allow notifications on your phone. Open **More → Reminders** to check permission, review quiet hours and preview the schedule. On Android, try **Send test notification**. Quiet hours suppress alerts during that time.
+3. In **Reminder preferences**, choose **Minimal** for just the requested times. **Balanced** adds an advance alert and one follow-up for timed tasks. **Strict** adds two more checks 30 minutes apart for unfinished tasks and single-time habits. Morning plans, evening check-ins, payments and focus alerts are optional.
+4. For a habit such as drinking water, open **Plans → Manage**, tap the action and enable **Remind me**. Choose **Several** for different times or **Interval** for a repeat window. Completing the goal or skipping today stops today's follow-ups.
+5. Tap an alert to pick a snooze time. The buttons open WealthOS and require unlocking if app lock is on. The Android preview keeps the latest 100 scheduled alert outcomes on this device. **Sent** means the app posted the alert. The phone controls sound and visibility. Turning reminders off clears this history.
+6. Reopen the app periodically to refill upcoming alerts and after changing system permissions. The Android preview can use **Alarms & reminders** access. Battery restrictions, quiet hours and system settings affect delivery. After a force-stop, reopen WealthOS.
+
+## Adjust your day
+
+- Swipe right on a task to toggle completion or left to move it. **Reorder** changes the list for today without changing times. **Catch up** lets you select unfinished, flexible tasks from the past seven days.
+- In **Plans → Manage**, use **Plan rest days** for a break that ends automatically. **Save as template** places a fresh copy under **Plans → Examples**. It excludes entries and reminders.
+- **History** compares the same number of days in the previous week or month. To see consecutive completed days, enable streaks in **Reminder preferences**.
+- For the Android widget, enable **Today widget with Done button** in **Reminder preferences**, then add it from your launcher's widget picker. App lock and privacy hide the widget details.
+
 ## Advanced tools
 
 Open **More → All tools** for Planner, Annual dashboard, Insights and specialist trackers. On upgrade, **Review items** offers to pause unchanged starter tasks and habits. Nothing is selected for you. You can revisit this choice under **More → Manage starter items**.
@@ -88,7 +104,7 @@ Set currency before entering money. For the planned monthly surplus use **SIP** 
 - **Routines** creates an editable copy of a built-in template or a saved schedule. Reopen the routine to adjust blocks, add a break or link a goal or habit. Preview the selected day or the next seven days. Shift flexible conflicts or skip them. Only the displayed accepted blocks become tasks.
 - Tap **Start** on Home or **Focus** on a planned task. Choose Pomodoro, deep work, a stopwatch or custom intervals. Open the bar above the tabs to pause, resume, log a distraction, finish or discard. The clock continues while away. If the app is closed it finalizes expired intervals on reopening. Focus time belongs to the local completion day and rounds to whole minutes. Timed sessions and stopwatches accumulate separately. Manual edits to linked minutes change the day's total.
 - **Insights → Productivity** shows a rolling week, a 30-day focus trend, 12 weeks of activity and habit history. Schedule adherence counts timed tasks completed in their original slot. Hourly totals estimate start times from completion time and active minutes. Use **Write weekly review** to save reflections.
-- In **More → Settings → Notifications and quiet hours**, enable mobile notifications and select **Task & focus alerts**. Set advance notice and snooze length. Task alerts offer completion, snooze and reschedule actions. Use **Check notification status** to see permission and queue size.
+- In **More → Reminders**, enable mobile notifications and select **Reminder preferences**. Set advance notice and snooze length. Task alerts offer completion, snooze and reschedule actions. Use **Check notification status** to see permission and queue size.
 
 ## Finance
 

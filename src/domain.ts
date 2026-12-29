@@ -164,6 +164,8 @@ export const taskSchema = z
     end: z.union([z.literal(''), timeSchema]),
     priority: z.enum(['High', 'Medium', 'Low']),
     status: z.enum(statuses),
+    alert: z.boolean().optional(),
+    snooze: z.object({ original: daySchema, date: daySchema, at: z.number().int().positive().max(8640000000000000) }).optional(),
     paused: daySchema.optional(),
     routine: id.optional(),
     blockedBy: id.optional(),
@@ -330,6 +332,7 @@ export const reminderSchema = z.object({
   day: daySchema,
   enabled: z.boolean(),
   route: z.enum(reminderRoutes),
+  later: z.number().int().positive().max(8640000000000000).optional(),
 });
 const weightsSchema = z
   .record(z.string(), z.number().min(0).max(100))
@@ -500,6 +503,12 @@ const prefsSchema = z
     hidden: z.array(name),
     privacy: z.boolean(),
     alerts: z.boolean(),
+    style: z.enum(['Minimal','Balanced','Strict']).optional(),
+    morning: timeSchema.optional(),
+    evening: timeSchema.optional(),
+    streaks: z.boolean().optional(),
+    billLead: z.boolean().optional(),
+    taskOrder: z.object({ day: daySchema, keys: z.array(z.string()) }).optional(),
     focusAlerts: z.boolean(),
     snooze: duration,
     lead: uint.max(180),
@@ -926,7 +935,7 @@ export function movePlannedTask(
   if (destination === original) delete moves[original];
   else moves[original] = destination;
   return taskEvent(
-    { ...state, tasks: state.tasks.map((row) => (row.id === taskId ? { ...row, moves, slots } : row)) },
+    { ...state, tasks: state.tasks.map((row) => (row.id === taskId ? { ...row, moves, slots, snooze: row.snooze?.original === original ? undefined : row.snooze } : row)) },
     task,
     original,
     undo ? 'Undo' : 'Move',

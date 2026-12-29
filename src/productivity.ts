@@ -30,10 +30,11 @@ export function hours(s: Pick<State, 'prefs'>, date: string) {
   const p = settings(s);
   return [0, 6].includes(weekday(date)) && p.weekend ? { ...p, ...p.weekend } : p;
 }
-export const localClock = (zone: string, instant = new Date()) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
-    instant,
-  );
+const clocks = new Map<string, Intl.DateTimeFormat>();
+export function localClock(zone: string, instant = new Date()) {
+  if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+  return clocks.get(zone)!.format(instant);
+}
 export function blocked(s: State, r: Item) {
   for (const id of [...(r.task.prerequisites ?? []), ...(r.task.blockedBy ? [r.task.blockedBy] : [])]) {
     const t = s.tasks.find((x) => x.id === id);
@@ -53,6 +54,8 @@ export function statusChange(s: State, r: Item, status: Task['status'], reason =
     throw new Error('Finish ' + dep + ' first.');
   if (!s.tasks.some((t) => t.id === r.task.id && t.programme === s.active)) throw new Error('Choose an active task.');
   const next = taskEvent({ ...s, taskLogs: { ...s.taskLogs, [keyOf(r)]: status } }, r.task, r.original, status, reason);
+  if (r.task.snooze?.original === r.original)
+    next.tasks = s.tasks.map(t => t.id === r.task.id ? {...t,snooze:undefined} : t);
   const habit = r.task.habit;
   if (status === 'Completed' && habit && s.habits.some((h) => h.id === habit && h.programme === s.active)) {
     const old = s.habitLogs.find((h) => h.habit === habit && h.day === r.date);

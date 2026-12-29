@@ -16,6 +16,9 @@ const config = z
     weekly: z.number().int().min(1).max(7).optional(),
     time: clock.or(z.literal('')),
     reminder: clock.optional(),
+    extraTimes: z.array(clock).max(6).refine(unique).optional(),
+    intervalHours: z.number().int().min(1).max(12).optional(),
+    untilTime: clock.optional(),
   })
   .refine((a) => a.mode !== 'Time' || !!a.target, 'Choose how many minutes.');
 const action = config.safeExtend({
@@ -40,6 +43,7 @@ export const planSchema = z
   .refine((p) => unique(p.actions.map((a) => a.id)) && p.actions.some((a) => !a.until), 'Check your actions.');
 export const dailySchema = z.object({
   plans: z.array(planSchema).refine((ps) => unique(ps.flatMap((p) => [p.id, ...p.actions.map((a) => a.id)]))),
+  templates: z.array(planSchema).optional(),
   reviewed: z.boolean().optional(),
   layout: z
     .object({

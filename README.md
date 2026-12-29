@@ -6,12 +6,16 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 **React Native · Expo Router · TypeScript · Zustand · Zod · SQLite**
 
-## Start with one thing in v2.2
+## Start with one thing in v2.3
 
 - **Today → Add** saves a task, habit, activity or expense. A new install starts empty, follows the device theme and uses the device time zone.
 - **Plans → Make a plan** lets you name an action, pick days and check the result. Choose **Plan dates** for a fixed challenge. A habit can grow into a plan with more actions.
 - **History** shows the week. Choose a date to check or correct an entry. The month view separates planned days from days you logged.
 - **More → Personalise Today** changes section order, visibility and one favourite shortcut. Advanced tools are under **More → All tools**.
+
+## Set a reminder
+
+Give a task a time and turn on **Remind me**. For a repeatable action, open **Plans → Manage**, tap the action and choose a time, several times or an interval. In **More → Reminders**, grant permission and check **Upcoming reminders**. Android preview users can also review missed alerts and check whether precise timing is available. See the [reminder guide](docs/USER_GUIDE.md#reminders).
 
 ## Plan a week
 
@@ -98,7 +102,7 @@ To run the browser version, use `npm run web`. To export static assets, use `npm
 
 ## Signed Android preview update
 
-For the separate Android preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the trusted v2.1 preview APK. Run `bash scripts/build-preview.sh` from the repository root.
+For the separate Android preview installation, use the original preview signing identity and the previous signed APK. Keep both signing files outside Git. With dependencies installed and the Android SDK configured, set `WEALTH_KEY_DIR` to the private directory containing `preview.p12` and `preview.pass`. Set `WEALTH_PREVIOUS_APK` to the trusted v2.2 preview APK. Run `bash scripts/build-preview.sh` from the repository root.
 
 The script updates generated Android release files to use `app.wealthos.tracker.preview`, the preview scheme and a versioned launcher label. It verifies the new APK against the previous one and writes the result to the parent directory or `WEALTH_OUTPUT_DIR`. Keep a secure, separate backup of the signing material. The original production package uses a different certificate.
 

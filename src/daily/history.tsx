@@ -71,6 +71,17 @@ function Report({ initial }: { initial?: string }) {
     const previous = weekStats(p, a, addDays(day, -7));
     const planned = dates.filter((d) => due(p, a, d) && a.logs[d] !== -1);
     const count = planned.filter((d) => done(asOf(a, d), d)).length;
+    const previousStart = month ? addDays(first, -1).slice(0, 7) + '-01' : addDays(dates[0], -7);
+    const comparable = dates.filter((d, i) => d <= today && addDays(previousStart, i) < dates[0]);
+    const daysLogged = (ds: string[]) => ds.filter((d) => done(asOf(a, d), d)).length;
+    let streak = 0;
+    if (s.prefs?.streaks) {
+      let d = done(asOf(a, today), today) ? today : addDays(today, -1);
+      while (done(asOf(a, d), d)) {
+        streak++;
+        d = addDays(d, -1);
+      }
+    }
     const upcoming = planned.filter((d) => d > today);
     const noTarget = a.mode === 'Count' && !a.target;
     const same =
@@ -119,6 +130,17 @@ function Report({ initial }: { initial?: string }) {
         {!!upcoming.length && !month && (
           <Txt variant="small">
             {a.weekly ? 'Flexible days available' : 'Next planned · ' + labelDate(upcoming[0], { weekday: 'long' })}
+          </Txt>
+        )}
+        {comparable.length > 0 && (
+          <Txt variant="small">
+            First {comparable.length} {comparable.length === 1 ? 'day' : 'days'} · {daysLogged(comparable)} completed vs{' '}
+            {daysLogged(comparable.map((_, i) => addDays(previousStart, i)))} last {month ? 'month' : 'week'}
+          </Txt>
+        )}
+        {s.prefs?.streaks && (
+          <Txt variant="small">
+            Current streak · {streak} consecutive {streak === 1 ? 'day' : 'days'}
           </Txt>
         )}
         {same && <Hint>You matched last week.</Hint>}

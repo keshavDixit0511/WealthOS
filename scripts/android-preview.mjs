@@ -12,13 +12,13 @@ update('build.gradle', /versionName "[^"]+"/, 'versionName "' + expo.version + '
 update(
   'build.gradle',
   /        release \{(?:\n +applicationIdSuffix '.preview')?/,
-  "        release {\n            applicationIdSuffix '.preview'",
+  "        release {\n            applicationIdSuffix '.preview'"
 );
 update('src/main/AndroidManifest.xml', /android:scheme="wealthos(?:preview)?"/, 'android:scheme="wealthospreview"');
 update(
   'src/main/res/values/strings.xml',
   /<string name="app_name">[^<]+</,
-  '<string name="app_name">WEALTH OS ' + expo.version.split('.').slice(0, 2).join('.') + '<',
+  '<string name="app_name">WEALTH OS ' + expo.version.split('.').slice(0, 2).join('.') + '<'
 );
 const root = dir + 'src/main/';
 const app = 'java/app/wealthos/tracker/';
@@ -37,13 +37,40 @@ if (!readFileSync(root + 'AndroidManifest.xml', 'utf8').includes('TodayWidget'))
     `<receiver android:name="app.wealthos.tracker.TodayWidget" android:exported="false">
  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
  <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
- </receiver></application>`,
+ </receiver></application>`
   );
 }
 if (!readFileSync(root + app + 'MainActivity.kt', 'utf8').includes('TodayWidget.refresh')) {
   update(
     'src/main/' + app + 'MainActivity.kt',
     /override fun onCreate/,
-    'override fun onPause() { super.onPause(); TodayWidget.refresh(this) }\n  override fun onCreate',
+    'override fun onPause() { super.onPause(); TodayWidget.refresh(this) }\n  override fun onCreate'
+  );
+}
+copyFileSync('scripts/widget/WealthDevice.kt', root + app + 'WealthDevice.kt');
+copyFileSync('scripts/widget/wealth_bell.xml', root + 'res/drawable/wealth_bell.xml');
+if (!readFileSync(root + app + 'MainApplication.kt', 'utf8').includes('add(WealthPackage())'))
+  update('src/main/' + app + 'MainApplication.kt', /PackageList\(this\).packages.apply \{/, '$&\n          add(WealthPackage())');
+if (!readFileSync(root + 'AndroidManifest.xml', 'utf8').includes('WealthAlarm')) {
+  update(
+    'src/main/AndroidManifest.xml',
+    /<queries>/,
+    `<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+  <queries><intent><action android:name="android.speech.RecognitionService"/></intent>`
+  );
+  update(
+    'src/main/AndroidManifest.xml',
+    /<\/application>/,
+    `<activity android:name="app.wealthos.tracker.WealthTap" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+  <receiver android:name="app.wealthos.tracker.WealthAlarm" android:exported="false">
+    <intent-filter>
+      <action android:name="android.intent.action.BOOT_COMPLETED"/>
+      <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+      <action android:name="android.intent.action.TIME_SET"/>
+      <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+      <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+    </intent-filter>
+  </receiver></application>`
   );
 }

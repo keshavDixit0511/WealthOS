@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { NativeModules, PermissionsAndroid, Platform, Switch, View } from 'react-native';
 import { currencies, timeSchema, validDay, type Currency } from '../domain';
 import { useDialog } from '../forms';
 import { requestReminderPermission } from '../notify';
@@ -25,6 +25,21 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
   const [text, type] = useState('');
   const [date, setDate] = useState(today);
   const [clock, setClock] = useState(initial === 'Activity' ? localClock(s.profile.zone, new Date()) : '');
+  const [alert, remind] = useState<boolean>();
+  const [listening, listen] = useState(false);
+  async function dictate() {
+    listen(true);
+    try {
+      if ((await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)) !== 'granted')
+        throw Error('Microphone access is off. You can still type.');
+      type((await NativeModules.WealthDevice.dictate()).slice(0, 120));
+      fail('');
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      listen(false);
+    }
+  }
   const [accepted, accept] = useState(false);
   const [keep, ignore] = useState(false);
   const [panel, show] = useState('');
@@ -75,12 +90,18 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
           throw Error('Choose a reminder time.');
         if (habit && action.reminder && inQuietHours(action.reminder, s.quietStart, s.quietEnd))
           throw Error('Choose a time outside quiet hours (' + s.quietStart + ' – ' + s.quietEnd + ').');
-        const permission = habit && !!action.reminder && (await requestReminderPermission());
-        if (habit && action.reminder && !permission) feedback = 'Habit saved. Notifications are off.';
+        const wants = (habit && !!action.reminder) || (task && !!time && alert === true);
+        const permission = wants && Platform.OS !== 'web' && (await requestReminderPermission());
+        if (wants && !permission) feedback = (task ? 'Task' : 'Habit') + ' saved. Notifications are off.';
         await useStore.getState().save((state) => {
-          if (task) return { ...state, tasks: [...state.tasks, { ...draft(state, day, title), minutes: 0, time }] };
+          if (task)
+            return {
+              ...state,
+              reminderPermission: state.reminderPermission || permission,
+              tasks: [...state.tasks, { ...draft(state, day, title), minutes: 0, time, alert: time ? alert : undefined }],
+            };
           if (habit) {
-            const item = { ...action, title, reminder: permission ? action.reminder : undefined };
+            const item = { ...action, title, reminder: action.reminder };
             return {
               ...updatePlan(state, { ...newPlan(today, item), title }),
               reminderPermission: state.reminderPermission || permission,
@@ -169,6 +190,15 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
           ignore(false);
         }}
       />
+      {task && Platform.OS === 'android' && Number(Platform.Version) >= 31 && NativeModules.WealthDevice && !text && (
+        <Button
+          label={listening ? 'Listening…' : 'Speak a task'}
+          mode="text"
+          icon="mic-outline"
+          disabled={listening}
+          onPress={dictate}
+        />
+      )}
       {task && hint?.ambiguous && !accepted ? (
         <Card>
           <Txt>
@@ -272,6 +302,21 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
             value={(day === today ? 'Today' : validDay(day) ? dateText(day) : day) + (time ? ' · ' + displayTime(time) : '')}
             open={when}
           />
+          {task && !!time && (
+            <>
+              <View style={styles.between}>
+                <Txt>Remind me</Txt>
+                <Switch
+                  accessibilityLabel="Remind me"
+                  value={alert ?? !!(s.reminderPermission && s.prefs?.alerts)}
+                  onValueChange={remind}
+                />
+              </View>
+              {(alert ?? (s.reminderPermission && s.prefs?.alerts)) && inQuietHours(time, s.quietStart, s.quietEnd) && (
+                <Hint>This time is in quiet hours. The start alert will be silent.</Hint>
+              )}
+            </>
+          )}
           {hint && (
             <>
               <Hint>
