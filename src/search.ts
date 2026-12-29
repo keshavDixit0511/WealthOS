@@ -1,4 +1,4 @@
-import { modules, type ModuleKey } from './catalog.ts';
+import { studyKinds, modules, type ModuleKey } from './catalog.ts';
 import type { State } from './domain.ts';
 
 type Group = 'tasks' | 'records' | 'habits' | 'goals' | 'transactions';
@@ -45,11 +45,12 @@ export function search(s: State, input: string) {
     }),
     ...lookup(s.records, hide, q, add => {
       for (const row of s.records) {
+        if (row.kind === 'studyPrefs') continue;
         const module = modules[row.kind as ModuleKey];
         if (!module || sensitive(module.pillar) || (hide && ['role','applications'].includes(row.kind))) continue;
         add({ group: 'records', row, body: module.name + ' · ' + row.day, text: hide ? '' : Object.values(row.fields).join(' ') });
       }
-    }),
+    }).filter(hit => hit.group !== 'records' || !studyKinds.includes(hit.row.kind) || hit.row.programme === s.active),
     ...lookup(s.habits, hide, q, add => {
       for (const row of s.habits) if (!sensitive(row.pillar)) add({ group: 'habits', row, body: 'Habit · ' + row.pillar, text: '' });
     }),

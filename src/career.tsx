@@ -1,3 +1,4 @@
+import { adjustLink } from './daily/quick';
 import { settings } from './productivity';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -388,7 +389,7 @@ function LearningForm({
         save((s) => {
           const { title = parent?.title ?? '', day, ...f } = v;
           const row = existing ?? record(s, kind, title, day, {}, parent?.id);
-          return saveLearning(s, {
+          const next = saveLearning(s, {
             ...row,
             title,
             day,
@@ -396,10 +397,11 @@ function LearningForm({
             links,
             updated: new Date().toISOString(),
           });
+          return existing ? adjustLink(next,existing,next.records.find(x=>x.id===row.id)) : next;
         })
       }
       remove={
-        existing ? () => save((s) => ({ ...s, records: s.records.filter((x) => x.id !== existing.id) })) : undefined
+        existing ? () => save((s) => ({ ...adjustLink(s,existing), records: s.records.filter((x) => x.id !== existing.id) })) : undefined
       }
     >
       {parent && <Txt>{parent.title}</Txt>}

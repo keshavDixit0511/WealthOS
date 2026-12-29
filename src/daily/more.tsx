@@ -24,7 +24,7 @@ export function useTools() {
   }
   return {
     Finance: () => open('/track?pillar=finance'),
-    Study: actions.study,
+    Study: () => open('/study'),
     Focus: () => show('Focus', <Focus />),
     Journal: () => actions.record('journal'),
     Planner: () => open('/plan'),
@@ -61,10 +61,11 @@ function Menu() {
       </Card>
       <Card>
         <Choice title="Finance" icon="wallet-outline" open={tools.Finance} />
+        <Choice title="Study" icon="book-outline" open={tools.Study} />
         <Choice title="All tools" icon="grid-outline" open={() => toggle(!all)} />
         {all &&
           Object.entries(tools)
-            .filter(([t]) => t !== 'Finance')
+            .filter(([t]) => t !== 'Finance' && t !== 'Study')
             .map(([name, open]) => <Choice key={name} title={name} open={open} />)}
         {starter && (
           <Choice title="Manage starter items" icon="list-outline" open={() => show('Manage starter items', <Starters />)} />

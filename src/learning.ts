@@ -88,7 +88,7 @@ export const fieldDue = (r: R) =>
       ? r.fields['Next date']
       : r.kind === 'dsa' || r.kind === 'question'
         ? r.fields['Revision date']
-        : r.fields.Status !== 'Completed' && r.fields.Stage !== 'Done'
+        : r.kind !== 'syllabus' && r.fields.Status !== 'Completed' && r.fields.Stage !== 'Done'
           ? r.fields.Deadline
           : '';
 const indexes = new WeakMap<R[], Map<string, R[]>>();

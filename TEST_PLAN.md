@@ -8,6 +8,10 @@
 - Run `python tests/browser_v22.py http://127.0.0.1:4322` against an exported build served by `python preview.py 4322`. The test covers Today, Plans and History, a 30-day programme, linked activities, persistence, quick entry, pause and resume in light and dark themes. Older browser scripts that use five tabs describe their original releases.
 - Run `python tests/browser_migration.py http://127.0.0.1:4322` to check existing data and exported records after upgrade.
 
+## v2.4 Study
+
+Run `npm test` and run `python tests/browser_study.py http://localhost:4327` against a local web export served by `python preview.py 4327`. The mobile browser tests cover both themes, custom subjects, creating a daily plan, manual time, subject notes, revision, flashcards, exam scheduling, test results, timer recovery and automatic countdown logging.
+
 ## v2.3.3 Automatic updates
 
 Run `bash tests/push-android.sh` to test real pushes to a temporary bare repository using a simulated APK builder. On a test phone check that Today offers a newer release after foregrounding, stays quiet offline and hides the offer after installation. Recheck records and the version after the Android installer completes.
@@ -32,7 +36,7 @@ Run `python tests/browser_v21.py http://127.0.0.1:4321` against the web export. 
 
 Run `python tests/browser_v20.py http://127.0.0.1:4320` against the web export to exercise Home shortcuts, habit completion and undo, indexed search, deletion, reload, recovery and dashboard navigation.
 
-Use an authorized USB test phone with Android platform-tools on PATH. Back up v2.3.2 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.3.3-android.apk` to check an in-place update. For an existing v2.3.3 installation omit the upgrade flag. The script checks the version, launch, date and time entry, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
+Use an authorized USB test phone with Android platform-tools on PATH. Back up v2.3.3 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.4.0-android.apk` to check an in-place update. For an existing v2.4.0 installation omit the upgrade flag. The script checks the version, launch, date and time entry, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
 
 ## Android device matrix
 

@@ -1,3 +1,5 @@
+import { addStudy } from './study-log.ts';
+import { adjustLink } from './daily/quick.ts';
 import {
   actionableTask,
   addDays,
@@ -261,6 +263,7 @@ export function startTimer(
       id: uid(),
       programme: s.active,
       title: r?.task.title ?? title,
+      startedAt: localClock(s.profile.zone, new Date(now)),
       pillar: r?.task.pillar ?? pillar,
       task: r?.task.id,
       original: r?.original,
@@ -294,6 +297,7 @@ export function finishTimer(s: State, id: string, now = Date.now()): State {
             since: now,
             elapsed: 0,
             cycle: (t.cycle ?? 1) + 1,
+            startedAt: localClock(s.profile.zone, new Date(now)),
             phase: 'Work',
             rest: t.short ?? 5,
             distractions: [],
@@ -326,6 +330,9 @@ export function finishTimer(s: State, id: string, now = Date.now()): State {
       if (!blocked(scoped, occurrence))
         next = { ...statusChange(scoped, occurrence, 'Completed', 'Focus'), active: s.active };
     }
+  } else if (t.pillar === 'career') {
+    const start = t.startedAt ?? localClock(s.profile.zone, new Date(+at - minutes * 60000));
+    next = { ...addStudy({ ...s, active: t.programme }, t.studyId, day, minutes, start, '', at, t.title), active: s.active };
   } else
     next = {
       ...s,
@@ -470,13 +477,10 @@ export function correctSession(s: State, id: string, minutes: number): State {
         ...savePlannedActivity({ ...s, active: row.programme }, row.plan.task, row.plan.occurrence, n, row.day),
         active: s.active,
       };
-    else
-      next = {
-        ...s,
-        records: s.records.map((x) =>
-          x !== row ? x : { ...x, fields: { ...x.fields, Minutes: String(n) }, updated: new Date().toISOString() },
-        ),
-      };
+    else {
+      const corrected = { ...row, fields: { ...row.fields, Minutes: String(n) }, updated: new Date().toISOString() };
+      next = { ...adjustLink(s, row, corrected), records: s.records.map((x) => x === row ? corrected : x) };
+    }
   }
   return { ...next, sessions: s.sessions.map((x) => (x === session ? { ...x, minutes } : x)) };
 }

@@ -52,7 +52,12 @@ export function activity(s: State, day: string, time: string, title: string, min
 
 // The linked minutes belong to the original day, even when the activity is renamed.
 export function adjustLink(s: State, item: State['records'][number], next?: State['records'][number]) {
-  if (item.kind !== 'dailyActivity' || !item.fields.Action) return s;
+  if (item.kind === 'study' && !item.plan && s.sessions.some(x => x.record === item.id)) {
+    if (next && (!Number.isInteger(+next.fields.Minutes) || +next.fields.Minutes < 1)) throw Error('Enter whole minutes.');
+    s = { ...s, sessions: next ? s.sessions.map(x => x.record === item.id ?
+      { ...x, title: next.title, minutes: +next.fields.Minutes, day: next.day } : x) : s.sessions.filter(x => x.record !== item.id) };
+  }
+  if (!['dailyActivity', 'study'].includes(item.kind) || !item.fields.Action) return s;
   if (next && next.day !== item.day) throw Error('Remove the linked activity and log it on the new date.');
   const row = entries(s.daily?.plans ?? [], item.day).find((x) => x.a.id === item.fields.Action);
   if (!row || !(row.a.logs[item.day] > 0)) return s;

@@ -3,7 +3,7 @@ import {duplicateCommitment} from './reconcile'
 import {draft,stepsFor} from './productivity'
 import {AccountEditor,TransactionEditor} from './finance-entry';
 import { AttachmentEditor } from './attachment-editor';
-import { useMemo, useState } from 'react';
+import { lazy, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
   activityKinds, addDays, cashFlow, checkInKinds, checkInSchema, criteria, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
@@ -17,6 +17,7 @@ import { displayTime, usePlanner } from './planner';
 import { Badge, Button, Card, Field, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
 
 
+const QuickStudy = lazy(() => import('./study-forms').then(m => ({ default: m.QuickStudy })));
 const note = (key = 'notes', label = 'Notes') => input(key, label, { multiline: true });
 const num = (key: string, label?: string) => input(key, label, { numeric: true });
 const selectPillar = choose('pillar', pillarIds, 'Pillar');
@@ -39,7 +40,7 @@ export function useActions() {
     checkIn: (day: string, kind: CheckInKind) => show(kind, <CheckInEditor day={day} kind={kind} />),
     record: (kind: ModuleKey, existing?: RecordItem, prefill?: Record<string, string>) => show(existing ? 'Edit ' + existing.title : modules[kind].name, <RecordEditor kind={kind} existing={existing} prefill={prefill} quick={!existing && !prefill && Object.values(activityKinds).some(k => kind === k)} />),
     expense: () => show('Log expense', <TransactionEditor initialType="Expense" />),
-    study: () => show('Log study', <RecordEditor kind="study" quick />),
+    study: () => show('Log study', <QuickStudy />),
     quick: () => show('Log something', <QuickAdd />),
   }),[show]);
 }
@@ -240,7 +241,7 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
       if (kind === 'businessMoney' && ['Revenue','Invoice'].includes(raw.Type) && !(+raw.Amount > 0)) throw Error('Enter a positive amount.');
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
       const record = recordSchema.parse({ ...existing,id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
-        title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...raw, ...(kind==='dailyActivity' && existing?.fields.Action ? {Action:existing.fields.Action}:{}), ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
+        title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...(kind === 'study' ? existing?.fields : {}), ...raw, ...(kind==='dailyActivity' && existing?.fields.Action ? {Action:existing.fields.Action}:{}), ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
       if (kind === 'businessMoney') record.parent = raw.Type === 'Revenue' ? invoices[choices.indexOf(values.invoice)]?.id : undefined;
       return { ...(existing ? adjustLink(state,existing,record) : state), records: replace(state.records, record) };
     })}

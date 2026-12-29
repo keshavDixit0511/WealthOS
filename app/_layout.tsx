@@ -340,7 +340,7 @@ function Workspace() {
         {tabNames.map((tab) => (
           <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.label }} />
         ))}
-        {['track', 'insights', 'more', 'dashboard', 'plan'].map((name) => (
+        {['track', 'insights', 'more', 'dashboard', 'plan', 'study'].map((name) => (
           <Tabs.Screen key={name} name={name} options={{ href: null }} />
         ))}
       </Tabs>

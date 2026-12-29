@@ -10,7 +10,7 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 [Download the signed Android preview](https://github.com/keshavDixit0511/WealthOS/tree/android-downloads). Keep the existing preview installed. From v2.3.2, use **More → Check for updates**. From v2.3.3, Today also offers an update automatically when it finds a newer version. Android may ask you to allow installs from WealthOS. Confirm the update in the system installer. Checks send no personal records to GitHub.
 
-## Start with one thing in v2.3
+## Start with one thing in v2.4
 
 - **Today → Add** saves a task, habit, activity or expense. A new install starts empty, follows the device theme and uses the device time zone.
 - **Plans → Make a plan** lets you name an action, pick days and check the result. Choose **Plan dates** for a fixed challenge. A habit can grow into a plan with more actions.
@@ -31,11 +31,14 @@ Open **More → Finance → Cash plan**, add a salary and upcoming payments, and
 
 ## Try a study session
 
-1. Add a 30-minute Java study session in **Planner**.
-2. If you finish after 25 minutes, use **Log time** to record the actual duration. The linked entry updates the task and the tracker together.
-3. Open **Insights** to see those 25 minutes in your weekly study total.
+Go to **More → Study → Start now**. Tap **Finish and log** to save a stopwatch session. **Timer options** offers a countdown or Pomodoro cycles. If you studied earlier, tap **Log study** and enter minutes. Choose **More details** for the date, start time or a note about where you stopped.
 
-If you move tomorrow’s session, the rest of the recurring schedule stays in place.
+- **Today** shows your target, next topic, reviews and deadlines. Use the settings icon for your daily goal and optional alerts. Leave a time blank to turn off that alert.
+- **Subjects** lets you add your own course or exam. Open it to add topics, chapters or subtopics. **Plan by deadline** divides unfinished work across the days left. A topic starts with a 30-minute estimate. Tap **Edit** to change it. Mark topics complete when you feel ready.
+- **Revision** brings back studied topics and flashcards. Try answering before you reveal the answer. Choose **Again**, **Good** or **Easy** to set the next review.
+- **Progress** shows study time, distractions and mock test results for today, seven days or 30 days.
+
+To count new sessions toward a daily plan, open a subject and tap **Edit**. Link an existing Time action or create a daily plan. The link applies on scheduled days. You can pin Study under **More → Personalise Today**.
 
 ## How offline saves work
 

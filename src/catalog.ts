@@ -11,7 +11,13 @@ export const offerWeights = [30, 25, 15, 15, 15];
 export const stages=['Idea','Planning','Development','Testing','Deployed','Maintenance']
 export const pipeline=['Saved','Researching','Applied','Screening','Interview','Technical rounds','HR','Offer','Accepted','Rejected','Closed']
 const career=(name:string,fields:Field[]):Module=>({name,fields,pillar:'career',icon:'book-outline'})
+export const studyKinds = ['syllabus', 'studyCard', 'studyNote', 'mockTest', 'studyPrefs'];
 export const modules = {
+  syllabus: career('Study syllabus', []),
+  studyCard: career('Flashcards', []),
+  studyNote: career('Study notes', []),
+  mockTest: career('Mock tests', []),
+  studyPrefs: career('Study settings', []),
  role:career('Career target',['Target package','Deadline',number('Weekly minutes',1,10080),number('DSA target',1),number('Skill weight',0,100),number('Practice weight',0,100),number('Project weight',0,100),number('Interview weight',0,100)]),
  topic:career('Roadmap topics',['Phase','Resource',number('Estimated minutes',1),options('Status','Planned','In progress','Completed'),'Deadline','Milestone','Notes']),
  chapter:career('Course chapters',['Module',number('Video minutes',1),number('Playback speed',0.25,4),options('Status','Planned','In progress','Completed'),options('Bookmark','No','Yes'),'Notes']),

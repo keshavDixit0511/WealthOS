@@ -14,6 +14,14 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.4 Study
+
+- More → Study opens Today, Subjects, Revision and Progress. Both themes support one-tap stopwatch, Pomodoro, countdown, paused sessions, distraction counts and quick manual entry. No sample subjects or required onboarding.
+- Subjects support chapters, topics and subtopics. An optional deadline and hours per day drive the schedule. Each day the planner redistributes unfinished estimates, identifies missed days and flags time that does not fit. Estimates are per leaf and the deadline counts as a study day. Completion is manual.
+- Notes support web links and private mobile PDF or image attachments. Portable JSON omits files. Flashcards and studied topics use confidence-adjusted intervals of 1, 3, 7, 14 and 30 days. Mock tests store correct answers, attempts and mistakes. Progress includes weighted topic accuracy, study days, hours by subject, busiest recorded start hour and distractions.
+- Sessions use the existing Career study records. Timers link to the Focus history. A subject may credit a Time action in Plans. Corrections change the linked totals. Study alerts are opt-in, obey quiet hours and privacy settings, and open Study. Exam reminders cover seven days before, the previous day and the deadline.
+- Automated tests cover scheduling, review intervals, time attribution, local storage, backup validation and light and dark mobile browser flows. Physical Android upgrade, notification delivery and native attachment handling remain unverified.
+
 ## v2.3.3 Automatic Android updates
 
 - A local Git hook on the signing checkout publishes a verified preview after a successful push to `origin/main`. It keeps the signing key outside GitHub, skips already published commits, and advances the version from the download feed. Other clones do not run this hook.

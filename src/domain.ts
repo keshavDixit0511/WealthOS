@@ -1,7 +1,7 @@
 import { dailySchema } from './daily/schema.ts';
 import { addDays, diffDays } from './dates.ts';
 import { cashWindow, personal } from './commitments.ts';
-import { modules, validateFields, type ModuleKey } from './catalog.ts';
+import { studyKinds, modules, validateFields, type ModuleKey } from './catalog.ts';
 import { z } from 'zod';
 
 export const pillarIds = ['career', 'finance', 'fitness', 'business', 'discipline'] as const;
@@ -295,6 +295,9 @@ export const goalSchema = z.object({
   unit: z.string().max(30),
   notes: note,
 });
+const studyLevels = ['Subject', 'Chapter', 'Topic', 'Subtopic'] as const;
+const safeStudyLink = (url: string) => /^https?:\/\/[^/\s]+(?:[/?#]\S*)?$/i.test(url);
+
 export const recordSchema = z.object({
   id,
   programme: id,
@@ -314,6 +317,7 @@ export const recordSchema = z.object({
 export const reminderRoutes = [
   '/',
   '/plan',
+  '/study',
   '/track',
   '/track?pillar=career',
   '/track?pillar=finance',
@@ -458,6 +462,8 @@ const focusBase = z.object({
   task: id.optional(),
   original: daySchema.optional(),
   mode: name,
+  studyId: id.optional(),
+  startedAt: timeSchema.optional(),
   distractions: z.array(name),
   record: id.optional(),
   cycle: uint.max(12).optional(),
@@ -1275,8 +1281,15 @@ function checkRelations(value: State, before?: State) {
     for (const task of value.tasks)
       if (task.goalId && goals.get(task.goalId) !== task.programme) throw Error('Choose a goal in this programme.');
   }
-  if (value.records !== before?.records || value.tasks !== before?.tasks) {
+  if (value.records !== before?.records || value.tasks !== before?.tasks || value.timer?.studyId !== before?.timer?.studyId) {
     const byId = new Map(value.records.map((r) => [r.id, r]));
+    const timer = value.timer;
+    if (timer?.studyId) {
+      const node = byId.get(timer.studyId);
+      if (node?.kind !== 'syllabus' || node.programme !== timer.programme || timer.pillar !== 'career' || timer.task)
+        throw Error('Finish the study timer first.');
+    }
+    const settings = new Set<string>();
     const requiredParents: Record<string, string[]> = {
       chapter: ['courses'],
       attempt: ['question', 'dsa'],
@@ -1298,6 +1311,35 @@ function checkRelations(value: State, before?: State) {
     }
     for (const r of value.records) {
       if (r.kind === 'topic') visitTopic(r.id);
+      if (r.kind === 'study' && byId.get(r.parent ?? '')?.kind === 'syllabus') {
+        if (!Number.isInteger(+r.fields.Minutes) || +r.fields.Minutes < 1 || +r.fields.Minutes > 1440)
+          throw Error('Enter 1 to 1,440 whole minutes.');
+        if (r.fields.Time) timeSchema.parse(r.fields.Time);
+      }
+      if (studyKinds.includes(r.kind)) {
+        const f = r.fields, parent = byId.get(r.parent ?? '');
+        const whole = (n: string, max: number, min = 1) => Number.isInteger(+n) && +n >= min && +n <= max;
+        if (r.kind === 'studyPrefs') {
+          if (settings.has(r.programme) || !whole(f.Target, 1440)) throw Error('Choose a daily target of 1–1440 minutes.');
+          settings.add(r.programme);
+          for (const key of ['Session','Revision','Exam']) if (f[key]) timeSchema.parse(f[key]);
+        } else if (r.kind === 'syllabus') {
+          const level = studyLevels.findIndex(x => x === f.Level);
+          if (level < 0 || (level === 0 ? !!r.parent : parent?.kind !== 'syllabus' ||
+            !(studyLevels[level-1] === parent.fields.Level || (level === 2 && parent.fields.Level === 'Subject'))))
+            throw Error('Choose a valid subject, chapter or topic.');
+          if (!whole(f.Estimate, 1000000)) throw Error('Enter a positive estimate in whole minutes.');
+          if (f.Deadline && (level || !validDay(f.Deadline) || !whole(f.Capacity,1440)))
+            throw Error('Check the deadline and daily availability.');
+        } else {
+          if (parent?.kind !== 'syllabus') throw Error('Choose a subject or topic.');
+          if (r.kind === 'studyCard' && (!f.Answer?.trim() || !f.Due)) throw Error('Add an answer and review date.');
+          if (r.kind === 'mockTest' && (!whole(f.Total, 100000) || !f.Correct?.trim() || !whole(f.Correct,+f.Total,0)))
+            throw Error('Enter correct answers from zero up to the number of questions.');
+          if (r.kind === 'studyNote' && f.Link && !safeStudyLink(f.Link)) throw Error('Use an http or https link.');
+        }
+        if ((f.Done && !validDay(f.Done)) || (f.Due && !validDay(f.Due)) || (f.Stage && !whole(f.Stage,4,0))) throw Error('Check the review schedule.');
+      }
       if (
         Object.hasOwn(requiredParents, r.kind) &&
         !requiredParents[r.kind].includes(byId.get(r.parent ?? '')?.kind ?? '')

@@ -1,4 +1,5 @@
 import { asOf, done, due, resting, target } from './daily/plans.ts';
+import { studyData } from './study.ts';
 import { fieldDue } from './learning.ts';
 import { duration, localClock, settings } from './productivity.ts';
 import { minuteIndex, clockTime, diffDays, validDay, planOccurrences, taskStatus, span, actionableTask } from './domain.ts';
@@ -147,7 +148,7 @@ export function alertsForDevice(state: AlertState, now: Date, limit = 54) {
         enabled: true,
         repeat: 'Once',
         title,
-        route: id.startsWith('review-') ? '/track?pillar=career' : id.startsWith('backup-') ? '/more' : '/',
+        route: id.startsWith('study-') ? '/study' : id.startsWith('review-') ? '/track?pillar=career' : id.startsWith('backup-') ? '/more' : '/',
       },
     });
   }
@@ -182,6 +183,25 @@ export function alertsForDevice(state: AlertState, now: Date, limit = 54) {
     }
   }
   const today = todayKey(zone, now);
+  const study = state.records.find(r => r.kind === 'studyPrefs' && r.programme === state.active)?.fields;
+  if (study && (study.Session || study.Revision || study.Exam)) {
+    const data = studyData(state.records, state.active, today);
+    const alert = (day: string, key: string, title: string) =>
+      add(zonedTime(day, study[key], zone), 'study-' + key, privateMode ? 'WealthOS reminder' : title);
+    if (study.Session)
+      for (let i = data.studied >= data.target ? 1 : 0; i < 54; i++)
+        alert(addDays(today, i), 'Session', 'Time to study');
+    if (study.Revision) {
+      const dates = new Set(data.reviews.map(r => r.fields.Due < today ? today : r.fields.Due));
+      for (const day of dates) alert(day, 'Revision', 'Your study reviews are ready');
+    }
+    if (study.Exam) {
+      const dates = new Set<string>();
+      for (const p of data.plans) for (const lead of [7, 1, 0])
+        if (p.left >= lead) dates.add(addDays(p.root.fields.Deadline, -lead));
+      for (const day of dates) alert(day, 'Exam', 'Check your study deadlines');
+    }
+  }
   const plans = state.daily?.plans ?? [];
   const summaries = !!(prefs.morning || prefs.evening);
   const hasTasks = prefs.alerts || summaries || state.tasks.some((t) => t.alert);

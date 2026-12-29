@@ -1,7 +1,8 @@
 import { lazy, useDeferredValue, useMemo, useState } from 'react';
 import { useStore } from './store';
 import { addDays, cashFlow, formatMoney, todayKey } from './domain';
-import type { ModuleKey } from './catalog';
+import { useRouter } from 'expo-router';
+import { studyKinds, type ModuleKey } from './catalog';
 import { Page } from './history';
 import { search } from './search';
 import { learningSummary, learningKinds, fieldDue } from './learning';
@@ -17,7 +18,8 @@ export function Compass({tools={}}:{tools?:Record<string,()=>void>}) {
   const s = useStore((x) => x.data);
   const [q, set] = useState(''),
     text = useDeferredValue(q.toLowerCase().trim());
-  const { show } = useDialog(),
+  const router = useRouter();
+  const { show, close } = useDialog(),
     actions = useActions();
   const results = useMemo(() => search(s, text), [s, text]);
   const matches = text ? Object.entries(tools).filter(([name])=>name.toLowerCase().includes(text)) : [];
@@ -30,6 +32,10 @@ export function Compass({tools={}}:{tools?:Record<string,()=>void>}) {
       case 'transactions': return actions.transaction(undefined, hit.row);
       case 'records': {
         const r = hit.row, k = r.kind as ModuleKey;
+        if (studyKinds.includes(k)) {
+          close();
+          return router.navigate({ pathname: '/study', params: { item: k === 'syllabus' ? r.id : r.parent } });
+        }
         return learningKinds.includes(k) || ['courses', 'projects', 'skills', 'applications', 'dsa'].includes(k)
           ? show(r.title, <LearningDetail id={r.id} />) : actions.record(k, r);
       }

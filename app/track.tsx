@@ -1,4 +1,5 @@
 import {Career,LearningDetail} from '../src/career'
+import { studyKinds } from '../src/catalog'
 import {learningKinds} from '../src/learning'
 import {PrivacyButton} from '../src/organize'
 import {FocusCard} from '../src/focus'
@@ -31,7 +32,7 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
   const actions = useActions();
   const { c } = useTheme();
   const config = pillars[pillar];
-  const choices = moduleKeys.filter(key => modules[key].pillar === pillar&&!learningKinds.includes(key));
+  const choices = moduleKeys.filter(key => modules[key].pillar === pillar&&!learningKinds.includes(key)&&!studyKinds.includes(key));
   const { show, close } = useDialog();
   const counts = useMemo(()=>{
     const index = new Map<string,number>();
