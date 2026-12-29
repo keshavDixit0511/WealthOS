@@ -9,6 +9,14 @@
 5. Open **Today** to see what is due. Tap an action name to change its total, skip or set a reminder. For a break, open the plan in **Plans** and choose **Pause plan**. Resuming keeps your previous entries.
 6. In **History**, tap the action name to choose a different one. Tap a date to see that day's entries. **More → Personalise Today** lets you hide or rearrange sections without deleting anything.
 
+## Updating WealthOS on Android
+
+1. Back up your records under **More → Backup & recovery**. If you have an older preview, open the v2.3.2 APK once and tap **Update**. Keep the existing app installed.
+2. In v2.3.2 or later, open **More → Check for updates** when online. This contacts GitHub only when you ask.
+3. If a newer build appears, tap **Update**. If Android opens settings, allow this source, return to WealthOS and tap **Update** again. Confirm Android’s update prompt. You can turn off the install permission afterwards.
+
+If a check fails, try again when online. If Android reports a signing conflict, keep your current installation and backup. The original v1.2 package stays separate from the preview.
+
 ## Reminders
 
 1. Try **Add → Task** and type “Call Mum today at 6 pm”. Check the date and time, turn on **Remind me**, then save. On supported Android 12+ phones, **Speak a task** uses an installed offline speech model. Review the text before saving.

@@ -74,3 +74,15 @@ if (!readFileSync(root + 'AndroidManifest.xml', 'utf8').includes('WealthAlarm'))
   </receiver></application>`
   );
 }
+
+copyFileSync('scripts/WealthUpdater.kt', root + app + 'WealthUpdater.kt');
+writeFileSync(root + 'res/xml/update_paths.xml', '<paths><cache-path name="updates" path="updates/" /></paths>');
+if (!readFileSync(root + 'AndroidManifest.xml', 'utf8').includes('WealthUpdateProvider')) {
+  update('src/main/AndroidManifest.xml', /<queries>/,
+    '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n  <queries>');
+  update('src/main/AndroidManifest.xml', /<\/application>/,
+    `<provider android:name="app.wealthos.tracker.WealthUpdateProvider" android:authorities="\${applicationId}.updates"
+      android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
+    </provider></application>`);
+}

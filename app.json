@@ -2,13 +2,13 @@
   "expo": {
     "name": "WEALTH OS",
     "slug": "wealth-os",
-    "version": "2.3.1",
+    "version": "2.3.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.wealthos.tracker",
-      "versionCode": 15,
+      "versionCode": 16,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",

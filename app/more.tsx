@@ -1,3 +1,4 @@
+import { UpdateButton } from '../src/app-updates';
 import {AlertCenter} from '../src/daily/alerts';
 import { Page } from '../src/history'
 import { restoreItem } from '../src/recovery'
@@ -44,6 +45,7 @@ export function Settings() {
       <Row title={data.profile.name} body={data.profile.location + ' · ' + data.profile.zone} icon="person-outline" onPress={() => show('Profile and preferences', <ProfileEditor />)} />
       <Row title="Programmes" body={data.programmes.find(row => row.id === data.active)?.title} icon="layers-outline" onPress={() => show('Programmes', <ProgrammePicker />)} />
       <Row title="Scoring rules" body={data.scoreAudit.length + ' previous score revisions retained'} icon="options-outline" onPress={() => show('Scoring weights', <WeightsEditor />)} />
+      <UpdateButton />
     </Card>
     <Section title="Executive accountability" />
     <Card>

@@ -39,13 +39,14 @@ if args.upgrade:
     original = installed("2.3.0")
     confirm("Have you backed up v2.3.0 and noted an existing task, balance and receipt to compare?")
     check("Success" in adb("install", "-r", str(args.upgrade.resolve(strict=True))), "In-place APK installation")
-updated = installed("2.3.1")
+updated = installed("2.3.2")
 if args.upgrade:
     check(original and updated and original[1] == updated[1], "Original installation timestamp retained")
 launch = adb("shell", "am", "start", "-W", "-n", package + "/app.wealthos.tracker.MainActivity")
 check("Status: ok" in launch, "Activity launched")
 if args.upgrade:
     confirm("After unlocking, are the task, balance and receipt intact?")
+confirm("Does More → Check for updates show the installed version and a result when online?")
 confirm("In Finance, add an expense using the numeric keyboard and choose its date. Is the amount correct after reopening?")
 confirm("Add a destination account while entering a transfer. Are both account balances correct?")
 confirm("In Add → When, type a date, open its calendar and press Back. Did the form retain the typed date?")

@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class WealthPackage : ReactPackage {
-  override fun createNativeModules(c: ReactApplicationContext) = listOf<NativeModule>(WealthDevice(c))
+  override fun createNativeModules(c: ReactApplicationContext) = listOf<NativeModule>(WealthDevice(c), WealthUpdater(c))
   override fun createViewManagers(c: ReactApplicationContext) = emptyList<ViewManager<*, *>>()
 }
 
@@ -116,6 +116,7 @@ private object Delivery {
 
 class WealthAlarm:BroadcastReceiver() {
   override fun onReceive(c:Context,i:Intent) {
+    if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) java.io.File(c.cacheDir, "updates/wealth.apk").delete()
     if(i.hasExtra("choice")) Delivery.handle(c,i) else Delivery.sync(c)
   }
 }

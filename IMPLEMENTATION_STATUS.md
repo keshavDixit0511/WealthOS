@@ -14,6 +14,12 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.3.2 Android preview updates
+
+- More → Check for updates checks the GitHub download branch on request. The native preview verifies the file size, SHA-256, package, higher build number, version and signing identity before opening the Android installer. Installation requires user confirmation.
+- `npm run push:android` builds locally with the preview key, then atomically pushes the source, signed APK and feed. Plain source pushes do not publish an APK.
+- 99 automated tests passed. Both browser themes passed simulated offline, retry, current and newer release checks. Physical Android installation and upgrade checks remain pending.
+
 ## v2.3.1 Finance
 
 - Overview shows net worth, available cash, commitments and monthly spending. Tap the month to change it. Expense, income, transfer and bill actions open directly. Activity, Budget and Cash plan retain detailed tools.

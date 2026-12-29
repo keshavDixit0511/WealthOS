@@ -11,7 +11,7 @@ test -r "$WEALTH_KEY_DIR/preview.pass"
 export NODE_ENV=production
 if [[ ! -f android/app/build.gradle ]]; then npx --no-install expo prebuild --platform android --no-install; fi
 node scripts/android-preview.mjs
-(cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --max-workers 4 '-Dorg.gradle.jvmargs=-Xmx4500m -XX:MaxMetaspaceSize=1280m' --console=plain)
+(cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --max-workers "${WEALTH_WORKERS:-4}" ${WEALTH_OFFLINE:+--offline} '-Dorg.gradle.jvmargs=-Xmx4500m -XX:MaxMetaspaceSize=1280m' --console=plain)
 apk=android/app/build/outputs/apk/release/app-release.apk
 "$tools/apksigner" sign --ks "$WEALTH_KEY_DIR/preview.p12" --ks-pass "file:$WEALTH_KEY_DIR/preview.pass" --ks-key-alias wealthospreview --v4-signing-enabled false --out "$output.pending" "$apk"
 certificate() {

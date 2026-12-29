@@ -1,6 +1,6 @@
 {
   "name": "wealth-os",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -8,6 +8,7 @@
     "android": "expo run:android",
     "web": "expo start --web",
     "build:web": "expo export --platform web",
+    "push:android": "node --experimental-strip-types scripts/push-android.mjs",
     "typecheck": "tsc --noEmit",
     "benchmark": "node --experimental-strip-types tests/benchmark.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",

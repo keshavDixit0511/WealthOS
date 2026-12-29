@@ -1,3 +1,4 @@
+import { UpdateButton } from '../app-updates';
 import { useState } from 'react';
 import { View, Switch } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
@@ -56,6 +57,7 @@ function Menu() {
         <Choice title="Personalise Today" icon="options-outline" open={() => show('Personalise Today', <Personalise />)} />
         <Choice title="Reminders" icon="notifications-outline" open={() => show('Reminders', <NotificationsList />)} />
         <Choice title="Settings & privacy" icon="settings-outline" open={() => show('Settings', <Settings />)} />
+        <UpdateButton />
       </Card>
       <Card>
         <Choice title="Finance" icon="wallet-outline" open={tools.Finance} />
