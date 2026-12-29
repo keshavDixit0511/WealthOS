@@ -58,7 +58,7 @@ function Grid({ items, columns, selected, choose, prefix = '' }: {
   </View>;
 }
 
-function Dates({ value, monthOnly, pick }: Choice & { monthOnly: boolean }) {
+export function Dates({ value, monthOnly, pick }: Choice & { monthOnly: boolean }) {
   const today = todayKey(useStore.getState().data.profile.zone);
   const selected = monthOnly ? value + '-01' : value;
   const [cursor, move] = useState((validDay(selected) ? selected : today).slice(0, 7));

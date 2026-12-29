@@ -14,6 +14,13 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.3.1 Finance
+
+- Overview shows net worth, available cash, commitments and monthly spending. Tap the month to change it. Expense, income, transfer and bill actions open directly. Activity, Budget and Cash plan retain detailed tools.
+- Currency-aware inputs, searchable choices, inline account creation, category suggestions, live expense splits and allocation totals simplify entry. Liability amounts are entered as positive debt and stored as negative balances. The existing data format is unchanged.
+- The overview reuses monthly expense totals for budget alerts. Merchant suggestions reuse a lookup for each immutable ledger.
+- All 96 automated tests, strict TypeScript, lint, web and iOS exports passed. The signed Android preview uses version code 15 and matches the package and signing certificate of v2.3.0. Mobile browser checks covered new and existing workspaces, offline schedules, loans, cards, investments, light and dark themes, date pickers, reminders, daily planning, migration and backup. Physical Android keyboard and upgrade testing remain pending.
+
 ## v2.3.0 reminders and daily routines
 
 - Timed tasks support a per-task override, configurable advance notice and bounded follow-ups. Plan actions support selected times or hourly intervals. A completed, skipped, moved or paused item drops its obsolete alerts. Optional summaries and payment reminders use the programme time zone and respect quiet hours.

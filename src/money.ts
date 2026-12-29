@@ -66,9 +66,13 @@ export function settle(
   return { ...next, transactions };
 }
 
-export function alerts(data: Pick<State, 'budgets' | 'planning' | 'transactions'>, month: string, through: string) {
+export function alerts(data: Pick<State, 'budgets' | 'planning' | 'transactions'>, month: string, through: string, categories?: Record<string,number>) {
   const threshold = data.planning?.alert ?? 80;
   const totals = new Map<string, number>();
+  if (categories) for (const [name, amount] of Object.entries(categories)) {
+    const key = name.trim().toLowerCase();
+    totals.set(key, (totals.get(key) ?? 0) + amount);
+  }
   const prev = new Map<string, number>();
   const start = new Date(month + '-01T00:00:00Z');
   start.setUTCDate(0);
@@ -76,7 +80,7 @@ export function alerts(data: Pick<State, 'budgets' | 'planning' | 'transactions'
   const until = through.slice(0, 7) === month ? through.slice(-2) : '31';
   for (const t of data.transactions) {
     if (t.day > through) continue;
-    const target = t.day.startsWith(month)
+    const target = !categories && t.day.startsWith(month)
       ? totals
       : t.day.startsWith(previous) && t.day.slice(-2) <= until
         ? prev
@@ -191,7 +195,10 @@ export function revalue(state: State, id: string, value: number, today: string) 
 
 // Use only exact normalized merchant names from local purchases. Never
 // change the entered category unless the user accepts the suggestion.
+const merchantIndex = new WeakMap<State['transactions'], (title: string) => string | undefined>();
 export function merchantCategories(rows: State['transactions']) {
+  const cached = merchantIndex.get(rows);
+  if (cached) return cached;
   const result = new Map<string, { day: string; category: string }>();
   for (const t of rows) {
     if (!['Card purchase', 'Expense'].includes(t.type)) continue;
@@ -199,5 +206,7 @@ export function merchantCategories(rows: State['transactions']) {
     const previous = result.get(key);
     if (!previous || t.day >= previous.day) result.set(key, { day: t.day, category: t.category });
   }
-  return (title: string) => result.get(title.trim().toLowerCase())?.category;
+  const lookup = (title: string) => result.get(title.trim().toLowerCase())?.category;
+  if (Object.isFrozen(rows)) merchantIndex.set(rows, lookup);
+  return lookup;
 }

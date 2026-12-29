@@ -14,8 +14,9 @@ import {
 import { cardDue } from './commitments';
 import { payoff, performance, revalue } from './money';
 import { useActions } from './actions';
-import { Button, Card, Field, Progress, Row, Section, Txt, styles, useTheme } from './ui';
-import { dateInput, Form, useDialog } from './forms';
+import { Button, Card, Progress, Row, Section, Txt, styles, useTheme } from './ui';
+import { dateInput, Form, moneyInput, useDialog } from './forms';
+import { AmountField } from './finance-fields';
 import { num, updatePlan } from './cash-plan';
 import { useData, useStore } from './store';
 
@@ -42,9 +43,9 @@ function StatementEditor({
       fields={[
         dateInput('close', 'Statement closing date'),
         dateInput('due', 'Payment due date'),
-        num('balance', 'Statement balance'),
-        num('minimum', 'Minimum due'),
-        num('limit', 'Credit limit'),
+        moneyInput('balance', 'Statement balance'),
+        moneyInput('minimum', 'Minimum due'),
+        moneyInput('limit', 'Credit limit'),
       ]}
       values={{
         close: existing?.close ?? today,
@@ -72,9 +73,9 @@ function StatementEditor({
         {account.name} · {currency}
       </Txt>
       <Txt variant="small">
-        Enter the latest statement, including any prior unpaid amount. This replaces the previous statement summary.
-        Repayments after the closing date reduce the remaining amount. Enter the card opening debt in Accounts first.
-        Avoid a second bill for the same payment.
+        Enter the latest statement, including any prior unpaid amount. This replaces the previous statement summary. Repayments
+        after the closing date reduce the remaining amount. Enter the card opening debt in Accounts first. Avoid a second bill
+        for the same payment.
       </Txt>
     </Form>
   );
@@ -91,7 +92,7 @@ export function Cards({ today, values }: Props) {
     <>
       <Section
         title="Credit cards"
-        action={<Button label="New account" mode="text" onPress={() => actions.account()} />}
+        action={<Button label="New account" mode="text" onPress={() => actions.account(undefined, ['Credit card'])} />}
       />
       {!cards.length && <Txt>Add a credit card account to track statement dates and limits.</Txt>}
       {cards.map((a) => {
@@ -143,10 +144,7 @@ export function Cards({ today, values }: Props) {
               <Button
                 label={card ? 'Update statement' : 'Add statement'}
                 onPress={() =>
-                  show(
-                    'Card statement',
-                    <StatementEditor account={a} today={today} existing={card} balance={balance} />,
-                  )
+                  show('Card statement', <StatementEditor account={a} today={today} existing={card} balance={balance} />)
                 }
               />
               <Button
@@ -168,7 +166,7 @@ function Terms({ account, term, minimum }: { account: Account; term?: Planning['
   const { currency } = useData('currency');
   return (
     <Form
-      fields={[num('apr', 'Annual rate (%)'), num('minimum', 'Monthly minimum')]}
+      fields={[num('apr', 'Annual rate (%)'), moneyInput('minimum', 'Monthly minimum')]}
       values={{
         apr: term ? String(term.apr / 100) : '',
         minimum: String((term?.minimum ?? minimum) / unitScale(currency)),
@@ -187,9 +185,7 @@ function Terms({ account, term, minimum }: { account: Account; term?: Planning['
       }}
       remove={term ? () => updatePlan((p) => ({ ...p, terms: edit(p.terms, account.id) })) : undefined}
     >
-      <Txt>
-        {account.name} · Enter the APR and fixed monthly minimum for this simulation. Use 0 for an interest-free loan.
-      </Txt>
+      <Txt>{account.name} · Enter the APR and fixed monthly minimum for this simulation. Use 0 for an interest-free loan.</Txt>
     </Form>
   );
 }
@@ -221,7 +217,13 @@ export function Payoff({ values }: Props) {
     <>
       <Section
         title="Debt payoff"
-        action={<Button label="New account" mode="text" onPress={() => actions.account()} />}
+        action={
+          <Button
+            label="New account"
+            mode="text"
+            onPress={() => actions.account(undefined, ['Loan', 'Credit card', 'Other liability'])}
+          />
+        }
       />
       <Card>
         {!debts.length ? (
@@ -238,8 +240,8 @@ export function Payoff({ values }: Props) {
             onPress={() => show('Repayment terms', <Terms {...d} />)}
           />
         ))}
-        <Field label="Total monthly payments" keyboardType="decimal-pad" value={budget} onChangeText={set} />
-        <Field label="Extra each month" keyboardType="decimal-pad" value={extra} onChangeText={change} />
+        <AmountField label="Total monthly payments" value={budget} onChangeText={set} />
+        <AmountField label="Extra each month" value={extra} onChangeText={change} />
         {!total && <Txt>Enter a positive monthly budget and a non-negative extra payment.</Txt>}
       </Card>
       {ready &&
@@ -248,10 +250,7 @@ export function Payoff({ values }: Props) {
           const result = payoff(debts, total, method);
           return (
             <Card key={method}>
-              <Row
-                title={method}
-                body={method === 'Avalanche' ? 'Highest interest rate first' : 'Smallest balance first'}
-              />
+              <Row title={method} body={method === 'Avalanche' ? 'Highest interest rate first' : 'Smallest balance first'} />
               {result.order ? (
                 <>
                   <Txt variant="heading">
@@ -266,8 +265,8 @@ export function Payoff({ values }: Props) {
           );
         })}
       <Txt variant="small">
-        Assumes fixed APR charged monthly before payments, fixed minimums, no new charges or fees, and a constant total
-        budget as balances clear.
+        Assumes fixed APR charged monthly before payments, fixed minimums, no new charges or fees, and a constant total budget
+        as balances clear.
       </Txt>
     </>
   );
@@ -285,7 +284,7 @@ export function Investments({ today }: Props) {
     <>
       <Section
         title="Investments"
-        action={<Button mode="text" label="New account" onPress={() => actions.account()} />}
+        action={<Button mode="text" label="New account" onPress={() => actions.account(undefined, ['Investment', 'EPF'])} />}
       />
       {!funds.length && <Txt>Create an Investment or EPF account to record valuations.</Txt>}
       {funds.map((a) => {
@@ -305,10 +304,7 @@ export function Investments({ today }: Props) {
               body={!p.known ? 'Opening value used as estimated cost' : undefined}
               end={<Txt color={p.gain < 0 ? c.bad : c.good}>{money(p.gain)}</Txt>}
             />
-            <Row
-              title="Annual return (XIRR)"
-              end={<Txt>{p.rate === null ? '—' : (p.rate * 100).toFixed(2) + '%'}</Txt>}
-            />
+            <Row title="Annual return (XIRR)" end={<Txt>{p.rate === null ? '—' : (p.rate * 100).toFixed(2) + '%'}</Txt>} />
             <View style={styles.wrap}>
               <Button
                 label="Update value"
@@ -316,14 +312,14 @@ export function Investments({ today }: Props) {
                   show(
                     'Market valuation',
                     <Form
-                      fields={[num('value', 'Market value today')]}
+                      fields={[moneyInput('value', 'Market value today')]}
                       values={{ value: units(p.value) }}
                       done={(v) =>
                         useStore.getState().save((s) => revalue(s, a.id, amountMinor(v.value, data.currency), today))
                       }
                     >
                       <Txt>{a.name} · Save the difference as a gain or loss in the ledger.</Txt>
-                    </Form>,
+                    </Form>
                   )
                 }
               />
@@ -334,7 +330,7 @@ export function Investments({ today }: Props) {
                   show(
                     'Opening investment',
                     <Form
-                      fields={[dateInput('day', 'Original purchase date'), num('cost', 'Cost of opening holding')]}
+                      fields={[dateInput('day', 'Original purchase date'), moneyInput('cost', 'Cost of opening holding')]}
                       values={{ day: base?.day ?? '', cost: units(base?.cost ?? a.opening) }}
                       done={(v) =>
                         updatePlan((plan) => {
@@ -349,15 +345,13 @@ export function Investments({ today }: Props) {
                           };
                         })
                       }
-                      remove={
-                        base ? () => updatePlan((plan) => ({ ...plan, bases: edit(plan.bases, a.id) })) : undefined
-                      }
+                      remove={base ? () => updatePlan((plan) => ({ ...plan, bases: edit(plan.bases, a.id) })) : undefined}
                     >
                       <Txt>
-                        Exclude purchases already logged as contributions. This sets the return baseline and leaves the
-                        balance unchanged.
+                        Exclude purchases already logged as contributions. This sets the return baseline and leaves the balance
+                        unchanged.
                       </Txt>
-                    </Form>,
+                    </Form>
                   )
                 }
               />
@@ -371,8 +365,8 @@ export function Investments({ today }: Props) {
         );
       })}
       <Txt variant="small">
-        Enter valuations manually. XIRR uses dated costs, contributions and the latest recorded value as of today. A
-        positive value and a prior dated cost are required.
+        Enter valuations manually. XIRR uses dated costs, contributions and the latest recorded value as of today. A positive
+        value and a prior dated cost are required.
       </Txt>
     </>
   );

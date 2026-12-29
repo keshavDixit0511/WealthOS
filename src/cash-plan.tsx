@@ -21,7 +21,7 @@ import { settle } from './money';
 import { useActions } from './actions';
 import { Calendar, Emerald, Switch } from './dashboard';
 import { Button, Card, Row, Section, Txt, styles, useTheme } from './ui';
-import { dateInput, timeInput, Form, choose, input, useDialog } from './forms';
+import { dateInput, timeInput, Form, choose, input, moneyInput, useDialog } from './forms';
 import { Page } from './history';
 import { useData, useStore } from './store';
 import { inQuietHours } from './reminder-plan';
@@ -35,7 +35,7 @@ export function PlanSettings() {
     'planning',
     'reminderPermission',
     'quietStart',
-    'quietEnd',
+    'quietEnd'
   );
   const plan = planning ?? defaultPlanning;
   return (
@@ -45,6 +45,7 @@ export function PlanSettings() {
         choose('notify', ['No', 'Yes'], 'Remind me on payment dates'),
         timeInput('time', 'Local reminder time (HH:mm)'),
       ]}
+      visible={(field, v) => field.key !== 'time' || v.notify === 'Yes'}
       values={{ alert: String(plan.alert), notify: plan.notify ? 'Yes' : 'No', time: plan.time }}
       done={(v) =>
         updatePlan((p) => {
@@ -55,12 +56,10 @@ export function PlanSettings() {
       }
     >
       <Txt>
-        Budget warnings appear in Finance. Mobile bill alerts group unpaid bills, card statements and scheduled outflows
-        into one private reminder per day.
+        Budget warnings appear in Finance. Mobile bill alerts group unpaid bills, card statements and scheduled outflows into
+        one private reminder per day.
       </Txt>
-      {!reminderPermission && (
-        <Txt>To receive reminders, enable notifications under More → Settings on your phone.</Txt>
-      )}
+      {!reminderPermission && <Txt>To receive reminders, enable notifications under More → Reminders on your phone.</Txt>}
     </Form>
   );
 }
@@ -68,9 +67,17 @@ export function PlanSettings() {
 function ScheduleEditor({ existing }: { existing?: Schedule }) {
   const { accounts, currency, profile } = useData('accounts', 'currency', 'profile');
   const cash = accounts.filter((a) => personal(a.type));
-  const targets = accounts.filter((a) => ['Loan', 'Other liability', 'Investment', 'EPF'].includes(a.type));
+  const loans = accounts.filter((a) => ['Loan', 'Other liability'].includes(a.type));
+  const investments = accounts.filter((a) => ['Investment', 'EPF'].includes(a.type));
   const label = (a: State['accounts'][number]) => a.name + ' · ' + (accounts.indexOf(a) + 1);
-  if (!cash.length) return <Txt>Create a bank, savings or cash account in Accounts first.</Txt>;
+  const actions = useActions();
+  if (!cash.length)
+    return (
+      <>
+        <Txt>Add a bank, savings or cash account before scheduling payments.</Txt>
+        <Button label="Add account" onPress={() => actions.account(undefined, ['Bank', 'Savings', 'Cash'])} />
+      </>
+    );
   return (
     <Form
       fields={[
@@ -78,25 +85,28 @@ function ScheduleEditor({ existing }: { existing?: Schedule }) {
         choose(
           'type',
           ['Salary', 'Income', 'Expense', 'Subscription', 'Debt repayment', 'Investment contribution'],
-          'Cash flow',
+          'Cash flow'
         ),
-        num('amount', 'Amount (' + currency + ')'),
-        choose('account', cash.map(label), 'Cash account'),
+        moneyInput('amount', 'Amount (' + currency + ')'),
+        { ...choose('account', cash.map(label), 'Cash account'), compact: cash.length > 3 },
+        choose('loan', loans.length ? loans.map(label) : ['Add a loan in Accounts first'], 'Loan account'),
         choose(
-          'destination',
-          targets.length ? targets.map(label) : ['Create an account first'],
-          'Loan or investment account',
+          'investment',
+          investments.length ? investments.map(label) : ['Add an investment in Accounts first'],
+          'Investment account'
         ),
-        input('category', 'Category'),
+        input('category', 'Category (optional)', { extra: true }),
         choose('repeat', ['Monthly', 'Weekly', 'Fortnightly', 'Yearly'], 'Frequency'),
         dateInput('day', 'Next due date'),
-        dateInput('end', 'Last date (optional)'),
-        choose('essential', ['Yes', 'No'], 'Protect before extra debt payments'),
+        { ...dateInput('end', 'Last date (optional)'), extra: true },
+        { ...choose('essential', ['Yes', 'No'], 'Protect before extra debt payments'), extra: true },
       ]}
       visible={(field, v) =>
-        field.key === 'destination'
-          ? ['Debt repayment', 'Investment contribution'].includes(v.type ?? '')
-          : field.key !== 'essential' || !['Salary', 'Income'].includes(v.type ?? '')
+        field.key === 'loan'
+          ? v.type === 'Debt repayment'
+          : field.key === 'investment'
+            ? v.type === 'Investment contribution'
+            : field.key !== 'essential' || !['Salary', 'Income'].includes(v.type ?? '')
       }
       values={{
         title: existing?.title ?? '',
@@ -108,20 +118,27 @@ function ScheduleEditor({ existing }: { existing?: Schedule }) {
         end: existing?.end ?? '',
         amount: existing ? String(existing.amount / unitScale(currency)) : '',
         account: cash.map(label)[cash.findIndex((a) => a.id === existing?.account)],
-        destination: targets.map(label)[targets.findIndex((a) => a.id === existing?.destination)],
+        loan: loans.map(label)[loans.findIndex((a) => a.id === existing?.destination)],
+        investment: investments.map(label)[investments.findIndex((a) => a.id === existing?.destination)],
       }}
       done={(v) =>
         updatePlan((p) => {
           if (v.type === 'Salary' && v.day > addDays(todayKey(profile.zone), 366))
             throw new Error('Start salary within the next year.');
-          const target = ['Debt repayment', 'Investment contribution'].includes(v.type);
+          const destination =
+            v.type === 'Debt repayment'
+              ? loans.find((a) => label(a) === v.loan)?.id
+              : v.type === 'Investment contribution'
+                ? investments.find((a) => label(a) === v.investment)?.id
+                : '';
+          if (destination === undefined) throw Error('Add the required account in Accounts first.');
           const rule = scheduleSchema.parse({
             ...v,
             id: existing?.id ?? uid(),
             category: v.category.trim() || v.type,
             amount: amountMinor(v.amount, currency),
             account: cash.find((a) => label(a) === v.account)?.id,
-            destination: target ? targets.find((a) => label(a) === v.destination)?.id : '',
+            destination,
             essential: v.essential === 'Yes',
             paid: existing?.day === v.day ? existing.paid : undefined,
             anchor: existing?.day === v.day ? existing.anchor : Number(v.day.slice(-2)),
@@ -138,8 +155,8 @@ function ScheduleEditor({ existing }: { existing?: Schedule }) {
                   b.title,
                   b.day,
                   +b.fields['Amount (minor units)'],
-                  b.id,
-                ),
+                  b.id
+                )
             )
           )
             throw new Error('This payment is already scheduled.');
@@ -147,14 +164,12 @@ function ScheduleEditor({ existing }: { existing?: Schedule }) {
         })
       }
       remove={
-        existing
-          ? () => updatePlan((p) => ({ ...p, schedules: p.schedules.filter((r) => r.id !== existing.id) }))
-          : undefined
+        existing ? () => updatePlan((p) => ({ ...p, schedules: p.schedules.filter((r) => r.id !== existing.id) })) : undefined
       }
     >
       <Txt variant="small">
-        Salary sets the next payday. Add each commitment once, either here or in bills. Confirm actual payments when
-        they happen. For an EMI, schedule principal here and record interest separately.
+        Salary sets the next payday. Add each commitment once, either here or in bills. Confirm actual payments when they
+        happen. For an EMI, schedule principal here and record interest separately.
       </Txt>
     </Form>
   );
@@ -163,9 +178,7 @@ function ScheduleEditor({ existing }: { existing?: Schedule }) {
 function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
   const { currency, accounts, transactions } = useData('currency', 'accounts', 'transactions');
   const outstanding =
-    rule.type === 'Debt repayment'
-      ? Math.max(0, -balances({ accounts, transactions }, today)[rule.destination])
-      : rule.amount;
+    rule.type === 'Debt repayment' ? Math.max(0, -balances({ accounts, transactions }, today)[rule.destination]) : rule.amount;
   const { show } = useDialog();
   const save = useStore((s) => s.save);
   return (
@@ -198,7 +211,7 @@ function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
                 }
               >
                 <Txt>Remove future renewals from this forecast. Cancel with the provider separately.</Txt>
-              </Form>,
+              </Form>
             )
           }
         />
@@ -206,7 +219,7 @@ function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
       <Form
         fields={[
           choose('action', ['Record', 'Skip'], 'This occurrence'),
-          num('amount', 'Actual amount'),
+          moneyInput('amount', 'Actual amount'),
           dateInput('day', 'Posted on'),
         ]}
         visible={(f, v) => f.key === 'action' || v.action !== 'Skip'}
@@ -223,14 +236,13 @@ function Occurrence({ rule, today }: { rule: Schedule; today: string }) {
               today,
               v.action === 'Skip' ? 'skip' : 'post',
               v.action === 'Skip' ? rule.amount : amountMinor(v.amount, currency),
-              v.day,
-            ),
+              v.day
+            )
           )
         }
       >
         <Txt variant="small">
-          A partial expense or subscription keeps the remainder due. Skip advances the schedule without posting a
-          transaction.
+          A partial expense or subscription keeps the remainder due. Skip advances the schedule without posting a transaction.
         </Txt>
       </Form>
     </>
@@ -259,12 +271,12 @@ export function CashPlan({ today, cash, set }: { today: string; cash: number; se
     if (e.kind === 'Bill')
       actions.record(
         'bills',
-        data.records.find((r) => r.id === e.id),
+        data.records.find((r) => r.id === e.id)
       );
     if (e.kind === 'Ledger')
       actions.transaction(
         undefined,
-        data.transactions.find((t) => t.id === e.id),
+        data.transactions.find((t) => t.id === e.id)
       );
     if (e.kind === 'Statement') set('Cards');
     if (e.kind === 'Schedule') {
@@ -277,7 +289,7 @@ export function CashPlan({ today, cash, set }: { today: string; cash: number; se
             <Row title={e.title} body={e.day} end={<Txt>{money(e.amount)}</Txt>} />
             <Txt>Review the earlier occurrence first.</Txt>
             <Button label={'Review ' + rule.day} onPress={() => open(rule)} />
-          </>,
+          </>
         );
     }
   }
@@ -310,9 +322,9 @@ export function CashPlan({ today, cash, set }: { today: string; cash: number; se
         </Emerald>
       )}
       <Txt variant="small" color={c.sub}>
-        {data.accounts.some((a) => personal(a.type) && a.provisional) ? 'Provisional balances. ' : ''}Estimated daily
-        closing cash excludes emergency savings. Overdue outflows count today. Past unconfirmed income is excluded. Only
-        listed commitments and ledger entries are included.
+        {data.accounts.some((a) => personal(a.type) && a.provisional) ? 'Provisional balances. ' : ''}Estimated daily closing
+        cash excludes emergency savings. Overdue outflows count today. Past unconfirmed income is excluded. Only listed
+        commitments and ledger entries are included.
       </Txt>
       <View style={styles.wrap}>
         <Button label="New schedule" icon="add" onPress={() => show('New schedule', <ScheduleEditor />)} />
@@ -371,7 +383,7 @@ export function CashPlan({ today, cash, set }: { today: string; cash: number; se
               filter(
                 addDays(focus.slice(0, 7) + '-01', -1).slice(0, 7) === today.slice(0, 7)
                   ? today
-                  : addDays(focus.slice(0, 7) + '-01', -1).slice(0, 7) + '-01',
+                  : addDays(focus.slice(0, 7) + '-01', -1).slice(0, 7) + '-01'
               )
             }
           />
@@ -396,9 +408,7 @@ export function CashPlan({ today, cash, set }: { today: string; cash: number; se
           action={dateFilter ? <Button label="See all" mode="text" onPress={() => filter('')} /> : undefined}
         />
         {dateFilter && !forecast.invalid && (
-          <Txt variant="small">
-            Projected close · {money(forecast.days.find((d) => d.day === dateFilter)?.balance ?? 0)}
-          </Txt>
+          <Txt variant="small">Projected close · {money(forecast.days.find((d) => d.day === dateFilter)?.balance ?? 0)}</Txt>
         )}
         {!events.length && <Txt variant="small">No scheduled cash movements.</Txt>}
         <Page

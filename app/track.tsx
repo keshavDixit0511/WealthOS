@@ -24,6 +24,7 @@ export default function Track() {
 function TrackWorkspace({ destination }: { destination: Pillar }) {
   const pillar = destination;
   const [section,set] = useState('Overview');
+  const [month,setMonth]=useState(()=>todayKey(useStore.getState().data.profile.zone).slice(0,7));
   const router = useRouter();
   const [module, setModule] = useState<ModuleKey | ''>('');
   const data = useData('goals', 'active', 'records','prefs');
@@ -40,13 +41,13 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
   const picker = <Pressable accessibilityRole="button" accessibilityLabel="Choose pillar" hitSlop={12} onPress={()=>show('Your five transformation pillars', <>
     {pillarIds.map(key=><Row key={key} title={pillars[key].short} icon={pillars[key].icon} onPress={()=>{router.setParams({pillar:key});setModule('');close();}}/>)}
   </>)}><Icon name="grid-outline" size={23}/></Pressable>;
-  const heading = <View style={styles.between}><Txt variant="title">{config.short}</Txt>{picker}</View>;
+  const headerActions=pillar==='finance'?<View style={styles.between}><PrivacyButton compact/>{picker}</View>:picker;
+  const heading = <View style={styles.between}><Txt variant="title">{config.short}</Txt>{headerActions}</View>;
   if(pillar==='finance'&&data.prefs?.privacy)return <Screen title="Finance" action={picker}><Card><Txt>Financial amounts are hidden.</Txt><PrivacyButton/></Card></Screen>
   if (module) return <RecordList key={module} module={module} close={()=>setModule('')} heading={heading}/>;
   if (pillar==='finance' && section==='Activity') return <Ledger section={section} set={set} heading={heading}/>;
-  return <Screen title={config.short} action={picker}>
-    {pillar==='finance'&&<PrivacyButton/>}
-    {pillar==='finance' && <Finance section={section} set={set}/>}
+  return <Screen key={section} title={config.short} action={headerActions}>
+    {pillar==='finance' && <Finance section={section} set={set} month={month} setMonth={setMonth}/>}
       {pillar !== 'finance' && <>
         {pillar==='career'&&<Career importCourses={()=>show("Import courses",<CourseImport/>)}/>}
         {pillar === 'fitness' && <Card><Txt variant="small" color={c.sub}>Log training, recovery and symptoms. Review any provisional lower-body exercise with a qualified professional before progressing to heavy loads.</Txt></Card>}
@@ -55,14 +56,14 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
         <Section title={config.short + ' goals'} action={<Button label="New goal" mode="text" onPress={() => actions.goal()} />} />
         {data.goals.filter(goal => goal.programme === data.active && goal.pillar === pillar).map(goal => <GoalCard key={goal.id} goal={goal} />)}
       </>}
-      <Section title="Trackers & registers" />
+      {(pillar!=='finance'||section==='Overview') && <><Section title={pillar==='finance'?'Records':'Trackers & registers'} />
       <View style={styles.grid}>{choices.map(key => {
         const item = modules[key];
         const count = counts.get(key) ?? 0;
         return <Card key={key} onPress={() => setModule(key)} label={item.name} style={{ flexBasis: '43%', flexGrow: 1 }}>
           <Icon name={item.icon as IconName} color={c.gold} /><Txt>{item.name}</Txt><Txt variant="small" color={c.sub}>{count} records</Txt>
         </Card>;
-      })}</View>
+      })}</View></>}
   </Screen>;
 }
 function RecordList({ module, close, heading }: { module: ModuleKey; close: () => void; heading: ReactNode }) {

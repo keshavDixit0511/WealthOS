@@ -3,13 +3,14 @@ import { NativeModules, PermissionsAndroid, Platform, Switch, View } from 'react
 import { currencies, timeSchema, validDay, type Currency } from '../domain';
 import { useDialog } from '../forms';
 import { requestReminderPermission } from '../notify';
+import { AmountField, CategoryField, Selection } from '../finance-fields';
 import { PickerField } from '../pickers';
 import { displayTime } from '../planner';
 import { draft, localClock } from '../productivity';
 import { inQuietHours } from '../reminder-plan';
 import { hasMoney } from '../safety';
 import { useStore } from '../store';
-import { Button, Card, Field, Segments, Txt, styles, useSheetBack } from '../ui';
+import { Button, Card, Field, Txt, styles, useSheetBack } from '../ui';
 import { Frequency } from './builder';
 import { done, entries, newAction, newPlan, schedule, suggestion, updatePlan } from './plans';
 import { activity, spend } from './quick';
@@ -81,7 +82,13 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
   const match = candidates.find((r) => r.a.id === link);
   const valid = validDay(day) && (!time || timeSchema.safeParse(time).success);
   function save() {
-    let feedback = expense ? 'Expense saved' : habit ? 'Habit added' : task ? 'Task added · ' + dateText(day) : 'Activity logged';
+    let feedback = expense
+      ? 'Expense saved'
+      : habit
+        ? 'Habit added'
+        : task
+          ? 'Task added · ' + dateText(day)
+          : 'Activity logged';
     void submit(
       async () => {
         if (!valid || !title.trim()) throw Error('Check the name and date.');
@@ -172,24 +179,27 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
           back();
         }}
       />
-      <Field
-        key={kind}
-        autoFocus
-        label={label}
-        value={text}
-        maxLength={120}
-        keyboardType={expense ? 'decimal-pad' : 'default'}
-        placeholder={expense ? '0' : task ? 'Call Mum' : habit ? 'Stretch' : 'Cycling'}
-        onChangeText={(v) => {
-          type(v);
-          if (accepted && hint) {
-            accept(false);
-            setDate(today);
-            setClock('');
-          }
-          ignore(false);
-        }}
-      />
+      {expense ? (
+        <AmountField large autoFocus currency={currency} label={label} value={text} onChangeText={type} />
+      ) : (
+        <Field
+          key={kind}
+          autoFocus
+          label={label}
+          value={text}
+          maxLength={120}
+          placeholder={task ? 'Call Mum' : habit ? 'Stretch' : 'Cycling'}
+          onChangeText={(v) => {
+            type(v);
+            if (accepted && hint) {
+              accept(false);
+              setDate(today);
+              setClock('');
+            }
+            ignore(false);
+          }}
+        />
+      )}
       {task && Platform.OS === 'android' && Number(Platform.Version) >= 31 && NativeModules.WealthDevice && !text && (
         <Button
           label={listening ? 'Listening…' : 'Speak a task'}
@@ -250,13 +260,8 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
         <>
           {expense && (
             <>
-              {!hasMoney(s) ? (
-                <>
-                  <Txt>Confirm your currency</Txt>
-                  <Segments options={currencies} value={currency} select={(v) => setCurrency(v as Currency)} />
-                </>
-              ) : (
-                <Txt>{currency}</Txt>
+              {!hasMoney(s) && (
+                <Selection label="Currency" options={currencies} value={currency} select={(v) => setCurrency(v as Currency)} />
               )}
               <Choice
                 title="Paid from"
@@ -289,11 +294,7 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
                   ))}
                 </>
               )}
-              {panel === 'category' ? (
-                <Field label="Category" value={category} onChangeText={setCategory} />
-              ) : (
-                <Choice title="Category" value={category || 'Optional'} open={() => show('category')} />
-              )}
+              <CategoryField value={category} select={setCategory} />
             </>
           )}
           <Choice

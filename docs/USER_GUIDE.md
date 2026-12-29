@@ -108,11 +108,17 @@ Set currency before entering money. For the planned monthly surplus use **SIP** 
 
 ## Finance
 
+Open **More → Finance**. Tap **Expense** or **Income**, enter the amount and save. You can add a description, tap a suggested category or open **Category** to type your own. On first use, tap the currency code to change it. If you have no accounts, saving creates a Cash account with a zero opening balance. To choose a different account, tap **From account** or **To account** and choose **Add account**.
+
+Use **Transfer** to move money between accounts. For card purchases, repayments or investments, open the transaction form and tap **More**. **More details** holds payment method, notes and other optional fields. To split a saved expense, open it in **Activity**, tap **Split expense**, then pick categories and enter each amount. **Use remaining** fills the outstanding amount.
+
+Tap the month on **Overview** to switch months, or type a month in **Breakdown**. Tap **Budget** to set spending limits by category. In **Goals**, use **Add goal** to set a savings target and deadline.
+
 **Activity → Import statement CSV** offers possible links to an unpaid bill or the next scheduled payment. Review and select the right link for each payment, then confirm. The remaining amount is shown before you save. Full matches settle the commitment without posting a second transaction. Partial matches leave the unpaid portion due. Review any unmatched rows separately.
 
 **Cash plan** groups subscription renewals. After cancelling with the provider, open the schedule and choose **Track cancellation** to remove future renewals and keep a dated record. **Hide amounts** covers Finance and masks summary amounts. It does not encrypt backups or remove amounts from exports.
 
-1. Verify bank, cash and savings openings in **More → Finance → Accounts**. Enter loans and cards as negative balances. Set the protected reserve in **Edit targets**.
+1. Verify bank, cash and savings openings in **More → Finance → Accounts**. For a loan or credit card, enter the amount owed as a positive number. WealthOS subtracts the debt from net worth. Set the protected reserve under **Targets → Edit targets**.
 2. Open **Cash plan → New schedule** and select **Salary**. Set the next payday, frequency, deposit amount and destination. Add regular expenses, subscriptions, loan principal and investment contributions separately. The salary target under **Edit targets** remains a budget assumption.
 3. Tap a schedule to record the actual amount and posting date. A partial expense or subscription keeps the unpaid balance due. Choose **Skip** only for an already posted payment that has not advanced the schedule. A monthly payment on the 31st falls on the last day of shorter months and returns to the 31st when possible. Undo a linked payment before changing the posted amount, date or accounts. Edit the next date to undo a skip.
 4. Add each obligation only once. Use **Add bill** for a one-off bill and mark it paid when posted. Enter ordinary currency units, for example 125.50 for ₹125.50. Enter loan interest separately from principal. The recurring label on a transaction alone creates no schedule.

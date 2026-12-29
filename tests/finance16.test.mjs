@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cashEvents, cashWindow, cardDue, nextDue, projectCash } from '../src/commitments.ts';
-import { alerts, annualReturn, payoff, performance, revalue, settle } from '../src/money.ts';
+import { alerts, merchantCategories, annualReturn, payoff, performance, revalue, settle } from '../src/money.ts';
 import {
   balances,
+  cashFlow,
   defaultPlanning,
   immutable,
   validateState,
@@ -222,4 +223,21 @@ test('a late future card payment preserves its due alert without double deductio
   const forecast = projectCash(s, today, 10000, 0);
   assert.ok(forecast.events.some((e) => e.kind === 'Statement' && e.day === card.due));
   assert.equal(forecast.days[9].balance, 13000);
+});
+
+test('finance overview reuses cash flow totals and refreshes suggestions after a change', () => {
+  const s = setup();
+  const expense = { ...tx, type: 'Expense', to: '', amount: 800 };
+  s.transactions = immutable([
+    { ...expense, split: [{ category: 'Food', amount: 600 }, { category: 'Travel', amount: 200 }] },
+    { ...expense, id: 'refund', category: 'food', type: 'Income', from: '', to: 'bank', refundOf: expense.id, amount: 100 },
+    { ...expense, id: 'last', day: '2026-12-02' },
+  ]);
+  const flow = cashFlow(s, '2027-01-01', today);
+  const report = alerts(s, '2027-01', today, flow.categories);
+  assert.deepEqual(report, alerts(s, '2027-01', today));
+  assert.equal(report.trends[0].amount, 500);
+  assert.equal(merchantCategories(s.transactions)(expense.title), 'Food');
+  const updated = immutable([...s.transactions, { ...expense, id: 'latest', category: 'Coffee' }]);
+  assert.equal(merchantCategories(updated)(expense.title), 'Coffee');
 });

@@ -138,15 +138,17 @@ export function Preferences() {
   );
 }
 export const homeOrder = ['Calendar', 'Up next', 'Priorities', 'Focus', 'Coach', 'Overview', 'Check-in'];
-export function PrivacyButton() {
+export function PrivacyButton({compact=false}:{compact?:boolean}={}) {
   const { data, save } = useStore();
   const p = settings(data);
+  const toggle=()=>void save((s) => ({ ...s, prefs: { ...settings(s), privacy: !p.privacy } }));
+  if(compact)return <IconButton label={p.privacy?'Show amounts':'Hide amounts'} name={p.privacy?'eye-outline':'eye-off-outline'} onPress={toggle}/>;
   return (
     <Button
       label={p.privacy ? 'Show amounts' : 'Hide amounts'}
       mode="text"
       icon={p.privacy ? 'eye-outline' : 'eye-off-outline'}
-      onPress={() => void save((s) => ({ ...s, prefs: { ...settings(s), privacy: !p.privacy } }))}
+      onPress={toggle}
     />
   );
 }

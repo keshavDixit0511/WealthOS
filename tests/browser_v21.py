@@ -81,6 +81,7 @@ with sync_playwright() as pw:
         click("Choose month · Month (YYYY-MM)")
         click("Next year")
         click("Mar")
+        click("Breakdown")
         check("Month (YYYY-MM)", "2028-03")
         click("Budget")
         check("Budget month (YYYY-MM)", "2028-03")

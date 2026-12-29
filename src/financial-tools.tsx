@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { AmountField, CategoryField } from './finance-fields';
+import { useSubmit } from './daily/shared';
 import {
   addDays,
   balances,
@@ -14,16 +16,79 @@ import {
   type Planning,
   type Tx,
 } from './domain';
-import { dateInput, choose, Run, Form, input, useDialog } from './forms';
+import { dateInput, choose, Run, Form, input, moneyInput, useDialog } from './forms';
 import { Button, Card, Field, Row, Section, Txt } from './ui';
 import { matches, relink, unlink } from './reconcile';
 import { amortize, carryBudget, patterns, simulate } from './scenarios';
 import { useStore } from './store';
 const save = (fn: (s: State) => State) => useStore.getState().save(fn);
 const plan = (fn: (p: Planning) => Planning) => save((s) => ({ ...s, planning: fn(s.planning ?? defaultPlanning) }));
-const numeric = (key: string, label: string) => input(key, label, { numeric: true });
-const duration = (n: number | null) =>
-  n === null ? 'No payoff within 50 years' : n === 0 ? 'Complete' : n + ' months';
+
+const duration = (n: number | null) => (n === null ? 'No payoff within 50 years' : n === 0 ? 'Complete' : n + ' months');
+function SplitEditor({ tx }: { tx: Tx }) {
+  const currency = useStore((x) => x.data.currency);
+  const { submit, error } = useSubmit();
+  const blank = { category: '', amount: '' };
+  const [rows, edit] = useState(
+    () =>
+      tx.split?.map((x) => ({ category: x.category, amount: String(x.amount / unitScale(currency)) })) ?? [
+        { ...blank, category: tx.category },
+        blank,
+      ]
+  );
+  const change = (i: number, patch: Partial<typeof blank>) => edit(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const money = (n: number) => formatMoney(n, currency);
+  const amounts = rows.map((x) => {
+    try {
+      return amountMinor(x.amount || '0', currency);
+    } catch {
+      return NaN;
+    }
+  });
+  const left = tx.amount - amounts.reduce((a, b) => a + b, 0);
+  const update = (clear = false) =>
+    submit(() =>
+      save((s) => {
+        if (!clear && (left !== 0 || amounts.some((n) => n <= 0) || rows.some((x) => !x.category.trim())))
+          throw Error('Choose each category and split the full payment into positive amounts.');
+        const split = clear ? undefined : rows.map((r, i) => ({ category: r.category, amount: amounts[i] }));
+        return { ...s, transactions: s.transactions.map((t) => (t.id === tx.id ? { ...t, split } : t)) };
+      })
+    );
+  return (
+    <>
+      <Txt>
+        {tx.title} · {money(tx.amount)}
+      </Txt>
+      {rows.map((r, i) => (
+        <Card key={i}>
+          <CategoryField value={r.category} select={(category) => change(i, { category })} />
+          <AmountField label={'Amount ' + (i + 1)} value={r.amount} onChangeText={(amount) => change(i, { amount })} />
+          {left > 0 && !r.amount && (
+            <Button
+              label={'Use remaining ' + money(left)}
+              mode="secondary"
+              onPress={() => change(i, { amount: String(left / unitScale(currency)) })}
+            />
+          )}
+          {rows.length > 2 && <Button label="Remove row" mode="text" onPress={() => edit(rows.filter((_, j) => j !== i))} />}
+        </Card>
+      ))}
+      <Button label="Add category" mode="secondary" icon="add" onPress={() => edit([...rows, blank])} />
+      <Txt>
+        {!Number.isFinite(left)
+          ? 'Check your amounts'
+          : left === 0
+            ? 'Full amount allocated'
+            : money(Math.abs(left)) + (left < 0 ? ' over total' : ' left to split')}
+      </Txt>
+      {error}
+      <Button label="Save split" onPress={() => update()} />
+      {tx.split && <Button mode="text" label="Remove split" onPress={() => update(true)} />}
+    </>
+  );
+}
+
 export function PaymentTools({ t }: { t: Tx }) {
   const s = useStore((x) => x.data),
     { show, close } = useDialog();
@@ -52,7 +117,7 @@ export function PaymentTools({ t }: { t: Tx }) {
                   await save((x) => unlink(x, t.id));
                   close();
                 }}
-              />,
+              />
             )
           }
         />
@@ -71,7 +136,7 @@ export function PaymentTools({ t }: { t: Tx }) {
                     await save((y) => relink(y, t.id, x.key));
                     close();
                   }}
-                />,
+                />
               )
             }
           />
@@ -82,39 +147,7 @@ export function PaymentTools({ t }: { t: Tx }) {
           <Button
             mode="secondary"
             label={t.split ? 'Edit split' : 'Split expense'}
-            onPress={() =>
-              show(
-                'Split expense',
-                <Form
-                  fields={[input('lines', 'Category, amount · one per line', { multiline: true })]}
-                  values={{ lines: t.split?.map((x) => x.category + ', ' + str(x.amount)).join('\n') ?? '' }}
-                  done={(v) =>
-                    save((x) => ({
-                      ...x,
-                      transactions: x.transactions.map((y) =>
-                        y.id !== t.id
-                          ? y
-                          : {
-                              ...y,
-                              split: v.lines.trim()
-                                ? v.lines
-                                    .trim()
-                                    .split('\n')
-                                    .map((line) => {
-                                      const [category, amount, ...rest] = line.split(',');
-                                      if (!amount || rest.length) throw Error('Use category, amount.');
-                                      return { category: category.trim(), amount: parse(amount.trim()) };
-                                    })
-                                : undefined,
-                            },
-                      ),
-                    }))
-                  }
-                >
-                  <Txt>Total must equal {money(t.amount)}. Clear all lines to remove the split.</Txt>
-                </Form>,
-              )
-            }
+            onPress={() => show('Split expense', <SplitEditor tx={t} />)}
           />
           {t.split?.map((x, i) => (
             <Txt key={i}>
@@ -135,12 +168,12 @@ export function PaymentTools({ t }: { t: Tx }) {
                   'Record refund',
                   <Form
                     fields={[
-                      numeric('amount', 'Refund amount'),
+                      moneyInput('amount', 'Refund amount'),
                       dateInput('day', 'Refund date'),
                       choose(
                         'category',
                         remaining.map(([k]) => k),
-                        'Reverse spending in category',
+                        'Reverse spending in category'
                       ),
                     ]}
                     values={{ amount: str(remaining[0][1]), day: todayKey(s.profile.zone), category: remaining[0][0] }}
@@ -170,7 +203,7 @@ export function PaymentTools({ t }: { t: Tx }) {
                         ],
                       }))
                     }
-                  />,
+                  />
                 )
               }
             />
@@ -196,8 +229,7 @@ export function Salary() {
   const s = useStore((x) => x.data),
     p = s.financePlan;
   const totals = balances(s, todayKey(s.profile.zone));
-  const sum = (types: string[]) =>
-    s.accounts.filter((a) => types.includes(a.type)).reduce((n, x) => n + totals[x.id], 0);
+  const sum = (types: string[]) => s.accounts.filter((a) => types.includes(a.type)).reduce((n, x) => n + totals[x.id], 0);
   const scale = unitScale(s.currency);
   const fields: [string, number][] = [
     ['Gross monthly pay', p.salary],
@@ -226,12 +258,23 @@ export function Salary() {
   return (
     <>
       <Txt>
-        What if? Monthly amounts in {s.currency}. Starting pay uses your planned take-home with zero deductions. Edit
-        freely without changing accounts.
+        What if? Monthly amounts in {s.currency}. Starting pay uses your planned take-home with zero deductions. Edit freely
+        without changing accounts.
       </Txt>
-      {fields.map(([label], i) => (
-        <Field key={label} label={label} value={v[i]} onChangeText={(x) => set(v.map((y, j) => (j === i ? x : y)))} />
-      ))}
+      {fields.map(([label], i) =>
+        i === 5 ? (
+          <Field
+            key={label}
+            keyboardType="decimal-pad"
+            selectTextOnFocus
+            label={label}
+            value={v[i]}
+            onChangeText={(x) => set(v.map((y, j) => (i === j ? x : y)))}
+          />
+        ) : (
+          <AmountField key={label} label={label} value={v[i]} onChangeText={(x) => set(v.map((y, j) => (i === j ? x : y)))} />
+        )
+      )}
       {result ? (
         <Card>
           <Section title="Projected monthly cash" />
@@ -248,8 +291,8 @@ export function Salary() {
             </>
           )}
           <Txt variant="small">
-            Flat costs, monthly interest, no investment returns. Released repayments go to savings. Emergency savings
-            come first.
+            Flat costs, monthly interest, no investment returns. Released repayments go to savings. Emergency savings come
+            first.
           </Txt>
         </Card>
       ) : (
@@ -278,8 +321,8 @@ export function MoneyTools({ month }: { month: string }) {
       <Form
         fields={[
           input('title', 'Purpose'),
-          numeric('target', 'Target'),
-          numeric('saved', 'Already set aside'),
+          moneyInput('target', 'Target'),
+          moneyInput('saved', 'Already set aside'),
           dateInput('day', 'Due date'),
         ]}
         values={{
@@ -300,7 +343,7 @@ export function MoneyTools({ month }: { month: string }) {
         remove={row ? () => plan((p) => ({ ...p, funds: p.funds?.filter((x) => x.id !== row.id) })) : undefined}
       >
         <Txt>Set aside cash once. This reduces safe spending without creating a transaction.</Txt>
-      </Form>,
+      </Form>
     );
   }
   const subs = p.schedules
@@ -319,8 +362,7 @@ export function MoneyTools({ month }: { month: string }) {
         </Txt>
         <Txt>
           Liabilities {money(debts.reduce((n, x) => n - Math.min(0, b[x.id]), 0))} · Savings{' '}
-          {money(flow.income - flow.expenses)}{' '}
-          {flow.savingsRate === null ? '' : '(' + flow.savingsRate.toFixed(1) + '%)'}
+          {money(flow.income - flow.expenses)} {flow.savingsRate === null ? '' : '(' + flow.savingsRate.toFixed(1) + '%)'}
         </Txt>
         <Txt variant="small">
           Through {through}. Savings include contributions and debt principal. Provisional openings affect balances.
@@ -340,18 +382,18 @@ export function MoneyTools({ month }: { month: string }) {
                         t.day >= start &&
                         t.day <= through &&
                         (t.refundOf || ['Expense', 'Card purchase', 'Loan interest'].includes(t.type)) &&
-                        (t.split ? t.split.some((x) => x.category === k) : t.category === k),
+                        (t.split ? t.split.some((x) => x.category === k) : t.category === k)
                     )
                     .map((x) => (
                       <Txt key={x.id}>
                         {x.day} · {x.title} ·{' '}
                         {money(
                           x.split?.filter((r) => r.category === k).reduce((n, r) => n + r.amount, 0) ??
-                            (x.refundOf ? -x.amount : x.amount),
+                            (x.refundOf ? -x.amount : x.amount)
                         )}
                       </Txt>
                     ))}
-                </>,
+                </>
               )
             }
           />
@@ -365,18 +407,13 @@ export function MoneyTools({ month }: { month: string }) {
             key={x.id}
             title={x.name}
             body={
-              last
-                ? last.day + ' · Difference ' + money(last.balance - balances(s, last.day)[x.id])
-                : 'Compare closing balance'
+              last ? last.day + ' · Difference ' + money(last.balance - balances(s, last.day)[x.id]) : 'Compare closing balance'
             }
             onPress={() =>
               show(
                 x.name,
                 <Form
-                  fields={[
-                    dateInput('day', 'Statement close'),
-                    numeric('balance', 'Closing balance · negative for debt'),
-                  ]}
+                  fields={[dateInput('day', 'Statement close'), moneyInput('balance', 'Closing balance', true)]}
                   values={{ day: today }}
                   done={(v) => {
                     if (!validDay(v.day) || v.day > today) throw Error('Choose today or earlier.');
@@ -397,7 +434,7 @@ export function MoneyTools({ month }: { month: string }) {
                         {y.day} · Ledger {money(balances(s, y.day)[x.id])} · Bank {money(y.balance)}
                       </Txt>
                     ))}
-                </Form>,
+                </Form>
               )
             }
           />
@@ -430,8 +467,8 @@ export function MoneyTools({ month }: { month: string }) {
       {debts.map((x) => {
         const term = p.terms.find((r) => r.account === x.id),
           emi =
-            p.schedules.find((r) => r.destination === x.id && r.type === 'Debt repayment' && r.repeat === 'Monthly')
-              ?.amount ?? term?.minimum;
+            p.schedules.find((r) => r.destination === x.id && r.type === 'Debt repayment' && r.repeat === 'Monthly')?.amount ??
+            term?.minimum;
         if (!term || !emi) return <Txt key={x.id}>{x.name} · Set APR and minimum in Payoff</Txt>;
         const a = amortize(Math.max(0, -b[x.id]), term.apr, emi);
         return (
@@ -446,11 +483,10 @@ export function MoneyTools({ month }: { month: string }) {
                   <Txt>Interest over shown period · {money(a.interest)}</Txt>
                   {a.rows.map((y) => (
                     <Txt key={y.month}>
-                      {y.month} · Principal {money(y.principal)} · Interest {money(y.interest)} · Left{' '}
-                      {money(y.balance)}
+                      {y.month} · Principal {money(y.principal)} · Interest {money(y.interest)} · Left {money(y.balance)}
                     </Txt>
                   ))}
-                </>,
+                </>
               )
             }
           />

@@ -1,22 +1,22 @@
 import {adjustLink} from './daily/quick'
-import {unlink,duplicateCommitment} from './reconcile'
+import {duplicateCommitment} from './reconcile'
 import {draft,stepsFor} from './productivity'
-import { merchantCategories } from './money';
+import {AccountEditor,TransactionEditor} from './finance-entry';
 import { AttachmentEditor } from './attachment-editor';
-import { lazy, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
-  accountSchema, activityKinds, addDays, cashFlow, checkInKinds, checkInSchema, criteria, expenseCategories, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
-  officialDay, pillarIds, pillars, recordSchema, results, scorePeriod, scoreSchema, scoreValue, statuses, planOccurrences, taskSchema, taskStatus, actionableTask, todayKey, transactionTypes, txSchema, uid,
-  unitScale, amountMinor, validateRecordMoney, validateTransaction, type CheckInKind, type Goal, type Habit, type RecordItem, type Score, type Task, type Tx,
+  activityKinds, addDays, cashFlow, checkInKinds, checkInSchema, criteria, formatMoney, findOverlap, goalSchema, habitHistory, habitSchema, labelDate,
+  officialDay, pillarIds, pillars, recordSchema, results, scorePeriod, scoreSchema, scoreValue, statuses, planOccurrences, taskSchema, taskStatus, actionableTask, todayKey, uid,
+  validDay, unitScale, amountMinor, validateRecordMoney, type CheckInKind, type Goal, type Habit, type RecordItem, type Score, type Task, type Tx,
 } from './domain';
 import { modules, validateFields, type Field as ModuleField, type ModuleKey } from './catalog';
-import { dateInput, timeInput, recordInput, choose, Form, input, useDialog, type FormField } from './forms';
+import { dateInput, timeInput, moneyInput, recordInput, choose, Form, input, useDialog, type FormField } from './forms';
 import { useData, useStore } from './store';
 import { displayTime, usePlanner } from './planner';
 import { Badge, Button, Card, Field, Row, Segments, Txt, styles, useTheme, type IconName } from './ui';
 
-const PaymentTools = lazy(() => import('./financial-tools').then(m => ({ default: m.PaymentTools })));
+
 const note = (key = 'notes', label = 'Notes') => input(key, label, { multiline: true });
 const num = (key: string, label?: string) => input(key, label, { numeric: true });
 const selectPillar = choose('pillar', pillarIds, 'Pillar');
@@ -31,14 +31,14 @@ export function useActions() {
   return useMemo(()=>({
     task: (day: string, existing?: Task) => show(existing ? 'Edit task' : 'New task', <TaskEditor day={day} existing={existing} />),
     transaction: (kind?: Tx['type'], existing?: Tx, target?: string) => show(existing ? 'Edit transaction' : 'New transaction', <TransactionEditor target={target} initialType={kind} existing={existing} />),
-    account: (existing?: string) => show(existing ? 'Edit account' : 'New account', <AccountEditor accountId={existing} />),
-    goal: (existing?: Goal) => show(existing ? 'Edit goal' : 'New goal', <GoalEditor existing={existing} />),
+    account: (existing?: string, types?:readonly string[]) => show(existing ? 'Edit account' : 'New account', <AccountEditor accountId={existing} types={types} />),
+    goal: (existing?: Goal, finance=false) => show(existing ? 'Edit goal' : 'New goal', <GoalEditor existing={existing} finance={finance||existing?.unit==="money"&&existing.pillar==="finance"} />),
     habit: (day: string, existing?: Habit) => show(existing ? 'Edit habit' : 'New habit', <HabitEditor day={day} existing={existing} />),
     habitLog: (habit: Habit, day: string) => show(habit.title, <HabitLogEditor habit={habit} day={day} />),
     score: (day: string) => show('Daily performance', <ScoreEditor day={day} />),
     checkIn: (day: string, kind: CheckInKind) => show(kind, <CheckInEditor day={day} kind={kind} />),
     record: (kind: ModuleKey, existing?: RecordItem, prefill?: Record<string, string>) => show(existing ? 'Edit ' + existing.title : modules[kind].name, <RecordEditor kind={kind} existing={existing} prefill={prefill} quick={!existing && !prefill && Object.values(activityKinds).some(k => kind === k)} />),
-    expense: () => show('Log expense', <TransactionEditor initialType="Expense" quick />),
+    expense: () => show('Log expense', <TransactionEditor initialType="Expense" />),
     study: () => show('Log study', <RecordEditor kind="study" quick />),
     quick: () => show('Log something', <QuickAdd />),
   }),[show]);
@@ -90,82 +90,16 @@ function TaskEditor({ day, existing }: { day: string; existing?: Task }) {
   </Form>;
 }
 
-function TransactionEditor({ initialType, existing, target, quick = false }: { target?: string; initialType?: Tx['type']; existing?: Tx; quick?: boolean }) {
-  const data = useData('profile', 'currency', 'accounts','transactions','planning');
-  const suggest=useMemo(()=>merchantCategories(data.transactions),[data.transactions]);
-  const save = useStore(state => state.save);
-  const aliases = data.accounts.map((row, i) => row.name + ' · ' + (i + 1));
-  const byAlias = (label: string) => data.accounts[aliases.indexOf(label)]?.id ?? '';
-  const alias = (id?: string) => aliases[data.accounts.findIndex(row => row.id === id)] ?? 'None';
-  const [expanded, setExpanded] = useState(false);
-  const [kind, setKind] = useState<Tx['type']>(existing?.type ?? initialType ?? 'Expense');
-  const noFrom = kind === 'Income' || kind === 'Value gain';
-  const noTo = ['Expense', 'Card purchase', 'Loan interest', 'Value loss'].includes(kind);
-  const { c } = useTheme();
-  return <>
-    {(!quick || expanded) && <TypeSelect kind={kind} set={setKind} />}
-    {quick && <Button label={expanded ? 'Fewer details' : 'More details'} mode="text" onPress={() => setExpanded(!expanded)} />}
-    {existing && <><PaymentTools t={existing}/><TransactionAttachment id={existing.id} /></>}
-    <Form fields={[input('title', 'Merchant or description'), num('amount', 'Amount (' + data.currency + ')'), dateInput(),
-      ...(!noFrom ? [choose('from', ['None', ...aliases], 'From account')] : []),
-      ...(!noTo ? [choose('to', ['None', ...aliases], 'To account')] : []),
-      input('category', 'Category', { placeholder: expenseCategories.slice(0, 4).join(', '), suggest: v=>!existing && ['Expense','Card purchase'].includes(kind)?data.planning?.rules?.find(x=>x.merchant===(v.title??'').trim().toLowerCase())?.category??suggest(v.title??''):undefined }), input('subcategory', 'Subcategory'), input('payment', 'Payment method'),
-      choose('essential', yesNo, 'Essential'), choose('recurring', ['No', 'Yes'], 'Recurring label only · schedule in Cash plan'), choose('override',['No','Yes'],'Allow a card payment below reserve'), note()]}
-      visible={field => field.key==='override' ? kind==='Card repayment' : !quick || expanded || ['title', 'amount', 'from', 'to', 'category'].includes(field.key)}
-      values={{title:existing?.title??'',notes:existing?.notes??'',payment:existing?.payment??'',subcategory:existing?.subcategory??'', from: existing ? alias(existing.from) : aliases[0] ?? 'None', to: alias(existing?.to??target),
-        day: existing?.day ?? todayKey(data.profile.zone), category: existing?.category ?? 'Miscellaneous',
-        amount: existing ? String(existing.amount / unitScale(data.currency)) : '', essential: existing?.essential === false ? 'No' : 'Yes', recurring: existing?.recurring ? 'Yes' : 'No' }}
-      done={values => save(state => {
-        const tx = txSchema.parse({ ...existing,...values, id: existing?.id ?? uid(), type: kind, amount: amountMinor(values.amount, state.currency),
-          from: noFrom ? '' : byAlias(values.from), to: noTo ? '' : byAlias(values.to), essential: values.essential === 'Yes',
-          recurring: values.recurring === 'Yes', source: existing?.source ?? '', attachment: state.transactions.find(item => item.id === existing?.id)?.attachment });
-        if(existing?.match&&['amount','from','to','type','day'].some(k=>existing[k as keyof Tx]!==tx[k as keyof Tx]))throw new Error('Undo the match before changing the payment.')
-        const gap=validateTransaction(state, tx);
-        if (gap && tx.type==='Card repayment' && values.override!=='Yes') throw new Error('This card payment leaves a shortfall of '+formatMoney(gap,state.currency)+' against reserves and essential payments. Review or explicitly allow it.');
-        return { ...state, transactions: existing ? replace(state.transactions, tx) : [...state.transactions, tx] };
-      })}
-      remove={existing ? () => save(state=>unlink(state,existing.id,true)) : undefined}>
-      {kind === 'Debt repayment' && <Txt variant="small" color={c.sub}>The protected reserve and unpaid essential bills are checked before saving.</Txt>}
-    </Form>
-  </>;
-}
-function TransactionAttachment({ id }: { id: string }) {
-  const name = useStore(state => state.data.transactions.find(row => row.id === id)?.attachment ?? '');
-  const save = useStore(state => state.save);
-  return <AttachmentEditor name={name} photoOnly={false} update={attachment => save(state => ({
-    ...state, transactions: state.transactions.map(row => row.id === id ? { ...row, attachment } : row),
-  }))} />;
-}
-function TypeSelect({ kind, set }: { kind: Tx['type']; set: (kind: Tx['type']) => void }) {
-  const [open, toggle] = useState(false);
-  return <Card>
-    <Row title={kind} body="Transaction type" icon="swap-horizontal-outline" onPress={() => toggle(!open)} />
-    {open && transactionTypes.map(type => <Button key={type} label={type} mode={kind === type ? 'gold' : 'secondary'} onPress={() => { set(type); toggle(false); }} />)}
-  </Card>;
-}
-function AccountEditor({ accountId }: { accountId?: string }) {
-  const data = useData('accounts', 'currency');
-  const save = useStore(state => state.save);
-  const existing = data.accounts.find(row => row.id === accountId);
-  return <Form fields={[input('name', 'Account name'), choose('type', ['Bank', 'Cash', 'Credit card', 'Loan', 'Investment', 'EPF', 'Savings', 'Emergency fund', 'Business', 'Other asset', 'Other liability'], 'Account type'),
-    num('opening', 'Opening balance · negative for debt'), choose('provisional', ['Yes', 'No'], 'Provisional balance'), note()]}
-    values={existing ? { ...existing, opening: String(existing.opening / unitScale(data.currency)), provisional: existing.provisional ? 'Yes' : 'No' } : { opening: '0' }}
-    done={values => save(state => ({ ...state, accounts: replace(state.accounts, accountSchema.parse({
-      ...values, id: existing?.id ?? uid(), opening: amountMinor(values.opening, state.currency), provisional: values.provisional === 'Yes',
-    })) }))}
-    remove={existing ? () => save(state => {
-      if (state.transactions.some(row => row.from === existing.id || row.to === existing.id)) throw new Error('This account has ledger history. Delete or move its transactions first.');
-      return { ...state, accounts: state.accounts.filter(row => row.id !== existing.id) };
-    }) : undefined} />;
-}
-function GoalEditor({ existing }: { existing?: Goal }) {
+function GoalEditor({ existing,finance }: { existing?: Goal;finance?:boolean }) {
   const data = useData('profile', 'currency');
   const save = useStore(state => state.save);
   const today = todayKey(data.profile.zone);
   const convert = (value?: number) => value === undefined ? '' : String(value / (existing?.unit === 'money' ? unitScale(data.currency) : 1));
+  const entry=finance?moneyInput:num;
   return <Form fields={[input('title', 'Goal title'), selectPillar, input('unit', 'Unit · money, tasks, minutes, hours or custom'),
-    num('target', 'Target amount'), num('current', 'Current amount'), num('monthly', 'Monthly contribution'), dateInput('date', 'Target date'), note()]}
-    values={{ ...existing, target: convert(existing?.target), current: convert(existing?.current), monthly: convert(existing?.monthly), date: existing?.date ?? today }}
+    entry('target', 'Target amount'), entry('current', 'Current amount'), entry('monthly', 'Monthly contribution'), dateInput('date', 'Target date'), {...note(),extra:finance}]}
+    visible={f=>!finance || !['unit','pillar'].includes(f.key)}
+    values={{ ...(finance?{pillar:'finance',unit:'money'}:{}), ...existing, target: convert(existing?.target), current: convert(existing?.current) || '0', monthly: convert(existing?.monthly)||'0', date: existing?.date ?? today }}
     done={values => save(state => {
       const parse = (value: string) => values.unit === 'money' ? amountMinor(value || '0', state.currency) : Number(value);
       const row = goalSchema.parse({ ...values, id: existing?.id ?? uid(), programme: existing?.programme ?? state.active,
@@ -280,17 +214,24 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
     if (typeof item === 'string') return recordInput(key, item, /notes|evidence|details|lessons|impact|entry|content|milestones/i.test(item));
     return item.options ? choose(key, ['Unspecified', ...item.options], item.name) : num(key, item.name);
   });
-  return <Form fields={[input('title', 'Title'), dateInput(), ...fields.map(f=>kind==='bills'&&f.key==='f0'?{...f,label:'Bill amount ('+data.currency+')'}:f),...(kind==='bills'?[num('paid','Already paid ('+data.currency+')')]:[]), ...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
+  const bill=kind==='bills';
+  const inputs=bill?[input('title','Bill name',{placeholder:'e.g. Electricity'}),moneyInput('f0','Bill amount'),dateInput('day','Due date'),choose('f1',['Unpaid','Paid'],'Payment status'),
+    {...moneyInput('paid','Already paid'),extra:true}, {...choose('f2',yesNo,'Essential'),extra:true}, {...choose('f3',['Provisional','Verified'],'Amount confirmed'),extra:true},{...note('f4'),extra:true}]
+    :[input('title','Title'),dateInput(),...fields.map(f=>kind==='investments'&&f.key==='f1'?moneyInput(f.key,'Monthly contribution'):f)];
+  return <Form fields={[...inputs,...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
     visible={(field,v) => field.key === 'invoice' ? v.f0 === 'Revenue' : !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
     values={{ invoice: choices[invoices.findIndex(r => r.id === existing?.parent)], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
       ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])),
-    ...(kind==='bills' ? {paid:String(Number(existing?.fields['Paid (minor units)']||0)/unitScale(data.currency)),f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes'}:{}) }}
+    ...(kind==='bills' ? {paid:String(Number(existing?.fields['Paid (minor units)']||0)/unitScale(data.currency)),f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes',f3:existing?.fields.Verification||'Verified'}:{}) }}
     done={values => save(state => {
       const raw = Object.fromEntries(fields.map(field => [field.label!, values[field.key] === 'Unspecified' ? '' : values[field.key]]));
       if(kind==='bills'){
       const amount=amountMinor(values.f0,state.currency)
+      if(!values.title.trim() || amount<=0)throw Error('Enter a bill name and an amount above zero.');
+      if(!validDay(values.day))throw Error('Choose a valid due date.');
       raw['Amount (minor units)']=String(amount)
       raw['Paid (minor units)']=String(amountMinor(values.paid||'0',state.currency))
+      if(+raw['Paid (minor units)']<0||+raw['Paid (minor units)']>amount)throw Error('Already paid must be between zero and the bill amount.');
       if(+raw['Paid (minor units)']===amount)raw.State='Paid'
       if(raw.State!=='Paid'&&duplicateCommitment(state,values.title,values.day,amount,existing?.id??''))throw new Error('This payment is already scheduled.')
       }
@@ -327,7 +268,7 @@ function QuickAdd() {
     { title: 'Expense', icon: 'arrow-up-outline', callback: actions.expense },
     { title: 'Study session', icon: 'book-outline', callback: actions.study },
     { title: 'Workout', icon: 'barbell-outline', callback: () => show('Log workout', <RecordEditor kind="workoutSessions" quick />) },
-    { title: 'Income', icon: 'arrow-down-outline', callback: () => show('Log income', <TransactionEditor initialType="Income" quick />) },
+    { title: 'Income', icon: 'arrow-down-outline', callback: () => show('Log income', <TransactionEditor initialType="Income" />) },
     { title: 'Task', icon: 'calendar-outline', callback: () => actions.task(day) },
     { title: 'Meal', icon: 'nutrition-outline', callback: () => actions.record('meals') },
     { title: 'Business activity', icon: 'rocket-outline', callback: () => actions.record('experiments') },

@@ -1055,28 +1055,31 @@ export function cashFlow(state: Pick<State, 'transactions'>, start: string, end:
   };
 }
 
+const liquidTypes = ['Bank', 'Cash', 'Savings', 'Emergency fund', 'Business', 'Other asset'];
+const investmentTypes = ['Investment', 'EPF'];
+export function accountOptions(kind: Tx['type'], refund=false): { from: string[]; to: string[] } {
+  switch (kind) {
+    case 'Expense': return {from:liquidTypes,to:[]};
+    case 'Income': return {from:[],to:refund?[...liquidTypes,'Credit card']:liquidTypes};
+    case 'Transfer': return {from:liquidTypes,to:liquidTypes};
+    case 'Card purchase': return {from:['Credit card'],to:[]};
+    case 'Card repayment': return {from:liquidTypes,to:['Credit card']};
+    case 'Debt repayment': return {from:liquidTypes,to:['Loan','Other liability']};
+    case 'Loan interest': return {from:[...liquidTypes,'Loan'],to:[]};
+    case 'Investment contribution': return {from:liquidTypes,to:investmentTypes};
+    case 'Value gain': return {from:[],to:investmentTypes};
+    case 'Value loss': return {from:investmentTypes,to:[]};
+  }
+}
 function assertTransactionAccounts(accounts: State['accounts'] | Map<string, Account>, tx: Tx) {
-  const lookup = (id: string) =>
-    accounts instanceof Map ? accounts.get(id) : accounts.find((account) => account.id === id);
-  const from = lookup(tx.from);
-  const to = lookup(tx.to);
-  const funding = ['Bank', 'Cash', 'Savings', 'Emergency fund', 'Business', 'Other asset'];
-  const investment = ['Investment', 'EPF'];
-  const liquid = (account?: Account) => !!account && funding.includes(account.type);
-  const invest = (account?: Account) => !!account && investment.includes(account.type);
-  const legal = {
-    Expense: liquid(from) && !tx.to,
-    Income: (liquid(to) || (!!tx.refundOf && to?.type === 'Credit card')) && !tx.from,
-    Transfer: liquid(from) && liquid(to) && from?.id !== to?.id,
-    'Card purchase': from?.type === 'Credit card' && !tx.to,
-    'Card repayment': liquid(from) && to?.type === 'Credit card',
-    'Debt repayment': liquid(from) && (to?.type === 'Loan' || to?.type === 'Other liability'),
-    'Loan interest': (liquid(from) || from?.type === 'Loan') && !tx.to,
-    'Investment contribution': liquid(from) && invest(to),
-    'Value gain': invest(to) && !tx.from,
-    'Value loss': invest(from) && !tx.to,
-  }[tx.type];
-  if (!legal) throw new Error('Choose valid accounts for this transaction type.');
+  const options=accountOptions(tx.type,!!tx.refundOf);
+  const fits=(id:string, types:string[])=>{
+    if(!types.length)return !id;
+    const a=accounts instanceof Map?accounts.get(id):accounts.find(row=>row.id===id);
+    return a && types.includes(a.type);
+  };
+  if(tx.from===tx.to || !fits(tx.from,options.from) || !fits(tx.to,options.to))
+    throw new Error('Choose valid accounts for this transaction type.');
 }
 function assertRepayment(tx: Tx, before: Record<string, number>) {
   if (tx.amount > -(before[tx.to] ?? 0)) throw new Error('Repayment exceeds the outstanding balance on that date.');
