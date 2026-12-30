@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, NativeModules, Platform } from 'react-native';
 import { expo } from '../app.json';
 import { useDialog } from './forms';
-import { Button, Row, Txt, useTheme } from './ui';
+import { Button, Card, Icon, Row, Txt, useTheme } from './ui';
 import { checkUpdate, watchUpdates, downloads, type Release } from './updates';
 
 const updater = Platform.OS === 'android' && NativeModules.WealthUpdater;
@@ -114,10 +114,15 @@ function Updates({ available }: { available?: Release }) {
   }
   return (
     <>
-      <Txt variant="small" color={c.sub}>
-        Current version · {version}
-      </Txt>
-      <Txt variant="heading">{status}</Txt>
+      <Card style={{ alignItems: 'center' }}>
+        <Icon name="cloud-download-outline" color={c.gold} size={32} />
+        <Txt variant="small" color={c.sub}>
+          Current version · {version}
+        </Txt>
+        <Txt variant="heading" style={{ textAlign: 'center' }}>
+          {status}
+        </Txt>
+      </Card>
       {release && (
         <>
           <Txt>

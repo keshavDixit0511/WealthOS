@@ -6,14 +6,15 @@ import {Routines} from '../src/routines'
 import { Page } from '../src/history';
 import { useLocalSearchParams } from 'expo-router';
 import { useRef,useState } from 'react';
-import { Calendar, Switch, symbols } from '../src/dashboard';
+import { Switcher as Switch } from '../src/daily/shared';
+import { Calendar, symbols } from '../src/dashboard';
 import { Pressable, View } from 'react-native';
 import { useActions, checkInKinds } from '../src/actions';
 import { addDays, diffDays, labelDate, officialDay, pillars, scorePeriod, statuses, actionableTask, linkedActivities, loggedMinutes, planOccurrences, taskStatus, todayKey, validDay, weekday, type Task, type TaskOccurrence } from '../src/domain';
 import { choose,input, Form, useDialog } from '../src/forms';
 import { useData, useStore } from '../src/store';
 import { GoalCard } from '../src/finance';
-import { usePlanner } from '../src/planner';
+import { displayTime, usePlanner } from '../src/planner';
 import { Badge, Button, Card, Empty, Field, Icon, IconButton, Row, Screen, Section, Segments, Txt, styles, useTheme } from '../src/ui';
 
 export default function Plan() {
@@ -31,7 +32,7 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
   const actions = useActions();
   const planner = usePlanner();
   const { show } = useDialog();
-  const { c, dark } = useTheme();
+  const { c } = useTheme();
   const isWeek = period === 'Week';
   const weekStart = addDays(day, -((weekday(day) + 6) % 7));
   const dates = isWeek ? Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)) : [day];
@@ -56,7 +57,7 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
   if (advanced) return <AdvancedPlan initialDay={day} close={() => setAdvanced(false)} />;
   const monthStart = day.slice(0,7)+'-01';
   const shift = (delta:number) => setDay(period==='Month' ? addDays(monthStart,delta>0?32:-1).slice(0,7)+'-01' : addDays(day,delta*7));
-  return <Screen title="My plan">
+  return <Screen title="Planner">
     <View style={[styles.between,{backgroundColor:c.muted,borderRadius:11}]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Previous period" onPress={()=>shift(-1)} style={{padding:12}}><Icon name="chevron-back"/></Pressable>
       <Pressable accessibilityRole="button" onPress={()=>setPeriod(period==='Month'?'Day':'Month')}><Txt>{labelDate(day,{month:'long',year:'numeric'})} <Icon name="chevron-down" size={16}/></Txt></Pressable>
@@ -73,18 +74,13 @@ function DailyPlan({ requestedDay }: { requestedDay?: string }) {
         const status=taskStatus(data,task,original);
         const activity=loggedMinutes(linkedActivities(data,task.id,original));
         const index=status==='Completed'?0:task.pillar==='finance'?3:task.pillar==='discipline'?4:task.pillar==='fitness'?2:1;
-        const color=['#54A24C','#98B651','#DFAC36','#5BA6CD','#A787CF'][index];
-        const backgroundColor=(dark?['#223426','#303522','#382F1C','#20313A','#30293A']:['#E7EED7','#EEEEDB','#FCF0CF','#DFEDF2','#EFE6F6'])[index];
+        const color=[c.gold,c.info,c.amber,c.teal,c.purple][index];
         return <View key={task.id+original} onTouchStart={e=>{swipe.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}} onTouchEnd={e=>{
  const dx=e.nativeEvent.pageX-swipe.current.x
  if(Math.abs(dx)>80&&Math.abs(e.nativeEvent.pageY-swipe.current.y)<35){if(dx>0)planner.log(row);else openTask(row)}
  }} style={{flexDirection:'row',alignItems:'center',gap:10}}>
-          <Txt style={{width:54,textAlign:'right'}}>{task.time||'Any'}</Txt>
-          <View style={{alignSelf:'stretch',justifyContent:'center',alignItems:'center',width:16}}>
-            <View style={{position:'absolute',width:2,top:0,bottom:0,backgroundColor:c.line}}/>
-            <View style={{width:15,height:15,borderRadius:8,backgroundColor:color}}/>
-          </View>
-          <View style={{flex:1,backgroundColor,borderRadius:13,marginVertical:11,minHeight:70,justifyContent:'center',paddingHorizontal:10}}>
+          <Txt variant="small" color={c.sub} style={{width:65,textAlign:'right'}}>{task.time?displayTime(task.time):'Any time'}</Txt>
+          <View style={{flex:1,backgroundColor:c.panel,borderLeftWidth:4,borderLeftColor:color,borderRadius:14,marginVertical:6,minHeight:64,justifyContent:'center',paddingHorizontal:11}}>
             <Row title={task.title} icon={/lunch|dinner|breakfast/i.test(task.title)?'restaurant-outline':symbols[task.pillar]} body={(task.fixed?'Fixed · ':'')+(task.deadline?(task.deadline<today?'Overdue':'Due '+task.deadline)+' · ':'')+(activity?activity+' min logged · '+status:status==='Completed'?'Completed ✓':[plannedMinutes(task)?plannedMinutes(task)+' min':'',status==='Planned'?'':status].filter(Boolean).join(' · '))}
               onPress={()=>openTask(row)} end={<View/>}/>
           </View>

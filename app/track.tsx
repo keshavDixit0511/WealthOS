@@ -16,7 +16,7 @@ import { importFile } from '../src/files';
 import { parseCsv } from '../src/transfer';
 import { Form, input, useDialog, Run } from '../src/forms';
 import { useData, useStore } from '../src/store';
-import { Badge, Button, Card, Empty, Field, Icon, Row, Screen, Section, Segments, Trend, Txt, styles, useTheme, type IconName } from '../src/ui';
+import { Badge, Button, Card, Empty, Field, Icon, Progress, Row, Screen, Section, Segments, Trend, Txt, styles, useTheme, type IconName } from '../src/ui';
 
 export default function Track() {
   const params = useLocalSearchParams<{ pillar?: Pillar }>();
@@ -105,6 +105,20 @@ function RecordList({ module, close, heading }: { module: ModuleKey; close: () =
       if (module==='skills') return <Row title={row.title} onPress={()=>pillarDetail(row)}
         end={<Txt>{row.fields.Baseline || '—'} / {row.fields.Current || '—'} / {row.fields.Target || '—'}</Txt>}/>;
       const remaining = due?.get(row.id);
+      if (remaining !== undefined && !data.prefs?.privacy && Number(row.fields.Amount)>0) {
+        const total=amountMinor(row.fields.Amount.trim(),data.currency);
+        const money=(amount:number)=>formatMoney(amount,data.currency);
+        return <Row title={row.title} icon="receipt-outline" body={remaining?money(remaining)+' due':'Paid'} onPress={()=>show('Invoice details',<>
+          <Section title={row.title}/>
+          <Card><Txt variant="label" color={c.sub}>STILL OWED</Txt><Txt variant="metric">{money(remaining)}</Txt>
+            <Progress value={(total-remaining)/total}/>
+            <Txt>{money(total-remaining)} paid of {money(total)}</Txt>
+          </Card>
+          {data.records.filter(r=>r.kind==='businessMoney'&&r.parent===row.id).map(r=><Row key={r.id} title={r.title} body={r.day+' · '+(r.fields.Verification||'Unverified')} end={<Txt>{money(amountMinor(r.fields.Amount,data.currency))}</Txt>} onPress={()=>pillarDetail(r)}/>)}
+          {remaining>0&&<Button label="Record payment" icon="add" onPress={()=>actions.record('businessMoney',undefined,{Type:'Revenue',invoiceId:row.id,Customer:row.fields.Customer,title:row.title})}/>}
+          <Button label="Edit invoice" mode="secondary" onPress={()=>pillarDetail(row)}/>
+        </>)}/>;
+      }
       if (remaining !== undefined) return <Row title={row.title} body={!Number(row.fields.Amount) ? 'Invoice · Amount missing' : remaining ? 'Invoice · '+(data.prefs?.privacy ? '••••' : formatMoney(remaining,data.currency))+' due' : 'Invoice · Paid'} onPress={() => pillarDetail(row)} />;
       const primary = row.fields.Status || row.fields.Stage || row.fields.Topic || row.fields['Muscle group'] || row.fields.State || row.day;
       const score = module === 'opportunities' ? weighted(opportunityFactors.map(factor => row.fields[factor]), data.businessPlan.weights) :

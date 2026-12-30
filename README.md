@@ -10,7 +10,10 @@ WealthOS is an Android-first planner for career, finance, fitness, business and 
 
 [Download the signed Android preview](https://github.com/keshavDixit0511/WealthOS/tree/android-downloads). Keep the existing preview installed. From v2.3.2, use **More → Check for updates**. From v2.3.3, Today also offers an update automatically when it finds a newer version. Android may ask you to allow installs from WealthOS. Confirm the update in the system installer. Checks send no personal records to GitHub.
 
-## Start with one thing in v2.5
+## Start with one thing in v2.6
+
+- **More → Appearance** lets you follow the device theme or choose Light, Dark or OLED. Choose an accent colour, spacing, larger text and reduced motion, then tap **Save appearance**.
+- **Add → Task** offers separate date and time pickers, keyboard entry, repeat and priority settings. Tap a day on the week strip to review its entries. Expand **Completed** to see finished tasks.
 
 - Tap **Add** from any main screen to save a task, habit, activity, expense or study session. A new install starts empty and follows the device theme and time zone.
 - **Today** shows your progress and next timed action. Pick up to four shortcuts or leave the defaults. Tap a task to finish, hold to edit or swipe left to reschedule.

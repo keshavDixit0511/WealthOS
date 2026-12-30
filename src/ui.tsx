@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useContext, useRef, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
@@ -12,23 +12,45 @@ import * as Haptics from 'expo-haptics';
 import { useStore } from './store';
 
 const palettes = {
-  dark: { bg: '#0D1B17', panel: '#182D26', muted: '#213B32', line: '#365046', text: '#F5F8F2', sub: '#CDD8D1', info: '#A6D5FF', amber: '#FFD184', gold: '#B8ECA5', tint: '#2B4B38', ink: '#11261B', good: '#B6ED91', bad: '#FFACA6', hero: '#243E33', warm: '#40311E', warmText: '#F6DFB1' },
-  light: { bg: '#FAF9F4', panel: '#FFFFFF', muted: '#EDF0E9', line: '#D7E3DB', text: '#102F2A', sub: '#405E55', info: '#195F9F', amber: '#864B00', gold: '#055344', tint: '#E1F1E5', ink: '#FFFFFF', good: '#207543', bad: '#A41F1D', hero: '#EDF0E9', warm: '#F6DFB1', warmText: '#6A400A' },
+ dark:{bg:'#101616',panel:'#1B2323',text:'#F2F7F5',sub:'#B0BEBB',line:'#2C3837',muted:'#263130',gold:'#82E7BE',ink:'#0D2B25',info:'#9ABFFF',purple:'#C1AAFF',amber:'#FFB176',bad:'#FF97A6',teal:'#7DDCEA',good:'#82E7BE',hero:'#123831',warm:'#40311E',warmText:'#F6DFB1',tint:'#294339'},
+ light:{bg:'#F4F6F4',panel:'#FFFFFF',text:'#192B29',sub:'#586C68',line:'#E1E7E4',muted:'#E9EEEC',gold:'#066C54',ink:'#FFFFFF',info:'#245CBB',purple:'#7152BA',amber:'#A74A16',bad:'#B43346',teal:'#057384',good:'#066C54',hero:'#EAF3EF',warm:'#FFECD6',warmText:'#773D09',tint:'#E6F0EE'}
 };
+export const accentColours={Emerald:['#066C54','#82E7BE'],Blue:['#235AC1','#98BCFF'],Purple:['#7152BA','#C1AAFF'],Orange:['#A74A16','#FFB176'],Monochrome:['#192B29','#F2F7F5']};
+type Accent=keyof typeof accentColours;
+const themes=new Map<string,typeof palettes.light>();
+function palette(dark:boolean,oled:boolean,accent:Accent){
+ const key=(oled?'oled':dark?'dark':'light')+accent;
+ const existing=themes.get(key);
+ if(existing)return existing;
+ const base=dark?palettes.dark:palettes.light;
+ const gold=accentColours[accent][dark?1:0],panel=oled?'#101313':base.panel;
+ const tint='#'+[1,3,5].map(i=>{
+ const a=parseInt(gold.slice(i,i+2),16),p=parseInt(panel.slice(i,i+2),16);
+ return Math.round(p+(a-p)*(dark?.14:.1)).toString(16).padStart(2,'0')
+ }).join('');
+ const result={...base,...(oled?{bg:'#000000',line:'#2B3130',muted:'#191E1E'}:{}),panel,gold,tint};
+ themes.set(key,result);
+ return result;
+}
 export type Palette = typeof palettes.dark;
-export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_600SemiBold', bold: 'Manrope_700Bold', heavy: 'Manrope_800ExtraBold', title: 'Fraunces_700Bold' };
+export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_600SemiBold', bold: 'Manrope_700Bold', heavy: 'Manrope_800ExtraBold', title: 'Manrope_800ExtraBold' };
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export function useTheme() {
-  const theme = useStore(state => state.data.profile.theme);
+  const {theme,accent='Emerald',compact} = useStore(state => state.data.profile);
   const system = useColorScheme();
-  const dark = theme === 'Dark' || (theme === 'System' && system !== 'light');
-  return { c: dark ? palettes.dark : palettes.light, dark };
+  const dark = theme === 'OLED' || theme === 'Dark' || (theme === 'System' && system !== 'light');
+  return { c: palette(dark,theme==='OLED',accent), dark, compact:!!compact, accent };
 }
 export function pulse() {
   if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
 }
+const glyphs:Partial<Record<IconName,ComponentProps<typeof Feather>['name']>>={
+ 'home-outline':'home',home:'home','grid-outline':'grid',grid:'grid','layers-outline':'layers',layers:'layers','time-outline':'clock',time:'clock',add:'plus','add-outline':'plus','notifications-outline':'bell','calendar-outline':'calendar','calendar-number-outline':'calendar','book-outline':'book-open','wallet-outline':'credit-card','timer-outline':'watch','briefcase-outline':'briefcase','storefront-outline':'shopping-bag','shield-checkmark-outline':'check-circle','stats-chart-outline':'bar-chart-2','settings-outline':'settings','options-outline':'sliders','search-outline':'search','checkmark-circle-outline':'check-circle','repeat-outline':'repeat','play-outline':'play','chevron-forward':'chevron-right','chevron-back':'chevron-left','close':'x','create-outline':'edit-3','checkmark':'check','archive-outline':'archive','trash-outline':'trash-2'
+};
 export function Icon({ name, size = 21, color }: { name: IconName; size?: number; color?: string }) {
   const { c } = useTheme();
+  const glyph=glyphs[name];
+  if(glyph)return <Feather name={glyph} size={size} color={color??c.text} accessible={false}/>;
   return <Ionicons name={name} size={size} color={color ?? c.text} accessible={false} />;
 }
 export function useReduceMotion() {
@@ -46,7 +68,7 @@ export function Motion({ children, delay = 0 }: { children: ReactNode; delay?: n
   const [value] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (reduce) { value.setValue(1); return; }
-    const animation = Animated.timing(value, { toValue: 1, delay, duration: 330, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' });
+    const animation = Animated.timing(value, { toValue: 1, delay, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' });
     animation.start();
     return () => animation.stop();
   }, [value, delay, reduce]);
@@ -62,11 +84,11 @@ export function Txt({ children, variant = 'body', color, style, lines }: {
   return <Text numberOfLines={lines} style={[{ color: color ?? c.text }, font, large && {fontSize:font.fontSize+2,lineHeight:font.lineHeight+3}, style]}>{children}</Text>;
 }
 const text = StyleSheet.create({
-  body: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24 },
-  small: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 20 },
+  body: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21,letterSpacing:-0.22 },
+  small: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18,letterSpacing:-0.1 },
   label: { fontFamily: fonts.heavy, fontSize: 10, letterSpacing: 1.55, lineHeight: 16 },
-  title: { fontFamily: fonts.title, fontSize: 37, letterSpacing: -1.65, lineHeight: 46 },
-  heading: { fontFamily: fonts.title, fontSize: 21, letterSpacing: -0.45, lineHeight: 26 },
+  title: { fontFamily: fonts.title, fontSize: 27, letterSpacing: -1.1, lineHeight: 34 },
+  heading: { fontFamily: fonts.title, fontSize: 18, letterSpacing: -0.48, lineHeight: 24 },
   metric: { fontFamily: fonts.heavy, fontSize: 25, letterSpacing: -1, lineHeight: 31, fontVariant: ['tabular-nums'] },
   display: { fontFamily: fonts.title, fontSize: 48, lineHeight: 54, letterSpacing: -1.7 },
 });
@@ -74,36 +96,37 @@ export function Button({ label, onPress, icon, mode = 'gold', disabled = false }
   label: string; onPress: () => void; icon?: IconName; mode?: 'gold' | 'secondary' | 'danger' | 'text'; disabled?: boolean;
 }) {
   const { c } = useTheme();
-  const color = mode === 'gold' ? c.ink : mode === 'danger' ? c.bad : mode === 'text' ? c.gold : c.text;
+  const color = mode === 'gold' ? c.ink : mode === 'danger' ? c.bad : c.gold;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
     onPress={() => { pulse(); onPress(); }}
     style={({ pressed }) => [styles.button, {
-      backgroundColor: mode === 'gold' ? c.gold : mode === 'secondary' || mode === 'danger' ? c.muted : 'transparent',
-      borderColor: mode === 'secondary' || mode === 'danger' ? c.line : 'transparent',
+      backgroundColor: mode === 'gold' ? c.gold : mode === 'secondary' ? c.tint : mode === 'danger' ? c.bad+'14' : 'transparent',
+      borderColor: 'transparent',
       opacity: disabled ? 0.45 : pressed ? 0.78 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
     }]}>
     {icon && <Icon name={icon} color={color} size={18} />}
-    <Txt variant="small" color={color} style={{ flexShrink:1,textAlign:'center',fontFamily: fonts.heavy }}>{label}</Txt>
+    <Txt variant="small" color={color} style={{ flexShrink:1,textAlign:'center',fontFamily: fonts.heavy,fontSize: mode==='text'?13:15 }}>{label}</Txt>
   </Pressable>;
 }
 export function IconButton({ name, label, onPress, color }: { name: IconName; label: string; onPress: () => void; color?: string }) {
   const { c } = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { pulse(); onPress(); }}
-    style={({ pressed }) => ({ width: 48, height: 48, opacity: pressed ? 0.65 : 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, borderRadius: 14 })}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={() => { pulse(); onPress(); }}
+    style={({ pressed }) => ({ width: 40, height: 40, opacity: pressed ? 0.65 : 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, borderRadius: 20 })}>
     <Icon name={name} color={color ?? c.text} size={18} />
   </Pressable>;
 }
 export function Card({ children, style, onPress, label }: { children: ReactNode; style?: ViewStyle; onPress?: () => void; label?: string }) {
   const { c } = useTheme();
-  const cardStyle = [styles.card, { backgroundColor: c.panel, borderColor: c.line }, style];
+  const compact=useStore(s=>s.data.profile.compact);
+  const cardStyle = [styles.card,{ backgroundColor:c.panel,borderColor:c.line,boxShadow:'0 3px 10px #0b382006'},compact&&{padding:11,gap:6},style];
   return onPress ?
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { pulse(); onPress(); }}
       style={({ pressed }) => [...cardStyle, { opacity: pressed ? 0.77 : 1 }]}>{children}</Pressable> :
     <View style={cardStyle}>{children}</View>;
 }
 export function Hero({ children }: { children: ReactNode }) {
-  const { c, dark } = useTheme();
-  return <LinearGradient colors={dark ? ['#263C31', '#1B2B24', c.panel] : ['#EDF0E9', '#F5F7F1', c.panel]}
+  const { c } = useTheme();
+  return <LinearGradient colors={[c.tint,c.panel]}
     start={{ x: 0.08, y: 0 }} end={{ x: 0.9, y: 1 }}
     style={[styles.card, { padding: 20, borderColor: c.line, overflow: 'hidden', borderRadius: 22 }]}>
     <View pointerEvents="none" style={{ position: 'absolute', height: 282, width: 282, borderRadius: 141, borderWidth: 1, borderColor: c.gold + '22', right: -86, top: -108 }} />
@@ -114,20 +137,20 @@ export function Hero({ children }: { children: ReactNode }) {
 export function Badge({ label, color }: { label: string; color?: string }) {
   const { c } = useTheme();
   const tint = color ?? c.gold;
-  return <View style={{ alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: tint + '1C' }}>
-    <Txt variant="label" color={tint} style={{ letterSpacing: 0.85 }}>{label}</Txt>
+  return <View style={{ alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: tint + '1C' }}>
+    <Txt variant="small" color={tint} style={{ fontFamily:fonts.heavy,fontSize:11.5 }}>{label}</Txt>
   </View>;
 }
 export function Screen({ title, subtitle, action, children, compactTitle }: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode; compactTitle?: boolean }) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
-  const { c } = useTheme();
-  return <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.bg, display: focused ? 'flex' : 'none' }} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top + 14, paddingBottom: 152 }}>
-    <View style={styles.container}>
+  const { c,compact } = useTheme();
+  return <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.bg, display: focused ? 'flex' : 'none' }} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top + 14, paddingBottom: 52 }}>
+    <View style={[styles.container,compact&&{gap:10},width<360&&{paddingHorizontal:13}]}>
       {!!title && <View style={styles.between}>
         <View style={{ flex: 1 }}>
-          <Txt variant="title" style={compactTitle && width < 430 ? { fontSize: 33, lineHeight: 40, letterSpacing: -1.45 } : undefined}>{title}</Txt>
+          <Txt variant="title" style={compactTitle && width < 430 ? { fontSize: 24, lineHeight: 31, letterSpacing: -0.9 } : undefined}>{title}</Txt>
           {!!subtitle && <Txt variant="small" color={c.sub} style={{ marginTop: 3 }}>{subtitle}</Txt>}
         </View>
         {action}
@@ -143,22 +166,29 @@ export function Row({ title, body, icon, color, end, endAction, onPress, onLongP
   title: string; body?: string; icon?: IconName; color?: string; end?: ReactNode; endAction?: ReactNode; onPress?: () => void; onLongPress?:()=>void; hint?:string;
 }) {
   const { c } = useTheme();
+  const compact=useStore(s=>s.data.profile.compact);
+  const row=[styles.row,compact&&{minHeight:48,paddingVertical:4}];
   const content = <>{icon && <View style={[styles.tileIcon, { backgroundColor: (color ?? c.gold) + '1B' }]}><Icon name={icon} size={18} color={color ?? c.gold} /></View>}
     <View style={{ flex: 1 }}><Txt style={{ fontFamily: fonts.bold }}>{title}</Txt>{!!body && <Txt variant="small" color={c.sub}>{body}</Txt>}</View>
     {end ?? (onPress && !endAction && <Icon name="chevron-forward" size={16} color={c.sub} />)}</>;
-  if (!onPress) return <View style={styles.row}>{content}</View>;
+  if (!onPress) return <View style={row}>{content}</View>;
   const item = <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={hint??body} onPress={onPress} onLongPress={onLongPress}
-    style={({ pressed }) => [styles.row, { flex: endAction ? 1 : undefined, opacity: pressed ? 0.64 : 1 }]}>{content}</Pressable>;
+    style={({ pressed }) => [row, { flex: endAction ? 1 : undefined, opacity: pressed ? 0.64 : 1 }]}>{content}</Pressable>;
   return endAction ? <View style={styles.between}>{item}{endAction}</View> : item;
 }
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
-  const { c } = useTheme();
+export function Field({label,style,onFocus,onBlur,...props}: TextInputProps & {label:string}) {
+  const {c}=useTheme();
   const large=useStore(s=>s.data.daily?.layout?.large);
-  return <View style={{ gap: 5 }}>
-    <Txt variant="small" color={c.sub}>{label}</Txt>
-    <TextInput accessibilityLabel={label} placeholderTextColor={c.sub} selectionColor={c.gold}
-      style={[styles.input, { backgroundColor: c.bg, borderColor: c.line, color: c.text, fontSize: large?18:15, minHeight: props.multiline ? 86 : 48 }, props.multiline && { textAlignVertical: 'top' }]} {...props} />
-  </View>;
+  const [active,set]=useState(false);
+  const {fontScale,width}=useWindowDimensions();
+  const above=label.length*(large?8:7)*fontScale>width-110;
+  return <View style={{paddingTop:above?0:9}}>
+    {above&&<Txt variant="small" color={c.sub} style={{marginBottom:5}}>{label}</Txt>}
+    <TextInput {...props} accessibilityLabel={props.accessibilityLabel??label} placeholderTextColor={c.sub} selectionColor={c.gold}
+     onFocus={e=>{set(true);onFocus?.(e)}} onBlur={e=>{set(false);onBlur?.(e)}}
+     style={[styles.input,{backgroundColor:c.panel,borderColor:active?c.gold:c.sub+'66',borderWidth:active?1.7:1,color:c.text,fontSize:large?18:15,minHeight:props.multiline?105:55}, props.multiline&&{textAlignVertical:'top'},style]}/>
+    {!above&&<View pointerEvents="none" style={{position:'absolute',top:0,left:11,maxWidth:'91%',paddingHorizontal:5,backgroundColor:c.panel,borderRadius:5}}><Txt lines={1} variant="small" color={active?c.gold:c.sub} style={{fontFamily:fonts.bold,fontSize:large?14:12}}>{label}</Txt></View>}
+  </View>
 }
 export function Segments({ options, value, select }: { options: readonly string[]; value: string; select: (value: string) => void }) {
   const { c } = useTheme();
@@ -188,11 +218,11 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
   const back = useRef<(() => void) | undefined>(undefined);
   return <Modal visible animationType={reduce ? 'none' : 'slide'} transparent onRequestClose={() => (back.current ?? close)()}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center' }}>
-      <Pressable accessibilityLabel="Dismiss dialog" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000A5' }]} onPress={close} />
+      <Pressable accessibilityLabel="Dismiss dialog" style={[StyleSheet.absoluteFill, { backgroundColor:'#04171576' }]} onPress={close} />
       <View accessibilityViewIsModal style={{ backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, width: '100%', maxWidth: 620,
-        borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: '91%', paddingHorizontal: 18, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 14) }}>
+        borderTopLeftRadius: 29, borderTopRightRadius: 29, maxHeight: '91%', paddingHorizontal: 18, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 14) }}>
         <View style={{ height: 4, width: 36, borderRadius: 3, alignSelf: 'center', marginBottom: 10, backgroundColor: c.line }} />
-        <View style={[styles.between, { marginBottom: 12 }]}><Txt variant="heading" style={{ flex: 1 }}>{title}</Txt><IconButton name="close" label="Close dialog" onPress={close} /></View>
+        <View style={[styles.between, { marginBottom: 12 }]}><Txt variant="heading" style={{ flex: 1,fontSize:22,lineHeight:29 }}>{title}</Txt><IconButton name="close" label="Close dialog" onPress={close} /></View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 13, paddingBottom: 12 }}><SheetBack.Provider value={back}>{children}</SheetBack.Provider></ScrollView>
       </View>
     </KeyboardAvoidingView>
@@ -203,19 +233,19 @@ export function Empty({ icon = 'file-tray-outline', title, body }: { icon?: Icon
   return <Card style={{ alignItems: 'center', paddingVertical: 22 }}><Icon name={icon} color={c.gold} /><Txt variant="heading">{title}</Txt>
     <Txt variant="small" color={c.sub} style={{ textAlign: 'center' }}>{body}</Txt></Card>;
 }
-export function Progress({ value, color, height = 5 }: { value: number; color?: string; height?: number }) {
+export function Progress({ value, color, track, height = 7 }: {track?:string; value: number; color?: string; height?: number }) {
   const { c } = useTheme();
   const reduce = useReduceMotion();
   const [animated] = useState(() => new Animated.Value(Math.max(0, Math.min(1, value))));
   useEffect(() => {
     const target = Math.max(0, Math.min(1, value));
     if (reduce || Platform.OS === 'web') { animated.setValue(target); return; }
-    const animation = Animated.timing(animated, { toValue: target, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    const animation = Animated.timing(animated, { toValue: target, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false });
     animation.start();
     return () => animation.stop();
   }, [animated, value, reduce]);
   return <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.max(0, Math.min(100, Math.round(value * 100))) }}
-    style={{ height, backgroundColor: c.line, borderRadius: height, overflow: 'hidden' }}>
+    style={{ height, backgroundColor: track??c.line, borderRadius: height, overflow: 'hidden' }}>
     <Animated.View style={{ height, width: animated.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: color ?? c.gold, borderRadius: height }} />
   </View>;
 }
@@ -266,14 +296,14 @@ export function Trend({ values, label, color }: { values: number[]; label: strin
 }
 export function useWide() { return useWindowDimensions().width >= 800; }
 export const styles = StyleSheet.create({
-  container: { width: '100%', maxWidth: 680, paddingHorizontal: 15, gap: 14 },
-  card: { padding: 14, borderRadius: 18, borderWidth: 1, gap: 10 },
+  container: { width: '100%', maxWidth: 680, paddingHorizontal: 18, gap: 14 },
+  card: { padding: 15, borderRadius: 20, borderWidth: 1, gap: 10 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 49, gap: 11, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: 11, paddingVertical: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  tileIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  button: { flexDirection: 'row', borderWidth: 1, paddingHorizontal: 13, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 11 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontFamily: fonts.medium, fontSize: 15 },
+  tileIcon: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  button: { flexDirection: 'row', borderWidth: 1, paddingHorizontal: 13, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 15 },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9, fontFamily: fonts.medium, fontSize: 15 },
   stack: { gap: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 });

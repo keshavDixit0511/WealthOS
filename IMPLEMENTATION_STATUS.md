@@ -14,6 +14,13 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.6 Visual refresh
+
+- Today uses a programme-local week strip, light and dark landscapes, time groups and a collapsible completed list. Manual sorting takes precedence over time groups. Plans use the existing weekly targets for each active action.
+- Add includes independent date and time pickers with typed entry, task priority and repeat choices. More is a persistent destination with search, shortcuts and Appearance. System, Light, Dark and OLED use five accent options, two spacing options, larger text and reduced motion. The extra profile fields are optional for older backups.
+- Finance highlights safe spending and keeps the net worth history available. The trackers show study targets, focus time, fitness activity, career goals, habits and business totals. Fitness rings count days with workouts, meal logs and any fitness records over the last seven days. Business shows verified revenue less recorded expenses. Invoice details link new payments to their invoice.
+- Android preview 2.6.0 uses version code 20. A physical upgrade, screen reader, notification delivery and widget checks still require a connected test phone.
+
 ## v2.5 Everyday use
 
 - Today, Plans, Add, History and More stay available at the bottom. New users can start immediately or choose shortcuts. Today includes next actions, expandable progress, task gestures and undo. More groups favourites, recently used tools in the current session and other tools with local search.

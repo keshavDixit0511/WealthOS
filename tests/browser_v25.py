@@ -37,6 +37,7 @@ def run(browser, theme, width, height):
         see('Start with one task')
         shot('welcome')
         click('Choose what to track')
+        click('Focus')
         click('Study now')
         click('Save shortcuts')
         see('Study now')
@@ -122,7 +123,9 @@ def run(browser, theme, width, height):
         see('Practise guitar')
         click('Notification centre')
         see('Practise guitar')
-        expect(page.get_by_text('25 Jan 2027 · 7:15 PM', exact=True).first).to_be_visible()
+        first = page.get_by_role('button', name='Practise guitar', exact=True).first
+        expect(first).to_contain_text('7:15 PM')
+        assert page.get_by_text('Today', exact=True).last.bounding_box()['y'] < first.bounding_box()['y'] < page.get_by_text('Tomorrow', exact=True).last.bounding_box()['y']
         assert not errors, errors
         print(theme, width, 'passed', flush=True)
     except Exception:

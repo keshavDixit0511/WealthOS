@@ -3,7 +3,7 @@ import {Pressable, View } from 'react-native'
 import {plannedMinutes} from '../src/domain'
 import {learningEntries, minutes as duration, solvedCount} from '../src/learning'
 import {Weekly} from '../src/weekly'
-import { Switch } from '../src/dashboard';
+import { Switcher as Switch } from '../src/daily/shared';
 import { LinearGradient } from 'expo-linear-gradient';
 import { worthHistory } from '../src/analytics';
 import { useMemo, useState } from 'react';
@@ -37,7 +37,7 @@ export default function Insights() {
   return <Screen title="Insights">
     <Overview today={day}/>
     <Card><Row title="Productivity" body="Focus, time, habits and weekly review" icon="stats-chart-outline" onPress={()=>dialog.show("Productivity",<Weekly today={day}/> )}/></Card>
-    <Card style={{ backgroundColor: c.muted }}>
+    <Card style={{ backgroundColor: c.panel }}>
       <Section title="Study time" />
       <Txt variant="small" color={c.sub}>This week · {thisWeek.reduce((sum, row) => sum + (row.minutes ?? 0), 0)} min logged</Txt>
       <View style={{ flexDirection: 'row', gap: 4, paddingTop: 5 }}>
@@ -179,7 +179,7 @@ function ProgrammeReports({ close }: { close: () => void }) {
 
 function Overview({today}:{today:string}) {
   const data=useData('active', 'programmes', 'scores', 'tasks', 'records', 'taskLogs');
-  const {c,dark}=useTheme();
+  const {c}=useTheme();
   const router=useRouter(), dialog=useDialog();
   const [range,setRange]=useState('7 days');
   const year=range==='Year';
@@ -225,7 +225,7 @@ function Overview({today}:{today:string}) {
         <View style={{flexDirection:'row',marginLeft:44}}>
           {bars.map(({day,end,label,value},i)=><Pressable key={day} accessibilityRole="button" disabled={day>today} onPress={()=>inspect(day,end)} accessibilityLabel={day+' '+(value===null?'Unreported':value+'%')} style={{flex:1,alignItems:'center',gap:5}}>
             <View style={{height:155,width:'73%',justifyContent:'flex-end'}}>
-              <LinearGradient colors={value===null?[c.line,c.line]:i===bars.length-1?['#F7CA64','#CA912D']:dark?['#BDE599','#617E50']:['#41854C','#064123']}
+              <LinearGradient colors={value===null?[c.line,c.line]:i===bars.length-1?[c.gold,c.gold]:[c.gold+'90',c.gold+'66']}
                 style={{height:value===null?2:Math.max(4,value*1.55),borderTopLeftRadius:4,borderTopRightRadius:4}}/>
             </View><Txt variant="small" style={{fontSize:11}}>{label}</Txt>
           </Pressable>)}

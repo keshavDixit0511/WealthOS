@@ -89,12 +89,13 @@ export function Dates({ value, monthOnly, pick }: Choice & { monthOnly: boolean 
       {monthOnly ? <Button label="This month" onPress={() => pick(today.slice(0, 7))} /> : <>
         <Button label="Today" onPress={() => pick(today)} />
         <Button mode="secondary" label="Tomorrow" onPress={() => pick(addDays(today, 1))} />
+        <Button mode="secondary" label="In a week" onPress={() => pick(addDays(today, 7))} />
       </>}
     </View>
   </>;
 }
 
-function Clock({ value, pick }: Choice) {
+export function Clock({ value, pick }: Choice) {
   const now = () => localClock(useStore.getState().data.profile.zone);
   const valid = timeSchema.safeParse(value).success;
   const [hour, change] = useState(() => (valid ? value : now()).slice(0, 2));

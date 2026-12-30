@@ -1,22 +1,83 @@
 import { useState } from 'react';
-import { NativeModules, PermissionsAndroid, Platform, Switch, View } from 'react-native';
-import { currencies, timeSchema, validDay, type Currency } from '../domain';
+import { NativeModules, PermissionsAndroid, Platform, Pressable, Switch, View } from 'react-native';
+import { currencies, timeSchema, validDay, type Task, type Currency } from '../domain';
 import { useActions } from '../actions';
 import { useDialog } from '../forms';
 import { requestReminderPermission } from '../notify';
 import { AmountField, CategoryField, Selection } from '../finance-fields';
-import { PickerField } from '../pickers';
+import { Clock, Dates, PickerField } from '../pickers';
 import { displayTime } from '../planner';
 import { draft, localClock } from '../productivity';
 import { inQuietHours } from '../reminder-plan';
 import { hasMoney } from '../safety';
 import { useStore } from '../store';
-import { Button, Card, Field, Txt, styles, useSheetBack } from '../ui';
+import { Button, Card, Field, Icon, Txt, useTheme, Sheet, styles, useSheetBack } from '../ui';
 import { Frequency } from './builder';
 import { done, entries, newAction, newPlan, schedule, suggestion, updatePlan } from './plans';
 import { activity, spend } from './quick';
 import { Choice, dateText, Footer, Hint, Switcher, useSubmit, useToday } from './shared';
 
+function DateTime({ date, time, pick }: { date: string; time?: string; pick: (date: string, time: string) => void }) {
+  const { c } = useTheme();
+  const today = useToday();
+  const [which, open] = useState<'Date' | 'Time'>();
+  const [input, type] = useState('');
+  const calendar = which === 'Date';
+  const apply = (v: string) => {
+    pick(calendar ? v : date, calendar ? (time ?? '') : v);
+    open(undefined);
+  };
+  return (
+    <View style={styles.wrap}>
+      {(['Date', 'Time'] as const).map((label) => {
+        const day = label === 'Date';
+        if (!day && time === undefined) return null;
+        return (
+          <Pressable
+            key={label}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            onPress={() => {
+              type(day ? date : (time ?? ''));
+              open(label);
+            }}
+            style={{
+              flexGrow: 1,
+              flexBasis: 125,
+              borderWidth: 1,
+              borderColor: c.sub + '66',
+              borderRadius: 14,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}
+          >
+            <Txt variant="small" color={c.sub}>
+              {label}
+            </Txt>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Icon name={day ? 'calendar-outline' : 'time-outline'} color={c.gold} size={16} />
+              <Txt style={{ flexShrink: 1 }}>
+                {day ? (date === today ? 'Today' : dateText(date)) : time ? displayTime(time) : 'Any time'}
+              </Txt>
+            </View>
+          </Pressable>
+        );
+      })}
+      {which && (
+        <Sheet title={calendar ? 'Choose date' : 'Start time'} close={() => open(undefined)}>
+          {calendar ? <Dates value={date} monthOnly={false} pick={apply} /> : <Clock value={time ?? ''} pick={apply} />}
+          <Field label={calendar ? 'Date (YYYY-MM-DD)' : 'Time (HH:mm)'} value={input} onChangeText={type} />
+          <Button
+            label={'Apply ' + which.toLowerCase()}
+            disabled={calendar ? !validDay(input) : !timeSchema.safeParse(input).success}
+            onPress={() => apply(input)}
+          />
+          {!calendar && <Button mode="text" label="No time" onPress={() => apply('')} />}
+        </Sheet>
+      )}
+    </View>
+  );
+}
 type Kind = 'Task' | 'Habit' | 'Activity' | 'Expense';
 export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: string) => void }) {
   const today = useToday();
@@ -28,6 +89,8 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
   const [text, type] = useState('');
   const [date, setDate] = useState(today);
   const [clock, setClock] = useState(initial === 'Activity' ? localClock(s.profile.zone, new Date()) : '');
+  const [pattern, setPattern] = useState<Task['repeat']>('Once');
+  const [priority, setPriority] = useState<Task['priority']>('Medium');
   const [alert, remind] = useState<boolean>();
   const [listening, listen] = useState(false);
   async function dictate() {
@@ -58,15 +121,7 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
     (t) => ['Expense', 'Card purchase'].includes(t.type) && accounts.some((a) => a.id === t.from)
   );
   const [account, pay] = useState(last?.from ?? accounts.find((a) => a.type === 'Cash')?.id ?? '');
-  const [savedWhen, remember] = useState({ date, clock, accepted });
-  const back = () => {
-    if (panel === 'When') {
-      setDate(savedWhen.date);
-      setClock(savedWhen.clock);
-      accept(savedWhen.accepted);
-    }
-    show('');
-  };
+  const back = () => show('');
   useSheetBack(panel ? back : undefined);
   const task = kind === 'Task',
     habit = kind === 'Habit',
@@ -110,7 +165,14 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
               reminderPermission: state.reminderPermission || permission,
               tasks: [
                 ...state.tasks,
-                { ...draft(state, day, title), minutes: 0, time, alert: time ? alert : undefined },
+                {
+                  ...draft(state, day, title),
+                  minutes: 0,
+                  time,
+                  priority,
+                  repeat: pattern,
+                  alert: time ? alert : undefined,
+                },
               ],
             };
           if (habit) {
@@ -130,15 +192,6 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
       }
     );
   }
-  if (panel === 'When')
-    return (
-      <>
-        <Txt variant="heading">When</Txt>
-        <PickerField label="Date" kind="date" value={date} onChangeText={setDate} />
-        {!expense && <PickerField label="Time (optional)" kind="time" value={clock} onChangeText={setClock} />}
-        <Footer label="Apply" back={back} disabled={!valid} run={() => show('')} />
-      </>
-    );
   if (panel === 'Repeat')
     return (
       <>
@@ -154,13 +207,6 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
         />
       </>
     );
-  function when() {
-    remember({ date, clock, accepted });
-    setDate(day);
-    setClock(time);
-    accept(true);
-    show('When');
-  }
   const label = expense
     ? 'How much did you spend?'
     : habit
@@ -196,7 +242,8 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
           }}
           key={kind}
           autoFocus
-          label={label}
+          accessibilityLabel={label}
+          label={task ? 'Task name' : habit ? 'Habit name' : 'Activity'}
           value={text}
           maxLength={120}
           placeholder={task ? 'Call Mum' : habit ? 'Stretch' : 'Cycling'}
@@ -313,13 +360,14 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
               <CategoryField value={category} select={setCategory} />
             </>
           )}
-          <Choice
-            title={hint ? 'Edit' : 'When'}
-            icon="calendar-outline"
-            value={
-              (day === today ? 'Today' : validDay(day) ? dateText(day) : day) + (time ? ' · ' + displayTime(time) : '')
-            }
-            open={when}
+          <DateTime
+            date={day}
+            time={expense ? undefined : time}
+            pick={(d, t) => {
+              accept(true);
+              setDate(d);
+              setClock(t);
+            }}
           />
           {task && !!time && (
             <>
@@ -334,6 +382,24 @@ export function Add({ initial = 'Task', notify }: { initial?: Kind; notify: (s: 
               {(alert ?? (s.reminderPermission && s.prefs?.alerts)) && inQuietHours(time, s.quietStart, s.quietEnd) && (
                 <Hint>This time is in quiet hours. The start alert will be silent.</Hint>
               )}
+            </>
+          )}
+          {task && (
+            <>
+              <Selection
+                label="Repeat"
+                icon="repeat-outline"
+                value={pattern}
+                options={['Once', 'Daily', 'Weekdays', 'Weekly', 'Monthly']}
+                select={(v) => setPattern(v as Task['repeat'])}
+              />
+              <Selection
+                label="Priority"
+                icon="flag-outline"
+                value={priority}
+                options={['High', 'Medium', 'Low']}
+                select={(v) => setPriority(v as Task['priority'])}
+              />
             </>
           )}
           {hint && (

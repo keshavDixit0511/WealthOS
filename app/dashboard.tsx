@@ -3,15 +3,16 @@ import {Compass,Coach} from '../src/coach'
 import {homeOrder,HomeExtras} from '../src/organize'
 import {plannedMinutes, actionableTask, addDays, labelDate, linkedActivities, loggedMinutes, planOccurrences, taskStatus, todayKey, diffDays, scoreValue, scoreStreaks, officialDay } from '../src/domain'
 import {Focus,FocusCard} from '../src/focus'
-import { Calendar, Emerald, symbols } from '../src/dashboard';
-import { NotificationsList } from './more';
+import { Landscape } from '../src/daily/visuals';
+import { Calendar, symbols } from '../src/dashboard';
+import { NotificationsList } from '../src/settings';
 import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { useActions } from '../src/actions';
 import { readable, useDialog } from '../src/forms';
 import { displayTime, usePlanner } from '../src/planner';
 import { useData } from '../src/store';
-import { Button, Card, Icon, Ring, Screen, Section, Txt, fonts, styles, useTheme } from '../src/ui';
+import { Button, Card, Icon, Screen, Section, Txt, fonts, styles, useTheme } from '../src/ui';
 
 const priorityOrder = { High: 0, Medium: 1, Low: 2 };
 
@@ -43,8 +44,8 @@ export default function Home() {
   const programme = data.programmes.find(row => row.id === data.active)!;
   const score = data.scores.find(row => row.programme === data.active && row.day === today);
   const percent = score && scoreValue(score).percentage;
-  const name = data.profile.name === 'My programme' ? '' : data.profile.name.split(' ')[0];
-  const greeting = now < '12:00' ? 'Good morning' : now < '17:00' ? 'Good afternoon' : 'Good evening';
+  const index=diffDays(programme.start,today)+1;
+  const length=diffDays(programme.start,programme.end)+1;
   const openPlan = (day: string) => router.navigate({pathname:'/plan',params:{day}});
   const blocks:Record<string,React.ReactNode>={'Coach':<><Coach/>    </>, 'Calendar':<>{visible('Calendar')&&<Calendar day={today} select={openPlan}/>}
     </>, 'Up next':<><Card style={{backgroundColor:c.tint,padding:10,gap:6}}>
@@ -91,22 +92,15 @@ export default function Home() {
 </>};
   return <Screen title="">
     <View style={styles.between}>
-      <View style={[styles.wrap,{alignItems:'center'}]}><Icon name="leaf" color="#D6A337" size={27}/><Txt variant="heading" style={{fontSize:25,lineHeight:34}}>WealthOS</Txt></View>
+      <Txt variant="title" style={{flex:1,fontSize:24}}>Annual dashboard</Txt>
       <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Search WealthOS" onPress={()=>show('Global search',<Compass/>)}><Icon name="search-outline" size={26}/></Pressable>
       <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Reminders" onPress={()=>show('Reminders',<NotificationsList/>)}><Icon name="notifications-outline" size={26}/></Pressable>
     </View>
-    <View><Txt variant="title" style={{fontSize:35,lineHeight:40}}>{greeting}{name ? ',\n'+name : ''}</Txt>
-      <Txt color={c.sub} style={{marginTop:5}}>{labelDate(today,{weekday:'short',day:'numeric',month:'long'})}</Txt></View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Daily score" onPress={()=>actions.score(today)}>
-      <Emerald><View style={styles.between}>
-        <View style={{flex:1,gap:8,borderRightWidth:1,borderColor:'#FFFFFF44'}}>
-          <Txt variant="heading" color="#FFF8E9">Daily score</Txt>
-          <Txt color="#FFF8E9">{officialDay(programme,today)?'Day '+(diffDays(programme.start,today)+1)+' of '+(diffDays(programme.start,programme.end)+1):today<programme.start?'Starts '+labelDate(programme.start):'Programme ended'}</Txt>
-          <Txt variant="small" color="#FFF8E9"><Icon name="flame" color="#FFCB51" size={16}/> {scoreStreaks(data,today).current}-day streak</Txt>
-        </View>
-        <Ring progress={(percent??0)/100} center={percent==null?'—':percent+'%'} label="" size={124} colors={{accent:'#FFCB51',track:'#557541',text:'#FFF8E9',label:'#FFFFFF'}}/>
-      </View></Emerald>
-    </Pressable>
+    <Landscape label={programme.title.toUpperCase()} title={officialDay(programme,today)?'Day '+index+' of '+length:today<programme.start?'Starts '+labelDate(programme.start):'Programme ended'} progress={index/length}/>
+    <Card label="Daily score" onPress={()=>actions.score(today)} style={styles.between}>
+      <View style={{flex:1}}><Txt variant="heading">Daily score</Txt><Txt color={c.sub} variant="small">{labelDate(today)} · {scoreStreaks(data,today).current}-day streak</Txt></View>
+      <Txt variant="metric" color={c.gold}>{percent==null?'—':percent+'%'}</Txt><Icon name="chevron-forward"/>
+    </Card>
     <View style={{flexDirection:'row',gap:8}}>
       {([['Task','add-circle-outline',()=>actions.task(today)],['Study','book-outline',actions.study],['Expense','wallet-outline',actions.expense]] as const).map(([label,icon,action])=>
         <Pressable key={label} accessibilityRole="button" accessibilityLabel={'Quick '+label} onPress={action}

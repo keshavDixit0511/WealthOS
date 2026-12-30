@@ -1,5 +1,4 @@
 import { Add } from '../src/daily/add';
-import { Menu } from '../src/daily/more';
 import { Nudge } from '../src/daily/reminders';
 import { entries, pending } from '../src/daily/plans';
 import { useToday } from '../src/daily/shared';
@@ -10,7 +9,7 @@ import { todayKey, planOccurrences, actionableTask, taskStatus, reminderRoutes }
 import { onReminderOpen, refreshReminders } from '../src/notify';
 import { usePlannerFeedback, usePlanner, PlannerNotice, PlannerProvider } from '../src/planner';
 import { TimerBar } from '../src/focus';
-import { Fraunces_700Bold } from '@expo-google-fonts/fraunces';
+import { Feather } from '@expo/vector-icons';
 import {
   Manrope_400Regular,
   Manrope_600SemiBold,
@@ -33,7 +32,7 @@ import { Button, Card, Icon, Txt, fonts, useTheme, type IconName } from '../src/
 
 void useStore.getState().initialize();
 const tabNames = [
-  { name: 'index', label: 'Today', icon: 'sunny-outline', active: 'sunny' },
+  { name: 'index', label: 'Today', icon: 'home-outline', active: 'home' },
   { name: 'plans', label: 'Plans', icon: 'layers-outline', active: 'layers' },
   { name: 'history', label: 'History', icon: 'time-outline', active: 'time' },
 ] as const;
@@ -59,7 +58,7 @@ function Stage({ children }: { children: ReactNode }) {
 }
 export default function Layout() {
   const [fontsReady, fontError] = useFonts({
-    Fraunces_700Bold,
+    ...Feather.font,
     Manrope_400Regular,
     Manrope_600SemiBold,
     Manrope_700Bold,
@@ -288,15 +287,28 @@ function Workspace() {
         tabBar={({ state }) => (
           <View
             style={{
-              paddingBottom: Math.max(insets.bottom, 7),
-              backgroundColor: c.panel,
-              borderTopColor: c.line,
-              borderTopWidth: 1,
+              paddingBottom: Math.max(insets.bottom, 12),
+              paddingTop: 6,
+              paddingHorizontal: 14,
+              backgroundColor: c.bg,
               alignItems: 'center',
             }}
           >
             <TimerBar />
-            <View style={{ maxWidth: 600, width: '100%', flexDirection: 'row', paddingHorizontal: 8, paddingTop: 7 }}>
+            <View
+              style={{
+                maxWidth: 600,
+                width: '100%',
+                flexDirection: 'row',
+                paddingHorizontal: 6,
+                minHeight: 71,
+                borderRadius: 26,
+                borderWidth: 1,
+                borderColor: c.line,
+                backgroundColor: c.panel,
+                boxShadow: '0 5px 21px #152d2615',
+              }}
+            >
               {[
                 tabNames[0],
                 tabNames[1],
@@ -306,7 +318,9 @@ function Workspace() {
               ].map((tab) => {
                 const add = tab.name === 'add',
                   menu = tab.name === 'menu',
-                  selected = state.routes[state.index].name === tab.name;
+                  selected = menu
+                    ? !tabNames.some((t) => t.name === state.routes[state.index].name)
+                    : state.routes[state.index].name === tab.name;
                 const color = selected ? c.gold : c.sub;
                 return (
                   <Pressable
@@ -316,7 +330,7 @@ function Workspace() {
                     accessibilityState={add || menu ? undefined : { selected }}
                     onPress={() => {
                       if (add) dialog.show('Add', <Add notify={(title) => announce({ title })} />);
-                      else if (menu) dialog.show('More', <Menu />);
+                      else if (menu) router.navigate('/more');
                       else if (!selected) router.navigate((tab.name === 'index' ? '/' : '/' + tab.name) as Href);
                     }}
                     style={({ pressed }) => ({
@@ -330,10 +344,10 @@ function Workspace() {
                   >
                     <View
                       style={{
-                        backgroundColor: add ? c.gold : selected ? c.tint : 'transparent',
+                        backgroundColor: add ? c.gold : 'transparent',
                         borderRadius: 18,
                         width: add ? 50 : 44,
-                        height: add ? 34 : 30,
+                        height: add ? 49 : 27,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
@@ -344,13 +358,15 @@ function Workspace() {
                         size={add ? 26 : 21}
                       />
                     </View>
-                    <Txt
-                      variant="small"
-                      color={add ? c.gold : color}
-                      style={{ fontSize: 11, lineHeight: 16, fontFamily: fonts.heavy }}
-                    >
-                      {tab.label}
-                    </Txt>
+                    {!add && (
+                      <Txt
+                        variant="small"
+                        color={color}
+                        style={{ fontSize: 11, lineHeight: 16, fontFamily: fonts.heavy }}
+                      >
+                        {tab.label}
+                      </Txt>
+                    )}
                   </Pressable>
                 );
               })}
@@ -369,7 +385,7 @@ function Workspace() {
         pointerEvents="box-none"
         style={{
           position: 'absolute',
-          bottom: (data.timer ? 119 : 76) + Math.max(insets.bottom, 7),
+          bottom: (data.timer ? 135 : 88) + Math.max(insets.bottom, 7),
           width: '100%',
           maxWidth: 680,
           alignSelf: 'center',

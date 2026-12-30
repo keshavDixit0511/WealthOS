@@ -28,19 +28,8 @@ export const useStore = create<Store>((set, get) => ({
     loading ??= (async () => {
       try {
         const saved = await load();
-        let data = saved ?? validateState(get().data);
+        const data = saved ?? validateState(get().data);
         if (!saved) await persist(data);
-        if (saved && !data.profile.design) {
-          data = {
-            ...data,
-            profile: {
-              ...data.profile,
-              theme: data.profile.theme === 'Dark' ? 'Light' : data.profile.theme,
-              design: 2,
-            },
-          };
-          await persist(data);
-        }
         set({ data: immutable(data), ready: true, error: '' });
       } catch (error) {
         set({ error: error instanceof Error ? error.message : 'Unable to open storage.' });

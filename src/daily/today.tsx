@@ -1,8 +1,9 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import { Landscape, FirstDay } from './visuals';
+import { Focus } from '../focus';
 import { Page } from '../history';
 import { commitments, progressOf } from './agenda';
 import { UpdateNotice } from '../app-updates';
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useActions } from '../actions';
@@ -13,6 +14,8 @@ import {
   isExpense,
   labelDate,
   planOccurrences,
+  plannedMinutes,
+  actionableTask,
   taskStatus,
   uid,
   weekday,
@@ -28,7 +31,7 @@ import {
   Field,
   Icon,
   IconButton,
-  Ring,
+  Badge,
   Motion,
   Progress,
   Row,
@@ -42,7 +45,7 @@ import {
 import { Add } from './add';
 import { Builder, Manage } from './builder';
 import { defaultLayout, Bell, Personalise, Shortcuts, Starters } from './more';
-import { done, due, entries, log, move, paused, resting, target, updatePlan, type Entry } from './plans';
+import { done, due, entries, log, move, paused, resting, target, updatePlan, week, type Entry } from './plans';
 import { Reminder, Nudge } from './reminders';
 import { keyOf, localClock, settings } from '../productivity';
 import { TaskGesture, Upcoming } from './upcoming';
@@ -125,7 +128,7 @@ export function ActionMenu({ row }: { row: Entry }) {
   );
 }
 
-function ActionLine({ row, history }: { row: Entry; history: boolean }) {
+export function ActionLine({ row, history }: { row: Entry; history: boolean }) {
   const { a, day } = row;
   const { show } = useDialog();
   const { c } = useTheme();
@@ -249,7 +252,7 @@ function ActionLine({ row, history }: { row: Entry; history: boolean }) {
 
 export function DailyList({ day, history = false }: { day: string; history?: boolean }) {
   const s = useStore((x) => x.data);
-  const { show } = useDialog();
+  const { show, close } = useDialog();
   const { c } = useTheme();
   const actions = useActions();
   const planner = usePlanner();
@@ -288,6 +291,196 @@ export function DailyList({ day, history = false }: { day: string; history?: boo
     (h) =>
       h.programme === s.active && h.start <= day && (!h.paused || h.paused > day) && h.weekdays.includes(weekday(day))
   );
+  const [recent, highlight] = useState('');
+  useEffect(() => {
+    if (!recent) return;
+    const timeout = setTimeout(() => highlight(''), 5000);
+    return () => clearTimeout(timeout);
+  }, [recent]);
+  const { compact } = useTheme();
+  const large = s.daily?.layout?.large;
+  function taskLine(row: (typeof tasks)[number], i: number) {
+    const { task } = row,
+      id = keyOf(row),
+      status = taskStatus(s, task, row.original),
+      isDone = status === 'Completed';
+    const late = !history && actionableTask(status) && task.time && task.time < localClock(s.profile.zone);
+    const edit = () =>
+      actions.task(
+        row.original,
+        s.tasks.find((t) => t.id === task.id)
+      );
+    const toggle = () => planner.complete(row);
+    const complete = () =>
+      void toggle()
+        .then(() => {
+          highlight(isDone ? '' : id);
+          announce({ title: isDone ? 'Reopened' : 'Task done', undo: toggle });
+        })
+        .catch((e) => announce({ title: readable(e) }));
+    const options = () =>
+      show(
+        task.title,
+        <>
+          <Txt variant="small" color={c.sub}>
+            {[
+              task.time ? displayTime(task.time) : 'Any time',
+              minutes ? minutes + ' min' : '',
+              task.repeat === 'Once' ? '' : task.repeat,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Txt>
+          <Card style={{ paddingVertical: 3, gap: 2 }}>
+            {!isDone && (
+              <Row
+                title={s.timer ? 'Open timer' : 'Start focus'}
+                icon="play-outline"
+                onPress={() => show('Focus', <Focus row={row} />)}
+              />
+            )}
+            <Row title="Edit task" icon="create-outline" color={c.info} onPress={edit} />
+            <Row title="Move task" icon="calendar-outline" color={c.purple} onPress={() => planner.move(row)} />
+            {s.reminderPermission && task.time && (task.alert ?? s.prefs?.alerts) && !history && !isDone && (
+              <Row
+                title="Snooze"
+                icon="notifications-outline"
+                color={c.amber}
+                onPress={() => show('Task reminder', <Nudge task={row} />)}
+              />
+            )}
+            <Row title="Log activity" icon="time-outline" onPress={() => planner.log(row)} />
+          </Card>
+          <Button
+            label={isDone ? 'Reopen task' : 'Mark as done'}
+            icon={isDone ? 'refresh-outline' : 'checkmark'}
+            onPress={() => {
+              close();
+              complete();
+            }}
+          />
+        </>
+      );
+    const minutes = plannedMinutes(task);
+    const subtitle = isDone
+      ? 'Done'
+      : !actionableTask(status)
+        ? status
+        : (late ? 'Overdue · ' : '') + displayTime(task.time) + (minutes ? ' · ' + minutes + ' min' : '');
+    const item = (
+      <View key={id} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        <Pressable
+          disabled={reorder}
+          accessibilityRole="button"
+          accessibilityLabel={task.title}
+          accessibilityHint={
+            subtitle + (isDone ? '. Tap to reopen.' : '. Tap to complete. Hold to edit. Swipe left to move.')
+          }
+          onPress={complete}
+          onLongPress={edit}
+          style={({ pressed }) => ({
+            flex: 1,
+            flexDirection: 'row',
+            gap: 11,
+            alignItems: 'center',
+            minHeight: compact ? 48 : 56,
+            opacity: pressed ? 0.6 : 1,
+            paddingVertical: 5,
+          })}
+        >
+          {isDone ? (
+            <Motion>
+              <Icon name="checkmark-circle" size={24} color={c.gold} />
+            </Motion>
+          ) : (
+            <View
+              style={{ height: 21, width: 21, borderWidth: 1.6, borderColor: late ? c.bad : c.sub, borderRadius: 12 }}
+            />
+          )}
+          <View
+            style={{
+              flex: 1,
+              flexDirection: compact && !large ? 'row' : 'column',
+              gap: compact ? 5 : 1,
+              alignItems: compact && !large ? 'center' : 'flex-start',
+              flexWrap: 'wrap',
+            }}
+          >
+            <Txt
+              color={isDone ? c.sub : c.text}
+              style={{
+                fontFamily: fonts.bold,
+                textDecorationLine: isDone ? 'line-through' : 'none',
+                flexShrink: 1,
+                fontSize: large ? 17 : compact ? 13 : 15,
+              }}
+            >
+              {task.title}
+            </Txt>
+            <Txt variant="small" color={late ? c.bad : c.sub}>
+              {subtitle}
+            </Txt>
+          </View>
+        </Pressable>
+        {!reorder && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={'Options for ' + task.title}
+            onPress={options}
+            style={{ minWidth: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            {task.priority === 'High' && !isDone ? (
+              <Badge label="High" color={c.bad} />
+            ) : (
+              <Icon
+                size={18}
+                name={
+                  isDone
+                    ? 'ellipsis-horizontal'
+                    : task.time && (task.alert ?? s.prefs?.alerts)
+                      ? 'notifications-outline'
+                      : task.repeat !== 'Once'
+                        ? 'repeat-outline'
+                        : 'ellipsis-horizontal'
+                }
+                color={task.repeat !== 'Once' ? c.purple : c.gold}
+              />
+            )}
+          </Pressable>
+        )}
+      </View>
+    );
+    return history ? (
+      item
+    ) : (
+      <TaskGesture
+        key={id}
+        title={task.title}
+        reorder={reorder}
+        shift={(n) => shift(i, n)}
+        complete={complete}
+        move={() => planner.move(row)}
+      >
+        {item}
+      </TaskGesture>
+    );
+  }
+  const timed = !history && !reorder && order?.day !== day;
+  const buckets = timed ? ['Morning', 'Afternoon', 'Evening', 'Any time'] : ['Tasks'];
+  const hiddenDone = new Set(completed.filter((row) => keyOf(row) !== recent));
+  const groupsOfTasks = buckets
+    .map((title, j) => ({
+      title,
+      rows: tasks.filter((row) => {
+        if (history || reorder) return true;
+        if (hiddenDone.has(row)) return false;
+        const t = row.task.time;
+        return !timed || j === (!t ? 3 : t < '12:00' ? 0 : t < '17:00' ? 1 : 2);
+      }),
+    }))
+    .filter((g) => g.rows.length);
+  const folded = [...hiddenDone];
+  const taskCard = (rows: typeof tasks) => <Card style={{ paddingVertical: 3, gap: 0 }}>{rows.map(taskLine)}</Card>;
   const sections = {
     'My plans':
       groups.size || habits.length ? (
@@ -365,104 +558,48 @@ export function DailyList({ day, history = false }: { day: string; history?: boo
         </View>
       ) : null,
     Tasks: tasks.length ? (
-      <View key="tasks" style={{ gap: 8 }}>
-        <View style={styles.between}>
-          <Section title="Tasks" />
-          {!history && tasks.length > 1 && (
-            <Button mode="text" label={reorder ? 'Finish sorting' : 'Reorder'} onPress={() => sort(!reorder)} />
-          )}
-        </View>
-        {reorder && <Hint>Drag tasks or use the arrows. Times stay the same.</Hint>}
-        <Card>
-          {tasks
-            .filter((r) => history || showDone || reorder || !completed.includes(r))
-            .map((row, i) => {
-              const status = taskStatus(s, row.task, row.original);
-              const edit = () =>
-                actions.task(
-                  row.original,
-                  s.tasks.find((t) => t.id === row.task.id)
-                );
-              const late =
-                !history &&
-                status !== 'Completed' &&
-                status !== 'Excused' &&
-                row.task.time &&
-                row.task.time < localClock(s.profile.zone);
-              const toggle = () => planner.complete(row);
-              const complete = () =>
-                void toggle()
-                  .then(() => announce({ title: status === 'Completed' ? 'Reopened' : 'Task done', undo: toggle }))
-                  .catch((e) => announce({ title: readable(e) }));
-              const item = (
-                <Row
-                  key={keyOf(row)}
-                  title={row.task.title}
-                  body={status === 'Completed' ? 'Done' : (late ? 'Overdue · ' : '') + displayTime(row.task.time)}
-                  color={status === 'Completed' ? c.good : late ? c.bad : row.task.time ? c.amber : c.info}
-                  hint={
-                    status === 'Completed'
-                      ? 'Tap to reopen. Hold to edit.'
-                      : 'Tap to complete. Hold to edit. Swipe left to move.'
-                  }
-                  onLongPress={reorder ? undefined : edit}
-                  icon={status === 'Completed' ? 'checkmark-circle' : 'ellipse-outline'}
-                  onPress={reorder ? undefined : complete}
-                  endAction={
-                    !reorder && (
-                      <IconButton
-                        name="ellipsis-horizontal"
-                        label={'Options for ' + row.task.title}
-                        onPress={() =>
-                          show(
-                            row.task.title,
-                            <>
-                              <Button label="Edit task" onPress={edit} />
-                              {s.reminderPermission &&
-                                row.task.time &&
-                                (row.task.alert ?? s.prefs?.alerts) &&
-                                !history &&
-                                status !== 'Completed' && (
-                                  <Button
-                                    label="Snooze"
-                                    mode="secondary"
-                                    onPress={() => show('Task reminder', <Nudge task={row} />)}
-                                  />
-                                )}
-                              <Button label="Move task" mode="secondary" onPress={() => planner.move(row)} />
-                              <Button label="Log activity" mode="text" onPress={() => planner.log(row)} />
-                            </>
-                          )
-                        }
-                      />
-                    )
-                  }
-                />
-              );
-              return history ? (
-                item
-              ) : (
-                <TaskGesture
-                  key={keyOf(row)}
-                  title={row.task.title}
-                  reorder={reorder}
-                  shift={(n) => shift(i, n)}
-                  complete={complete}
-                  move={() => planner.move(row)}
-                >
-                  {item}
-                </TaskGesture>
-              );
-            })}
-          {!history && !reorder && !!completed.length && (
+      <View key="tasks" style={styles.stack}>
+        {groupsOfTasks.map(({ title, rows }, i) => {
+          const left = rows.filter((row) => actionableTask(taskStatus(s, row.task, row.original))).length;
+          return (
+            <View key={title} style={{ gap: 6 }}>
+              <Section
+                title={title}
+                action={
+                  !history ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+                      {i === 0 && tasks.length > 1 && (
+                        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => sort(!reorder)}>
+                          <Txt variant="small" color={c.sub}>
+                            {reorder ? 'Finish sorting' : 'Reorder'}
+                          </Txt>
+                        </Pressable>
+                      )}
+                      {!reorder && (
+                        <Txt variant="small" color={c.gold} style={{ fontFamily: fonts.heavy }}>
+                          {left ? left + ' left' : 'All done'}
+                        </Txt>
+                      )}
+                    </View>
+                  ) : undefined
+                }
+              />
+              {reorder && <Hint>Drag tasks or use the arrows. Times stay the same.</Hint>}
+              {taskCard(rows)}
+            </View>
+          );
+        })}
+        {!history && !reorder && !!folded.length && (
+          <>
             <Choice
               title={showDone ? 'Hide completed' : 'Completed'}
               icon="checkmark-circle-outline"
-              value={String(completed.length)}
+              value={String(folded.length)}
               open={() => expand(!showDone)}
             />
-          )}
-        </Card>
+            {showDone && taskCard(folded)}
+          </>
+        )}
       </View>
     ) : null,
     Activities:
@@ -510,20 +647,36 @@ export function DailyList({ day, history = false }: { day: string; history?: boo
   return null;
 }
 
-function Summary({ day }: { day: string }) {
+function Summary({ day, fresh }: { day: string; fresh: boolean }) {
   const s = useStore((x) => x.data);
   const { show } = useDialog();
-  const { c, dark } = useTheme();
+  const { c } = useTheme();
   const { announce } = usePlannerFeedback();
   const { planned, count, ratio } = progressOf(commitments(s, day, true));
-
-  const fresh =
-    !s.tasks.length && !s.daily?.plans.length && !s.habits.length && !s.records.length && !s.transactions.length;
-
-  const name = s.profile.name === 'My programme' ? '' : s.profile.name.split(' ')[0];
-  const hour = +localClock(s.profile.zone).slice(0, 2);
-  const greeting =
-    (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '');
+  const add = () => show('Add', <Add notify={(title) => announce({ title })} />);
+  if (fresh)
+    return (
+      <View style={{ alignItems: 'center', paddingTop: 18, gap: 12 }}>
+        <FirstDay />
+        <Txt variant="metric" style={{ textAlign: 'center' }}>
+          What’s on your list?
+        </Txt>
+        <Txt style={{ textAlign: 'center' }} color={c.sub}>
+          Start with one task
+        </Txt>
+        <View style={{ alignSelf: 'stretch', marginTop: 7 }}>
+          <Button label="Add your first task" icon="add" onPress={add} />
+        </View>
+        <Button label="Make a plan" mode="text" onPress={() => show('Make a plan', <Builder />)} />
+        <Card style={{ alignSelf: 'stretch', paddingVertical: 6 }}>
+          <Choice
+            title="Choose what to track"
+            icon="options-outline"
+            open={() => show('Your shortcuts', <Personalise quick />)}
+          />
+        </Card>
+      </View>
+    );
   function open() {
     show(
       'Daily progress',
@@ -546,128 +699,114 @@ function Summary({ day }: { day: string }) {
       </>
     );
   }
-  const palette = dark ? (['#204D40', '#16372F'] as const) : (['#126553', '#064639'] as const);
   return (
-    <Motion>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={planned.length ? 'Daily progress' : 'Add a task'}
-        onPress={planned.length ? open : () => show('Add', <Add notify={(title) => announce({ title })} />)}
-      >
-        <LinearGradient
-          colors={palette}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ padding: 18, borderRadius: 23, overflow: 'hidden' }}
-        >
-          <View
-            style={{
-              position: 'absolute',
-              borderWidth: 1,
-              borderColor: '#FFFFFF20',
-              borderRadius: 150,
-              width: 226,
-              height: 226,
-              right: -50,
-              top: -65,
-            }}
-          />
-          <View style={styles.between}>
-            <View style={{ flex: 1, gap: 5 }}>
-              <Txt variant="small" color="#D3EEE4">
-                {greeting}
-              </Txt>
-              <Txt variant="heading" color="#FFFFFF">
-                {planned.length
-                  ? count === planned.length
-                    ? 'All done for today'
-                    : count + ' of ' + planned.length + ' complete'
-                  : fresh
-                    ? 'Start with one task'
-                    : 'Your day is open'}
-              </Txt>
-              <Txt variant="small" color="#D3EEE4">
-                {planned.length
-                  ? count === planned.length
-                    ? 'View your progress ›'
-                    : planned.length - count + ' left today  ›'
-                  : 'Tap to add a task  ›'}
-              </Txt>
-            </View>
-            {planned.length ? (
-              <Ring
-                progress={ratio}
-                size={88}
-                center={Math.round(ratio * 100) + '%'}
-                label=""
-                colors={{ text: '#FFFFFF', accent: '#C4F29F', track: '#FFFFFF35', label: '#FFFFFF' }}
-              />
-            ) : (
-              <View
-                style={{
-                  width: 68,
-                  height: 68,
-                  borderRadius: 34,
-                  backgroundColor: '#FADE9B',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Icon name="sunny-outline" color="#573F16" size={36} />
-              </View>
-            )}
-          </View>
-        </LinearGradient>
-      </Pressable>
-      {fresh && !s.daily?.layout && (
-        <Card style={{ marginTop: 12 }}>
-          <Choice
-            title="Choose what to track"
-            icon="options-outline"
-            open={() => show('Your shortcuts', <Personalise quick />)}
-          />
-          <Txt variant="small" color={c.sub}>
-            Pick your favourite tools now or start with the shortcuts below.
-          </Txt>
-        </Card>
-      )}
-    </Motion>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={planned.length ? 'Daily progress' : 'Add a task'}
+      accessibilityHint={count + ' of ' + planned.length + ' complete'}
+      onPress={planned.length ? open : add}
+    >
+      <Landscape
+        label={planned.length ? 'DAILY PROGRESS' : 'YOUR DAY IS OPEN'}
+        title={planned.length ? count + ' of ' + planned.length + ' complete' : 'Add a task'}
+        progress={planned.length ? ratio : undefined}
+      />
+    </Pressable>
   );
 }
 export function Today() {
-  const { announce } = usePlannerFeedback();
-  const day = useToday();
-  const now = useMinute();
-  const s = useStore((x) => x.data);
-  const { show } = useDialog();
-
-  const router = useRouter();
-  const { c } = useTheme();
+  const s = useStore((x) => x.data),
+    day = useToday(),
+    now = useMinute();
+  const { show } = useDialog(),
+    { announce } = usePlannerFeedback(),
+    router = useRouter();
+  const { c, compact } = useTheme();
+  const marked = useMemo(
+    () => week(day).map((date) => ({ date, has: commitments(s, date, true).length > 0 })),
+    [day, s]
+  );
   const needsReview = !s.daily?.reviewed && starters(s).length > 0;
+  const fresh =
+    !s.daily?.layout?.pins &&
+    (!s.daily?.layout || s.daily.layout.pin === 'None') &&
+    !s.tasks.length &&
+    !s.daily?.plans.length &&
+    !s.habits.length &&
+    !s.records.length &&
+    !s.transactions.length;
+  const name = s.profile.name === 'My programme' ? '' : s.profile.name.trim().split(' ')[0];
+  const hour = +localClock(s.profile.zone, new Date(now)).slice(0, 2);
+  const greeting = (hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening') + (name ? ', ' + name : '');
+  const openDay = (date: string) => router.navigate({ pathname: '/history', params: { day: date, visit: uid() } });
   return (
-    <Screen
-      title="Today"
-      action={
-        <View style={styles.between}>
-          <IconButton
-            label="Calendar"
-            name="calendar-outline"
-            onPress={() => router.navigate({ pathname: '/history', params: { calendar: '1', visit: uid() } })}
-          />
-          <Bell />
-        </View>
-      }
-    >
-      <Pressable
-        accessibilityRole="button"
-        style={{ minHeight: 44, justifyContent: 'center', marginVertical: -10 }}
-        accessibilityLabel="Choose a day"
-        onPress={() => router.navigate({ pathname: '/history', params: { day, visit: uid() } })}
-      >
-        <Txt color={c.sub}>{labelDate(day, { weekday: 'long', day: 'numeric', month: 'long' })} ⌄</Txt>
-      </Pressable>
-      <Summary day={day} />
-      <Shortcuts />
+    <Screen title="">
+      <View style={styles.between}>
+        <Pressable
+          style={{ flex: 1 }}
+          accessibilityRole="button"
+          accessibilityLabel="Choose a day"
+          onPress={() => openDay(day)}
+        >
+          <Txt variant="small" color={c.sub}>
+            {labelDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}
+          </Txt>
+          <Txt variant="title" style={{ fontSize: 25, lineHeight: 32 }}>
+            {fresh || !name ? 'Today' : greeting}
+          </Txt>
+        </Pressable>
+        <IconButton
+          label="Calendar"
+          name="calendar-outline"
+          onPress={() => router.navigate({ pathname: '/history', params: { calendar: '1', visit: uid() } })}
+        />
+        <Bell />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {marked.map(({ date: d, has }) => {
+          const active = d === day,
+            ink = active ? c.ink : c.text;
+          return (
+            <Pressable
+              key={d}
+              accessibilityRole="button"
+              accessibilityLabel={labelDate(d, { weekday: 'long', day: 'numeric', month: 'long' })}
+              aria-selected={active}
+              onPress={() => openDay(d)}
+              style={{
+                flex: 1,
+                minHeight: compact ? 53 : 62,
+                borderRadius: 15,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: active ? c.gold : 'transparent',
+                gap: 2,
+              }}
+            >
+              <Txt
+                variant="small"
+                style={{ fontSize: 11, lineHeight: 15, fontFamily: fonts.bold }}
+                color={active ? ink : c.sub}
+              >
+                {'SMTWTFS'[weekday(d)]}
+              </Txt>
+              <Txt color={ink} style={{ fontFamily: fonts.heavy, fontSize: 16 }}>
+                {Number(d.slice(-2))}
+              </Txt>
+              <View
+                style={{
+                  height: 5,
+                  width: 5,
+                  borderRadius: 5,
+                  backgroundColor: has ? (active ? ink : c.gold) : 'transparent',
+                }}
+              />
+            </Pressable>
+          );
+        })}
+      </View>
+      <Summary day={day} fresh={fresh} />
+      {!fresh && <Shortcuts />}
       <UpdateNotice />
       {needsReview && (
         <Card style={{ backgroundColor: c.tint }}>
@@ -688,9 +827,9 @@ export function Today() {
           </View>
         </Card>
       )}
-      <Upcoming now={now} day={day} edit={(row) => show(row.a.title, <ActionMenu row={row} />)} />
       <DailyList day={day} />
-      {!s.daily?.plans.length && (
+      <Upcoming now={now} day={day} edit={(row) => show(row.a.title, <ActionMenu row={row} />)} />
+      {!fresh && !s.daily?.plans.length && (
         <>
           <Txt variant="small" color={c.sub} style={{ textAlign: 'center' }}>
             Want a routine to follow?

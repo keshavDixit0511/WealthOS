@@ -9,7 +9,8 @@ import { studyData } from '../study';
 import { todayKey, uid } from '../domain';
 import { View, Switch, Pressable, useWindowDimensions } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { Backup, NotificationsList, Settings } from '../../app/more';
+import { Backup, NotificationsList, Settings } from '../settings';
+import { Appearance } from '../appearance';
 import { useActions } from '../actions';
 import { Compass } from '../coach';
 import { Focus } from '../focus';
@@ -100,15 +101,23 @@ const icons: Record<Favourite, IconName> = {
   'Study now': 'play-outline',
 };
 export function pins(layout: Layout): Favourite[] {
-  return layout.pins ?? (layout.pin === 'None' ? ['Finance', 'Study', 'Fitness'] : [layout.pin]);
+  return layout.pins ?? (layout.pin === 'None' ? ['Finance', 'Study', 'Fitness', 'Focus'] : [layout.pin]);
 }
-function Tools({ items, columns = 3 }: { items: readonly Favourite[]; columns?: number }) {
+function Tools({
+  items,
+  columns = 3,
+  tiles = false,
+}: {
+  items: readonly Favourite[];
+  columns?: number;
+  tiles?: boolean;
+}) {
   const tools = useTools();
-  const { c, dark } = useTheme();
+  const { c, compact } = useTheme();
   const { fontScale, width } = useWindowDimensions();
   const large = useStore((s) => s.data.daily?.layout?.large);
   const count = width / fontScale < 310 || large ? Math.min(2, columns) : columns;
-  const inks = [c.gold, c.info, dark ? '#FFB7A0' : '#A34024', dark ? '#D2C2FF' : '#6946A6'];
+  const inks = [c.gold, c.info, c.amber, c.purple];
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
       {items.map((name) => {
@@ -121,26 +130,28 @@ function Tools({ items, columns = 3 }: { items: readonly Favourite[]; columns?: 
             onPress={tools[name]}
             style={({ pressed }) => ({
               width: (100 / count + '%') as `${number}%`,
-              minHeight: 78,
+              minHeight: tiles ? 86 : compact ? 55 : 66,
+              justifyContent: 'center',
               alignItems: 'center',
-              padding: 4,
+              padding: 2,
+              ...(tiles ? { backgroundColor: c.panel, borderRadius: 17, borderWidth: 3, borderColor: c.bg } : {}),
               gap: 5,
               opacity: pressed ? 0.62 : 1,
             })}
           >
             <View
               style={{
-                height: 44,
-                width: 46,
+                height: compact ? 34 : 42,
+                width: compact ? 36 : 44,
                 borderRadius: 16,
                 backgroundColor: ink + '1A',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <Icon name={icons[name]} color={ink} size={23} />
+              <Icon name={icons[name]} color={ink} size={21} />
             </View>
-            <Txt variant="small" style={{ textAlign: 'center', fontFamily: fonts.bold }}>
+            <Txt variant="small" style={{ textAlign: 'center', fontFamily: fonts.bold, fontSize: 12 }}>
               {name}
             </Txt>
           </Pressable>
@@ -152,20 +163,7 @@ function Tools({ items, columns = 3 }: { items: readonly Favourite[]; columns?: 
 export function Shortcuts() {
   const layout = useStore((x) => x.data.daily?.layout) ?? defaultLayout;
   const items = pins(layout);
-  const { show } = useDialog();
-  return items.length ? (
-    <View>
-      <View style={styles.between}>
-        <Txt variant="heading">Quick access</Txt>
-        <IconButton
-          name="options-outline"
-          label="Edit shortcuts"
-          onPress={() => show('Your shortcuts', <Personalise quick />)}
-        />
-      </View>
-      <Tools items={items} columns={Math.max(3, items.length)} />
-    </View>
-  ) : null;
+  return items.length ? <Tools items={items} columns={items.length} /> : null;
 }
 export function Bell() {
   const { show } = useDialog();
@@ -215,13 +213,15 @@ export function Menu() {
         </>
       )}
       <Section title="All tools" />
-      <Tools items={others} />
+      <Tools items={others} tiles />
+      <Section title="Manage" />
       <Card style={{ gap: 2 }}>
         <Choice
           title="Personalise Today"
           icon="options-outline"
           open={() => show('Personalise Today', <Personalise />)}
         />
+        <Choice title="Appearance" icon="color-palette-outline" open={() => show('Appearance', <Appearance />)} />
         <Choice title="Reminders" icon="notifications-outline" open={() => show('Reminders', <NotificationsList />)} />
         <Choice title="Settings & privacy" icon="settings-outline" open={() => show('Settings', <Settings />)} />
         {starter && (
@@ -257,7 +257,7 @@ export function Personalise({ quick = false }: { quick?: boolean }) {
             <Pressable
               key={name}
               accessibilityRole="button"
-              accessibilityState={{ selected: active, disabled }}
+              aria-selected={active}
               accessibilityLabel={name}
               disabled={disabled}
               onPress={() =>
@@ -265,6 +265,8 @@ export function Personalise({ quick = false }: { quick?: boolean }) {
               }
               style={{
                 minHeight: 48,
+                flexGrow: 1,
+                flexBasis: '44%',
                 paddingHorizontal: 12,
                 gap: 6,
                 borderRadius: 14,
@@ -275,7 +277,7 @@ export function Personalise({ quick = false }: { quick?: boolean }) {
               }}
             >
               <Icon size={16} name={active ? 'checkmark' : icons[name]} color={active ? c.ink : c.sub} />
-              <Txt variant="small" color={active ? c.ink : c.text}>
+              <Txt style={{ flexShrink: 1 }} variant="small" color={active ? c.ink : c.text}>
                 {name}
               </Txt>
             </Pressable>

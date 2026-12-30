@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { pillarIds, type State, type TaskOccurrence, todayKey } from './domain';
 import { correctSession, duration, elapsed, startTimer, finishTimer, settings } from './productivity';
-import { Button, Card, Row, Txt, useTheme, styles, Progress } from './ui';
+import { Button, Card, Row, Txt, useTheme, styles, Progress, Ring } from './ui';
 import { Form, choose, input, Run, readable, useDialog } from './forms';
 import { useStore } from './store';
 
@@ -92,8 +92,8 @@ export function Focus({ row }: { row?: TaskOccurrence }) {
               v.pillar as (typeof pillarIds)[number],
               Date.now(),
               +v.rounds,
-              +v.long,
-            ),
+              +v.long
+            )
           )
         }
       >
@@ -107,13 +107,17 @@ export function Focus({ row }: { row?: TaskOccurrence }) {
     save((s) => (s.timer?.id === t.id ? { ...s, timer: change(s.timer) } : s));
   return (
     <>
-      <Card>
+      <Card style={{ alignItems: 'center' }}>
+        <Txt variant="heading">{t.title}</Txt>
+        <Ring
+          size={204}
+          progress={duration(t) ? elapsed(t, now) / duration(t) : 0}
+          center={display(t, now)}
+          label={t.since ? t.phase.toUpperCase() : 'PAUSED'}
+        />
         <Txt>
-          {t.phase} · {t.mode} {t.rounds && ' · ' + t.cycle + '/' + t.rounds}
+          {t.mode} {t.rounds && ' · ' + t.cycle + '/' + t.rounds}
         </Txt>
-        <Txt variant="metric">{display(t, now)}</Txt>
-        <Txt>{t.title}</Txt>
-        {!!duration(t) && <Progress value={Math.min(1, elapsed(t, now) / duration(t))} />}
       </Card>
       <Run
         label={t.since ? 'Pause' : 'Resume'}
@@ -206,7 +210,7 @@ function History() {
                       ? 'Also updates linked activity time.'
                       : 'Legacy session only. Check independent activity separately.'}
                   </Txt>
-                </Form>,
+                </Form>
               )
             }
           />

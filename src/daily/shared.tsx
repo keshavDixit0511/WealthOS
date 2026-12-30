@@ -8,7 +8,7 @@ import { Button, Icon, Txt, fonts, styles, useTheme } from '../ui';
 import { schedule } from './plans';
 import type { Action, Plan } from './schema';
 
-const readClock = (zone?: string) => zone ? todayKey(zone) : Math.floor(Date.now() / 60000);
+const readClock = (zone?: string) => (zone ? todayKey(zone) : Math.floor(Date.now() / 60000));
 function useClock(zone: string): string;
 function useClock(): number;
 function useClock(zone?: string) {
@@ -34,7 +34,9 @@ export function useMinute() {
 export const dateText = (day: string) => labelDate(day, { day: 'numeric', month: 'short', year: 'numeric' });
 export const range = (p: Plan) => dateText(p.start) + (p.end ? ' – ' + dateText(p.end) : ' onwards');
 export const summary = (a: Action) =>
-  [a.mode === 'Tick it off' ? '' : [a.target, a.unit].filter(Boolean).join(' '), schedule(a), a.time].filter(Boolean).join(' · ');
+  [a.mode === 'Tick it off' ? '' : [a.target, a.unit].filter(Boolean).join(' '), schedule(a), a.time]
+    .filter(Boolean)
+    .join(' · ');
 export function Hills() {
   return (
     <View style={{ borderRadius: 20, overflow: 'hidden', aspectRatio: 2.4 }}>
@@ -67,19 +69,28 @@ export function Switcher<T extends string>({
           key={o}
           accessibilityRole="button"
           accessibilityLabel={o}
-          accessibilityState={{ selected: value === o }}
+          aria-selected={value === o}
           onPress={() => select(o)}
           style={{
             flexGrow: 1,
-            flexBasis: options.length===5 && width/fontScale<420 ? '33%' : width / fontScale < 355 && options.length > 3 ? '50%' : 0,
-            minHeight: 48,
+            flexBasis:
+              options.length === 5 && width / fontScale < 365
+                ? '33%'
+                : width / fontScale < 355 && options.length > 3
+                  ? '50%'
+                  : 0,
+            minHeight: 40,
             alignItems: 'center',
             justifyContent: 'center',
             borderRadius: 11,
             backgroundColor: value === o ? c.panel : 'transparent',
           }}
         >
-          <Txt variant="small" color={value === o ? c.gold : c.sub} style={{ fontFamily: fonts.heavy, textAlign: 'center' }}>
+          <Txt
+            variant="small"
+            color={value === o ? c.gold : c.sub}
+            style={{ fontFamily: fonts.heavy, fontSize: options.length > 4 ? 12 : 13, textAlign: 'center' }}
+          >
             {o}
           </Txt>
         </Pressable>

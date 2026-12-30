@@ -5,9 +5,21 @@ import { addDays, diffDays, timeSchema, validDay } from '../domain';
 import { useDialog } from '../forms';
 import { PickerField } from '../pickers';
 import { useStore } from '../store';
-import { Button, Card, Field, Icon, Row, Screen, Section, Txt, styles, useSheetBack, useTheme } from '../ui';
+import { Button, Card, Field, Icon, Progress, Row, Screen, Section, Txt, styles, useSheetBack, useTheme } from '../ui';
 import { Choice, dateText, Footer, Hills, Hint, range, summary, Switcher, useSubmit, useToday } from './shared';
-import { finished, live, newAction, newPlan, paused, repeat, revise, schedule, updatePlan, weekdays } from './plans';
+import {
+  finished,
+  live,
+  newAction,
+  newPlan,
+  paused,
+  repeat,
+  revise,
+  schedule,
+  updatePlan,
+  weekStats,
+  weekdays,
+} from './plans';
 import type { Action, Plan } from './schema';
 import { Bell } from './more';
 import { usePlannerFeedback } from '../planner';
@@ -268,17 +280,44 @@ export function Builder({ original, initial, add = false }: { original?: Plan; i
           />
 
           <Txt>How will you track it?</Txt>
-          <Switcher
-            options={['Tick it off', 'Count', 'Time'] as const}
-            value={a.mode}
-            select={(mode) =>
-              mode !== a.mode &&
-              edit({ ...a, mode, unit: mode === 'Time' ? 'min' : 'times', target: mode === 'Time' ? 10 : undefined })
-            }
-          />
-          {a.mode === 'Tick it off' ? (
-            <Hint>Tap once when you finish. You can change this later.</Hint>
-          ) : (
+          {(['Tick it off', 'Count', 'Time'] as const).map((mode, i) => (
+            <Pressable
+              key={mode}
+              accessibilityRole="button"
+              accessibilityLabel={mode}
+              accessibilityState={{ selected: a.mode === mode }}
+              style={[
+                styles.between,
+                {
+                  padding: 15,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: a.mode === mode ? c.gold : c.line,
+                  backgroundColor: a.mode === mode ? c.tint : c.panel,
+                },
+              ]}
+              onPress={() =>
+                mode !== a.mode &&
+                edit({ ...a, mode, unit: mode === 'Time' ? 'min' : 'times', target: mode === 'Time' ? 10 : undefined })
+              }
+            >
+              <Icon
+                name={(['checkmark-circle-outline', 'calculator-outline', 'timer-outline'] as const)[i]}
+                color={[c.gold, c.info, c.purple][i]}
+              />
+              <View style={{ flex: 1 }}>
+                <Txt>{mode}</Txt>
+                <Txt variant="small" color={c.sub}>
+                  {['Mark it done once a day.', 'Count pages, glasses or repetitions.', 'Track minutes spent.'][i]}
+                </Txt>
+              </View>
+              <Icon
+                name={a.mode === mode ? 'checkmark-circle' : 'ellipse-outline'}
+                color={a.mode === mode ? c.gold : c.sub}
+              />
+            </Pressable>
+          ))}
+          {a.mode !== 'Tick it off' && (
             <>
               <Field
                 label={a.mode === 'Time' ? 'Minutes' : 'Target (optional)'}
@@ -549,6 +588,7 @@ function Example({ p }: { p: Plan }) {
 export function Plans() {
   const { show } = useDialog();
   const today = useToday();
+  const { c } = useTheme();
   const plans = useStore((s) => s.data.daily?.plans) ?? [];
   const templates = useStore((s) => s.data.daily?.templates);
   const { error, submit } = useSubmit();
@@ -574,36 +614,55 @@ export function Plans() {
   ];
   const archived = (p: Plan) => paused(p) || finished(p, today);
   const list = plans.filter((p) => !archived(p));
-  const render = (p: Plan) => (
-    <Card key={p.id}>
-      <Row
-        title={p.title}
-        body={
-          (paused(p) ? 'Paused · ' : finished(p, today) ? 'Finished · ' : p.start > today ? 'Starts · ' : '') + range(p)
-        }
-        onPress={() => show(p.title, <Manage plan={p} />)}
-      />
-      {live(p).map((a) => (
-        <Txt key={a.id} variant="small">
-          {a.title} · {schedule(a)}
-        </Txt>
-      ))}
-      {!archived(p) && (
-        <View style={styles.wrap}>
-          <Button
-            label="Add action"
-            icon="add"
-            mode="text"
-            onPress={() => show('Edit plan', <Builder original={p} add />)}
-          />
-          <Button label="Edit plan" mode="secondary" onPress={() => show('Edit plan', <Builder original={p} />)} />
-          <Button label="Manage" mode="text" onPress={() => show(p.title, <Manage plan={p} />)} />
-        </View>
-      )}
-    </Card>
-  );
+  const render = (p: Plan, index: number) => {
+    const colour = [c.gold, c.info, c.purple, c.amber][index % 4];
+    const stats = live(p).map((a) => weekStats(p, a, today));
+    const total = stats.reduce((sum, x) => sum + x.goal, 0);
+    const completed = stats.reduce((sum, x) => sum + Math.min(x.goal, x.count), 0);
+    return (
+      <Card key={p.id}>
+        <Row
+          icon="layers-outline"
+          title={p.title}
+          body={
+            (paused(p) ? 'Paused · ' : finished(p, today) ? 'Finished · ' : p.start > today ? 'Starts · ' : '') +
+            range(p)
+          }
+          onPress={() => show(p.title, <Manage plan={p} />)}
+        />
+        {live(p).map((a) => (
+          <Txt key={a.id} variant="small">
+            {a.title} · {schedule(a)}
+          </Txt>
+        ))}
+        {!archived(p) && !!total && (
+          <>
+            <Progress value={completed / total} color={colour} />
+            <View style={styles.between}>
+              <Txt variant="small" color={c.sub}>
+                {completed} of {total} this week
+              </Txt>
+              <Txt color={colour}>{Math.round((100 * completed) / total)}%</Txt>
+            </View>
+          </>
+        )}
+        {!archived(p) && (
+          <View style={styles.wrap}>
+            <Button
+              label="Add action"
+              icon="add"
+              mode="text"
+              onPress={() => show('Edit plan', <Builder original={p} add />)}
+            />
+            <Button label="Edit plan" mode="secondary" onPress={() => show('Edit plan', <Builder original={p} />)} />
+            <Button label="Manage" mode="text" onPress={() => show(p.title, <Manage plan={p} />)} />
+          </View>
+        )}
+      </Card>
+    );
+  };
   return (
-    <Screen title="Plans" subtitle="Your routines in one place." action={<Bell />}>
+    <Screen title="Plans" action={<Bell />}>
       <Switcher options={['My plans', 'Examples'] as const} value={tab} select={select} />
       {tab === 'Examples' ? (
         <>

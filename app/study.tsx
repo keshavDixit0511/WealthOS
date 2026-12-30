@@ -28,6 +28,8 @@ import { Choice, Hint, Switcher, useSubmit, useToday } from '../src/daily/shared
 import { analytics, spanText, studyData, type Study } from '../src/study';
 import { Session, Preferences, NodeForm, Material, PlanForm, Recall, toggleTopic } from '../src/study-forms';
 
+import { Panel } from '../src/daily/visuals';
+
 const tabs = ['Today', 'Subjects', 'Revision', 'Progress'] as const;
 type Tab = (typeof tabs)[number];
 type Open = (node?: R) => void;
@@ -188,47 +190,61 @@ function Today({ d, open, select, add }: { d: Study; open: Open; select: (t: Tab
   const upcoming = d.reviews.filter((x) => x.fields.Due > d.today);
   return (
     <>
-      <Hero>
+      {node && (
+        <Panel background="#1D4276">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={node.title}
+            onPress={() => open(node)}
+            style={{ gap: 6 }}
+          >
+            <Txt variant="label" color="#CCDFFF">
+              {continuing ? 'CONTINUE' : 'UP NEXT'}
+              {node.parent ? ' · ' + d.path(node)[0].title.toUpperCase() : ''}
+            </Txt>
+            <Txt variant="title" color="white">
+              {node.title} ›
+            </Txt>
+            {continuing && !!last?.fields.Notes && (
+              <Txt color="#E0EEFF" lines={2}>
+                {last.fields.Notes}
+              </Txt>
+            )}
+          </Pressable>
+        </Panel>
+      )}
+      {node && <Controls d={d} node={node} />}
+      <Panel background={node ? '#284760' : '#1D4276'}>
         <View style={styles.between}>
           <View style={{ flex: 1, gap: 4 }}>
-            <Txt variant="label" color={c.gold}>
+            <Txt variant="label" color="#CCDFFF">
               STUDIED TODAY
             </Txt>
-            <Txt variant="title">{spanText(d.studied)}</Txt>
-            <Txt variant="small" color={c.sub}>
+            <Txt variant="title" color="white">
+              {spanText(d.studied)}
+            </Txt>
+            <Txt variant="small" color="#DCEAFF">
               {(d.studied >= d.target ? 'Reached · ' : 'Goal · ') + spanText(d.target)}
             </Txt>
           </View>
-          <Books />
+          {!node && <Books />}
         </View>
-        <Progress value={d.studied / d.target} height={8} />
+        <Progress value={d.studied / d.target} height={7} track="#ffffff36" color="#B5D9FF" />
         <View style={styles.between}>
-          <Txt variant="small">
+          <Txt variant="small" color="white">
             {d.pending.length} {d.pending.length === 1 ? 'topic' : 'topics'} left
           </Txt>
-          <Txt variant="small">{d.due.length} to review</Txt>
+          <Txt variant="small" color="white">
+            {d.due.length} to review
+          </Txt>
         </View>
-      </Hero>
-      <Card>
-        {node ? (
-          <Row
-            icon="bookmark-outline"
-            title={node.title}
-            body={
-              (continuing ? 'Continue' : 'Up next') +
-              (continuing && last?.fields.Notes
-                ? ' · ' + last.fields.Notes
-                : node.parent
-                  ? ' · ' + d.path(node)[0].title
-                  : '')
-            }
-            onPress={() => open(node)}
-          />
-        ) : (
+      </Panel>
+      {!node && (
+        <Card>
           <Txt variant="heading">Ready to study?</Txt>
-        )}
-        <Controls d={d} node={node} />
-      </Card>
+          <Controls d={d} />
+        </Card>
+      )}
       {!d.roots.length && (
         <Card>
           <Choice title="Add a subject" icon="book-outline" open={add} />
@@ -411,7 +427,19 @@ function Revision({ d, add }: { d: Study; add: () => void }) {
   const upcoming = d.reviews.filter((r) => r.fields.Due > d.today);
   return (
     <>
-      <Section title={d.due.length ? d.due.length + ' to review' : 'All caught up'} />
+      <Panel background="#523D83">
+        <Txt variant="label" color="#E9E0FF">
+          REVISION
+        </Txt>
+        <Txt variant="title" color="white">
+          {d.due.length ? d.due.length + ' to review' : 'All caught up'}
+        </Txt>
+        {!!upcoming.length && (
+          <Txt variant="small" color="#E9E0FF">
+            {upcoming.length} coming up
+          </Txt>
+        )}
+      </Panel>
       {!d.due.length && <Hint>Study a topic to review it tomorrow. Flashcards are ready to practise right away.</Hint>}
       {!!d.due.length && (
         <Card>

@@ -1,3 +1,4 @@
+import { Panel } from './daily/visuals';
 import { Dates, PickerField } from './pickers';
 import { progressFor } from './productivity';
 import { MoneyTools, Rollover } from './financial-tools';
@@ -33,7 +34,7 @@ import {
   validateTransaction,
   type State,
 } from './domain';
-import { Icon, Button, Badge, Card, Empty, Field, Progress, Row, Section, Txt, styles, useTheme } from './ui';
+import { Icon, Button, Badge, Card, Empty, Field, Progress, Ring, Row, Section, Txt, styles, useTheme } from './ui';
 import { Form, Run, moneyInput, input, useDialog } from './forms';
 import { importFile } from './files';
 import { parseCsv } from './transfer';
@@ -189,13 +190,16 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
       {section === 'Overview' && (
         <>
           <MoneyHero
+            income={money(flow.income)}
+            spent={money(flow.expenses)}
             value={money(current)}
             history={history}
             available={available === null ? 'Check balances' : money(available)}
             commitments={money(bills)}
             accounts={accounts.length}
             provisional={accounts.some((a) => a.provisional)}
-            period={(payday ? 'Through payday' : 'Through month end') + ' · ' + labelDate(until)}
+            month={labelDate(start,{month:'short'})}
+            period={'until ' + labelDate(until)}
             open={() => set('Cash plan')}
             details={() =>
               show(
@@ -226,7 +230,7 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
               )
             }
           />
-          <Shortcuts />
+          <Shortcuts accounts={()=>set('Accounts')} />
           <Card>
             <View style={styles.between}>
               <Pressable
@@ -254,7 +258,7 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
               </Pressable>
               <Button label="Breakdown" icon="pie-chart-outline" mode="text" onPress={() => set('Breakdown')} />
             </View>
-            <FlowSummary currency={data.currency} income={flow.income} expenses={flow.expenses} />
+
             <View style={{ height: 1, backgroundColor: c.line, marginTop: 4 }} />
             <Row
               title={periodBudget.length ? 'Budget left' : 'Set a budget'}
@@ -292,7 +296,7 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
               <TransactionRow key={tx.id} tx={tx} currency={data.currency} open={() => actions.transaction(undefined, tx)} />
             ))}
           </Card>
-          <Section title="Your money" />
+          <Section title="Your money" action={<Button mode="text" label="Add bill" icon="add" onPress={()=>actions.record('bills')}/>}/>
           <View style={styles.grid}>
             {tools.map((tool, i) => (
               <Card key={tool} label={tool} onPress={() => set(tool)} style={{ flexBasis: '45%', flexGrow: 1 }}>
@@ -429,6 +433,11 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
       )}
       {section === 'Accounts' && (
         <>
+          <Panel>
+            <Txt variant="label" color="#CBE7DC">CASH, BANK &amp; SAVINGS</Txt>
+            <Txt variant="title" color="white">{money(cash-emergency)}</Txt>
+            <Txt variant="small" color="white">{data.currency} · Excludes emergency funds</Txt>
+          </Panel>
           <Section
             title="Financial accounts"
             action={<Button label="New account" icon="add" onPress={() => actions.account()} />}
@@ -464,6 +473,10 @@ export function Finance({ section, set, month, setMonth }: Navigation & { month:
             }
           />
           <Card>
+            {!!budgetTotal&&<View style={styles.between}>
+              <Ring progress={flow.expenses/budgetTotal} size={94} center={Math.round(100*flow.expenses/budgetTotal)+'%'} label="USED"/>
+              <View style={{flex:1}}><Txt variant="heading">{money(Math.abs(budgetTotal-flow.expenses))}</Txt><Txt color={flow.expenses>budgetTotal?c.bad:c.sub}>{flow.expenses>budgetTotal?'Over budget':'Budget left'}</Txt></View>
+            </View>}
             <Row title="Monthly budget" end={<Txt>{money(budgetTotal)}</Txt>} />
             <Row title="Logged spending" end={<Txt>{money(flow.expenses)}</Txt>} />
           </Card>

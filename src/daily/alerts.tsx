@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Linking, Platform, Switch, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { uid, defaultPlanning, planOccurrences, todayKey, actionableTask, taskStatus, type State } from '../domain';
+import {
+  addDays,
+  uid,
+  defaultPlanning,
+  planOccurrences,
+  todayKey,
+  actionableTask,
+  taskStatus,
+  type State,
+} from '../domain';
 import { displayTime } from '../planner';
 import { snoozed } from './agenda';
 import { entries, pending } from './plans';
@@ -12,7 +21,7 @@ import { PickerField } from '../pickers';
 import { settings, localClock } from '../productivity';
 import { inQuietHours } from '../reminder-plan';
 import { useStore } from '../store';
-import { Button, Card, Field, Row, Txt, styles } from '../ui';
+import { Button, Card, Field, Row, Section, Txt, styles, useTheme } from '../ui';
 import { Choice, dateText, Hint, Switcher, useMinute, useSubmit } from './shared';
 import { Nudge } from './reminders';
 
@@ -152,6 +161,7 @@ function Schedule({ history, mode }: { history?: Health['history']; mode?: strin
     [s, history, missed, mode, now]
   );
   const today = todayKey(s.profile.zone);
+  const { c } = useTheme();
   function open(data: (typeof rows)[number]['data']) {
     if (data.date === today && s.reminderPermission) {
       const row = entries(s.daily?.plans ?? [], today).find((r) => r.a.id === data.daily);
@@ -179,19 +189,54 @@ function Schedule({ history, mode }: { history?: Health['history']; mode?: strin
           {mode === 'Snoozed' ? 'Nothing snoozed.' : history ? 'No matching reminders.' : 'No upcoming reminders.'}
         </Txt>
       )}
-      {rows.slice(0, limit).map((r) => (
-        <Row
-          key={r.key}
-          title={s.profile.lock || s.prefs?.privacy ? 'WealthOS reminder' : r.title}
-          body={
-            dateText(r.data.date) +
-            ' · ' +
-            displayTime(localClock(s.profile.zone, new Date(r.at))) +
-            ('status' in r ? ' · ' + r.status : '')
-          }
-          onPress={() => open(r.data)}
-        />
-      ))}
+      {rows.slice(0, limit).map((r, i) => {
+        const day = r.data.date;
+        const time = displayTime(localClock(s.profile.zone, new Date(r.at)));
+        const title = s.profile.lock || s.prefs?.privacy ? 'WealthOS reminder' : r.title;
+        const status = 'status' in r && typeof r.status === 'string' ? r.status : '';
+        if (!mode)
+          return (
+            <Row
+              key={r.key}
+              title={title}
+              body={dateText(day) + ' · ' + time + (status ? ' · ' + status : '')}
+              onPress={() => open(r.data)}
+            />
+          );
+        return (
+          <View key={r.key} style={{ gap: 5 }}>
+            {(!i || rows[i - 1].data.date !== day) && (
+              <Section
+                title={
+                  day === today
+                    ? 'Today'
+                    : day === addDays(today, 1)
+                      ? 'Tomorrow'
+                      : day === addDays(today, -1)
+                        ? 'Yesterday'
+                        : dateText(day)
+                }
+              />
+            )}
+            <Card style={{ paddingVertical: 4 }}>
+              <Row
+                title={title}
+                body={status || undefined}
+                icon={
+                  r.data.daily ? 'repeat-outline' : r.data.task ? 'checkmark-circle-outline' : 'notifications-outline'
+                }
+                color={status ? c.amber : r.data.daily ? c.purple : c.gold}
+                end={
+                  <Txt variant="small" color={c.sub}>
+                    {time}
+                  </Txt>
+                }
+                onPress={() => open(r.data)}
+              />
+            </Card>
+          </View>
+        );
+      })}
       {rows.length > limit && <Button label="Show more" mode="secondary" onPress={() => more(limit + 12)} />}
     </>
   );

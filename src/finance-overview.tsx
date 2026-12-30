@@ -1,6 +1,5 @@
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Circle } from 'react-native-svg';
+import { Panel } from './daily/visuals';
 import { useActions } from './actions';
 import { useDialog } from './forms';
 import { Emerald } from './dashboard';
@@ -9,9 +8,12 @@ import { Icon, Row, Txt, fonts, styles, useTheme, type IconName } from './ui';
 
 export function MoneyHero({
   value,
+  income,
+  spent,
   available,
   commitments,
   period,
+  month,
   accounts,
   provisional,
   history,
@@ -19,9 +21,12 @@ export function MoneyHero({
   open,
 }: {
   value: string;
+  income: string;
+  spent: string;
   available: string;
   commitments: string;
   period: string;
+  month: string;
   accounts: number;
   provisional: boolean;
   history: number[];
@@ -32,27 +37,46 @@ export function MoneyHero({
   const actions = useActions();
   const delta = history[0] > 0 ? (history[29] / history[0] - 1) * 100 : null;
   return (
-    <LinearGradient
-      colors={['#10594C', '#073A36']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ borderRadius: 23, overflow: 'hidden' }}
-    >
-      <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0 }}>
-        <Svg width={179} height={128} viewBox="0 0 179 128">
-          <Circle cx={129} cy={42} r={32} fill="#F5D17A" opacity={0.09} />
-          <Circle cx={129} cy={42} r={22} fill="#FFDC8B" />
-          <Path d="M0 114 Q45 109 75 73 T126 58 Q155 68 182 26 V128 H0Z" fill="#5AAE89" />
-          <Path d="M0 120 C50 102 62 60 100 78 Q144 92 181 44 V128 H0Z" fill="#267F68" />
-          <Path d="M0 128 Q71 81 109 93 T182 78 V128Z" fill="#176454" />
-          <Path
-            d="M68 41 q5 -3 10 2 q1 -6 8 -7 M84 24 q4 -2 7 1 q1 -4 6 -5"
-            fill="none"
-            stroke="#C8EBC8"
-            strokeWidth={1.5}
-            strokeLinecap="round"
-          />
-        </Svg>
+    <Panel>
+      <Pressable accessibilityRole="button" accessibilityLabel="Safe to spend" onPress={details} style={{ gap: 5 }}>
+        <Txt variant="small" color="#DCF4E8">
+          Safe to spend · {period} ⓘ
+        </Txt>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={{ color: 'white', fontFamily: fonts.heavy, fontSize: 34, letterSpacing: -1 }}
+        >
+          {available}
+        </Text>
+      </Pressable>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+        {[
+          ['In · ' + month, income],
+          ['Out · ' + month, spent],
+          ['Committed', commitments],
+        ].map(([label, amount], i) => (
+          <Pressable
+            key={label}
+            disabled={i !== 2}
+            accessibilityRole={i === 2 ? 'button' : undefined}
+            accessibilityLabel={i === 2 ? 'Upcoming payments' : undefined}
+            onPress={open}
+            style={{ flex: 1, minHeight: 45 }}
+          >
+            <Txt variant="small" color="#D1E7DE">
+              {label}
+              {i === 2 ? ' ›' : ''}
+            </Txt>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{ color: 'white', fontFamily: fonts.heavy, fontSize: 16 }}
+            >
+              {amount}
+            </Text>
+          </Pressable>
+        ))}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -68,88 +92,38 @@ export function MoneyHero({
                     </Txt>
                     <Txt color="#D7F1CA">Last 30 days</Txt>
                   </Emerald>
-                  <Txt variant="small">Assets less debts. The chart includes opening balances throughout the period.</Txt>
+                  <Txt variant="small">
+                    Assets less debts. The chart includes opening balances throughout the period.
+                  </Txt>
                 </>
               )
             : actions.account()
         }
-        style={{ minHeight: 128, justifyContent: 'center', padding: 18, gap: 4 }}
+        style={[styles.between, { borderTopWidth: 1, borderColor: '#FFFFFF35', paddingTop: 10, minHeight: 44 }]}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Txt variant="small" color="#DCF4E8">
-            Net worth
+        <View style={{ flex: 1 }}>
+          <Txt color="white">{accounts ? 'Net worth' : 'Add your first account'}</Txt>
+          {!!accounts && (
+            <Txt variant="small" color="#D1E7DE">
+              {provisional
+                ? 'Estimated balances'
+                : delta === null
+                  ? 'Assets less debts'
+                  : (delta >= 0 ? '+' : '') + delta.toFixed(1) + '% in 30 days'}
+            </Txt>
+          )}
+        </View>
+        {!!accounts && (
+          <Txt color="white" style={{ fontFamily: fonts.heavy, flexShrink: 1 }}>
+            {value}
           </Txt>
-          {!!accounts && <Icon name="chevron-forward" color="#DCF4E8" size={13} />}
-        </View>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          style={{
-            width: '73%',
-            color: '#FFFFFF',
-            fontFamily: fonts.heavy,
-            fontSize: value.length > 12 ? 21 : value.length > 8 ? 27 : 36,
-            letterSpacing: -1,
-          }}
-        >
-          {value}
-        </Text>
-        <Txt variant="small" color="#CDF7B7">
-          {!accounts
-            ? 'Add your first account  →'
-            : provisional
-              ? 'Estimated balances'
-              : delta === null
-                ? 'Assets less debts'
-                : (delta >= 0 ? '+' : '') + delta.toFixed(1) + '% in 30 days'}
-        </Txt>
+        )}
+        <Icon name="chevron-forward" color="white" size={16} />
       </Pressable>
-      <View
-        style={{
-          backgroundColor: '#073C35',
-          paddingHorizontal: 17,
-          paddingVertical: 14,
-          gap: 9,
-          borderTopWidth: 1,
-          borderColor: '#FFFFFF24',
-        }}
-      >
-        <View style={{ flexDirection: 'row', gap: 14 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Safe to spend"
-            onPress={details}
-            style={{ flex: 1, gap: 3 }}
-          >
-            <Txt variant="small" color="#D1E7DE">
-              Safe to spend ⓘ
-            </Txt>
-            <Txt color="#CCF2A7" style={{ fontFamily: fonts.heavy }}>
-              {available}
-            </Txt>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Upcoming payments"
-            onPress={open}
-            style={{ flex: 1, gap: 3, borderLeftWidth: 1, borderColor: '#FFFFFF35', paddingLeft: 14 }}
-          >
-            <Txt variant="small" color="#D1E7DE">
-              Committed
-            </Txt>
-            <Txt color="#FFFFFF" style={{ fontFamily: fonts.heavy }}>
-              {commitments}
-            </Txt>
-          </Pressable>
-        </View>
-        <Txt variant="small" color="#B6D4C7">
-          {period}
-        </Txt>
-      </View>
-    </LinearGradient>
+    </Panel>
   );
 }
-export function Shortcuts() {
+export function Shortcuts({ accounts }: { accounts: () => void }) {
   const actions = useActions();
   const { dark } = useTheme();
   const { width, fontScale } = useWindowDimensions();
@@ -157,7 +131,7 @@ export function Shortcuts() {
     ['Expense', 'arrow-up-outline', '#FCE5DA', '#A33B22', () => actions.transaction('Expense')],
     ['Income', 'arrow-down-outline', '#D9F1DF', '#126339', () => actions.transaction('Income')],
     ['Transfer', 'swap-horizontal-outline', '#E3EBFF', '#305099', () => actions.transaction('Transfer')],
-    ['Add bill', 'receipt-outline', '#FBEDC9', '#82540D', () => actions.record('bills')],
+    ['Accounts', 'wallet-outline', '#EFE6FD', '#654393', accounts],
   ] as const;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
@@ -229,7 +203,9 @@ export function TransactionRow({
     <Row
       title={tx.title}
       body={body}
-      icon={incoming ? 'arrow-down-outline' : outgoing ? (icons[category] ?? 'receipt-outline') : 'swap-horizontal-outline'}
+      icon={
+        incoming ? 'arrow-down-outline' : outgoing ? (icons[category] ?? 'receipt-outline') : 'swap-horizontal-outline'
+      }
       color={incoming ? c.good : c.gold}
       onPress={open}
       end={

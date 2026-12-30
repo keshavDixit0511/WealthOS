@@ -135,13 +135,17 @@ const zone = z.string().refine((value) => {
     return false;
   }
 }, 'Enter an IANA time zone, e.g. Asia/Kolkata.');
+export const accents = ['Emerald','Blue','Purple','Orange','Monochrome'] as const;
+export const themes = ['System','Light','Dark','OLED'] as const;
 export const profileSchema = z.object({
   name,
   age: z.number().int().min(1).max(130),
   location: name,
   country: name,
   zone,
-  theme: z.enum(['Dark', 'Light', 'System']),
+  theme: z.enum(themes),
+  accent: z.enum(accents).optional(),
+  compact: z.boolean().optional(),
   design: z.literal(2).optional(),
   lock: z.boolean(),
   onboarded: z.boolean(),

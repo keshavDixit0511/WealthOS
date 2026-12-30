@@ -222,7 +222,7 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
       !quick&&!existing&&!prefill&&i>=3&&!['businessMoney','investments','sleep','recovery','workouts','screen'].includes(kind)?{...f,extra:true}:f)];
   return <Form fields={[...inputs,...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
     visible={(field,v) => field.key === 'invoice' ? v.f0 === 'Revenue' : !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
-    values={{ invoice: choices[invoices.findIndex(r => r.id === existing?.parent)], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
+    values={{ invoice: choices[invoices.findIndex(r => r.id === (existing?.parent ?? prefill?.invoiceId))], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
       ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])),
     ...(kind==='bills' ? {paid:String(Number(existing?.fields['Paid (minor units)']||0)/unitScale(data.currency)),f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes',f3:existing?.fields.Verification||'Verified'}:{}) }}
     done={values => save(state => {

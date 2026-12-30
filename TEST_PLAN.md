@@ -8,6 +8,10 @@
 - Run `python tests/browser_v22.py http://127.0.0.1:4322` against an exported build served by `python preview.py 4322`. The test covers Today, Plans and History, a 30-day programme, linked activities, persistence, quick entry, pause and resume in light and dark themes. Older browser scripts that use five tabs describe their original releases.
 - Run `python tests/browser_migration.py http://127.0.0.1:4322` to check existing data and exported records after upgrade.
 
+## v2.6 Appearance and navigation
+
+Run `python tests/browser_v26.py http://127.0.0.1:4322` against the web export. This checks an existing workspace in light and dark modes, time groups, completed items, adding a recurring task through the pickers, opening its date, saving OLED with compact spacing and a blue accent, reloading and visiting the trackers. Provide a second argument for a screenshot directory. On Android, verify system theme changes, large text, keyboard entry and the back button in nested sheets.
+
 ## v2.5 Everyday use
 
 Run `python tests/browser_v25.py http://127.0.0.1:4322` with the exported app running. Check first use, shortcuts after reload, Add, completion and undo, progress, notification filters, Calendar and Day, a workout, larger text, reduced motion, Study now and a custom routine with an optional reminder. The browser uses synthetic data in light mode at 390 px and dark mode at 320 px.
@@ -42,7 +46,7 @@ Run `python tests/browser_v21.py http://127.0.0.1:4321` against the web export. 
 
 Run `python tests/browser_v20.py http://127.0.0.1:4320` against the web export to exercise Home shortcuts, habit completion and undo, indexed search, deletion, reload, recovery and dashboard navigation.
 
-Use an authorized USB test phone with Android platform-tools on PATH. Back up v2.4.0 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.5.0-android.apk` to check an in-place update. For an existing v2.5.0 installation omit the upgrade flag. The script checks the version, launch, date and time entry, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
+Use an authorized USB test phone with Android platform-tools on PATH. Back up v2.5.0 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.6.0-android.apk` to check an in-place update. For an existing v2.6.0 installation omit the upgrade flag. The script checks the version, launch, date and time entry, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
 
 ## Android device matrix
 
