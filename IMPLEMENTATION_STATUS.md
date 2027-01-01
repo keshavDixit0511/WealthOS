@@ -14,6 +14,13 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.7 Fitness
+
+- Fitness keeps the seven-day rings, four shortcuts and existing themes. Details includes activity totals and recent trends. Repeat opens a copy for review. Fitness log groups entries by date and includes search, editing and Undo.
+- A workout can save its exercise sets with it. The library reuses recorded sets, reps and load. Meals accept a name alone, and averages exclude missing values. The weight keypad offers a same-day update or a second reading. Body measurements, recovery, supplement counts and private device photos remain optional.
+- Weekly and monthly goals count workout days or minutes from saved sessions. Custom targets accept manual progress for the current period. Existing goals and records remain accessible.
+- Android preview 2.7.0 uses version code 21. A physical upgrade, keyboard behavior and private photo selection still need a phone.
+
 ## v2.6 Visual refresh
 
 - Today uses a programme-local week strip, light and dark landscapes, time groups and a collapsible completed list. Manual sorting takes precedence over time groups. Plans use the existing weekly targets for each active action.

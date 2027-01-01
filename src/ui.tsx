@@ -211,7 +211,7 @@ export function useSheetBack(back?: () => void) {
     return () => { handlerRef.current = undefined; };
   }, [handlerRef, back]);
 }
-export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Sheet({ title, close, children, footer }: { title: string; close: () => void; children: ReactNode; footer?: ReactNode }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
@@ -224,6 +224,7 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
         <View style={{ height: 4, width: 36, borderRadius: 3, alignSelf: 'center', marginBottom: 10, backgroundColor: c.line }} />
         <View style={[styles.between, { marginBottom: 12 }]}><Txt variant="heading" style={{ flex: 1,fontSize:22,lineHeight:29 }}>{title}</Txt><IconButton name="close" label="Close dialog" onPress={close} /></View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 13, paddingBottom: 12 }}><SheetBack.Provider value={back}>{children}</SheetBack.Provider></ScrollView>
+        {footer}
       </View>
     </KeyboardAvoidingView>
   </Modal>;

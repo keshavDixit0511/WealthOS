@@ -106,6 +106,8 @@ with sync_playwright() as pw:
         click("Dark")
         click("Save profile")
         page.goto(base + "/track?pillar=career")
+        click("Career goals & learning")
+        click("Career view")
         click("DSA")
         click("Add problem")
         click("Choose date · Revision date")
@@ -116,14 +118,22 @@ with sync_playwright() as pw:
         for pillar, tracker, label in [
             ("business", "Leads & CRM", "Next follow-up"),
             ("business", "Business ledger", "Invoice due"),
-            ("fitness", "Supplement inventory", "Expiry"),
         ]:
             page.goto(base + "/track?pillar=" + pillar)
             click(tracker)
             click("Add record")
+            if tracker == "Leads & CRM":
+                click("More details")
             click("Choose date · " + label)
             click("Today")
             check(label, "2027-01-06")
+        page.goto(base + "/track?pillar=fitness")
+        click("Supplements")
+        click("Add entry")
+        click("Expiry date")
+        click("Today")
+        click("Expiry date")
+        check("Date (YYYY-MM-DD)", "2027-01-06")
         page.goto(base + "/track?pillar=discipline")
         click("Sleep log")
         click("Add record")

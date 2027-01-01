@@ -525,7 +525,19 @@ const prefsSchema = z
     lead: uint.max(180),
   })
   .refine((p) => p.end > p.start, 'Work must end after it starts.');
+export const fitnessGoalSchema = z.object({
+  id, programme: id, start: daySchema, end: daySchema.optional(),
+  metric: z.enum(['Workout days', 'Minutes', 'Custom']),
+  frequency: z.enum(['Every week', 'Every month']),
+  target: z.number().int().positive().max(1000000),
+  title: name,
+  totals: z.record(daySchema, z.number().nonnegative().finite()).optional(),
+}).refine(g => !g.end || g.end >= g.start, 'Choose an end date on or after the start date.')
+  .refine(g => g.metric !== 'Workout days' || g.target <= (g.frequency === 'Every week' ? 7 : 31), 'Check the number of workout days.');
+export type FitnessGoal = z.infer<typeof fitnessGoalSchema>;
+
 export const stateSchema = z.object({
+  fitnessGoals: z.array(fitnessGoalSchema).optional(),
   daily: dailySchema.optional(),
   version: z.literal(1),
   prefs: prefsSchema.optional(),
@@ -1203,6 +1215,10 @@ function checkRelations(value: State, before?: State) {
       throw new Error('Duplicate record identifier.');
   }
   const programmeIds = new Set(value.programmes.map((row) => row.id));
+  if (value.fitnessGoals && (value.fitnessGoals !== before?.fitnessGoals || value.programmes !== before?.programmes)) {
+    if (new Set(value.fitnessGoals.map(g=>g.id)).size !== value.fitnessGoals.length ||
+        value.fitnessGoals.some(g => !programmeIds.has(g.programme))) throw Error('Invalid fitness goal.');
+  }
   if (!programmeIds.has(value.active)) throw new Error('The active programme is missing.');
   for (const key of [
     'sessions',

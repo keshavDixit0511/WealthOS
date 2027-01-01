@@ -1,4 +1,4 @@
-"""Verify WealthOS on a USB Android phone. Pass --upgrade APK only on a backed-up v2.5.0 test installation."""
+"""Verify WealthOS on a USB Android phone. Pass --upgrade APK only on a backed-up v2.6.0 test installation."""
 import argparse
 from pathlib import Path
 import re
@@ -8,7 +8,7 @@ import time
 
 package = "app.wealthos.tracker.preview"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--upgrade", type=Path, help="Install the supplied signed preview over v2.5.0")
+parser.add_argument("--upgrade", type=Path, help="Install the supplied signed preview over v2.6.0")
 args = parser.parse_args()
 if not shutil.which("adb"):
     raise SystemExit("Android platform-tools must be on PATH.")
@@ -36,10 +36,10 @@ def confirm(prompt):
 check(adb("get-state").strip() == "device" and adb("shell", "getprop", "ro.kernel.qemu").strip() != "1",
       "One authorized USB phone")
 if args.upgrade:
-    original = installed("2.5.0")
-    confirm("Have you backed up v2.5.0 and noted an existing task, balance and receipt to compare?")
+    original = installed("2.6.0")
+    confirm("Have you backed up v2.6.0 and noted an existing task, balance and receipt to compare?")
     check("Success" in adb("install", "-r", str(args.upgrade.resolve(strict=True))), "In-place APK installation")
-updated = installed("2.6.0")
+updated = installed("2.7.0")
 if args.upgrade:
     check(original and updated and original[1] == updated[1], "Original installation timestamp retained")
 launch = adb("shell", "am", "start", "-W", "-n", package + "/app.wealthos.tracker.MainActivity")

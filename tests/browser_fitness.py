@@ -1,0 +1,190 @@
+"""Exercise Fitness on isolated mobile workspaces, including saved data and undo."""
+from pathlib import Path
+import shutil
+import sys
+from playwright.sync_api import sync_playwright, expect
+
+base = sys.argv[1] if len(sys.argv)>1 else 'http://localhost:4331'
+output = Path(sys.argv[2]) if len(sys.argv)>2 else None
+
+
+def run(browser, theme, width):
+    page=browser.new_page(viewport={'width':width,'height':844},is_mobile=True,has_touch=True,color_scheme=theme,timezone_id='Asia/Kolkata')
+    page.set_default_timeout(9000)
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+
+    def click(name):
+        page.get_by_role('button', name=name, exact=True).filter(visible=True).last.click()
+
+    def fill(name,value):
+        page.get_by_label(name,exact=True).last.fill(value)
+
+    def see(text):
+        expect(page.get_by_text(text,exact=True).filter(visible=True).first).to_be_visible(timeout=9000)
+
+    def shot(name):
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate("""[...document.querySelectorAll('[role=button]')].every(b=>{
+            const r=b.getBoundingClientRect();
+            return !r.width || (r.left>=-1 && r.right<=innerWidth+1);
+        })"""),name
+        if output:
+            page.wait_for_timeout(260)
+            page.screenshot(path=output/(theme+'-'+name+'.png'))
+
+    try:
+        page.goto(base+'/track?pillar=fitness')
+        see('0 min trained')
+        click('Workout')
+        click('Walk')
+        click('30 min')
+        shot('workout')
+        click('Save walk · 30 min')
+        see('30 min trained')
+        click('Walk')
+        click('Save walk · 30 min')
+        see('60 min trained')
+        click('Undo')
+        see('30 min trained')
+        click('Meal')
+        fill('Food or meal','Dal and rice')
+        click('Lunch')
+        shot('meal')
+        click('Calories and protein')
+        fill('Calories','480')
+        fill('Protein (g)','18')
+        click('Estimate')
+        shot('nutrition')
+        click('Apply to meal')
+        click('Save meal')
+        see('Dal and rice')
+        page.reload()
+        see('Dal and rice')
+        shot('home')
+        click('Weight')
+        for n in '72.5':
+            click(n)
+        click('Other measurements')
+        click('Waist')
+        fill('Waist (cm)','82')
+        shot('measurements')
+        click('Save measurements')
+        see('Weight saved')
+        click('Weight')
+        for n in '72.4':
+            click(n)
+        shot('weight')
+        click('Update today’s weight')
+        see('Weight updated')
+        click('Fitness log')
+        click('Body')
+        see('72.4 kg · Waist 82 cm')
+        click('Undo')
+        see('72.5 kg · Waist 82 cm')
+        click('Back to Fitness')
+        click('Weight')
+        click('7')
+        click('3')
+        click('Save both')
+        click('Save weight')
+        see('Weight saved')
+        click('Recovery')
+        click('Some pain')
+        click('Knee')
+        shot('recovery')
+        click('Save recovery')
+        see('Knee · 3/10 saved')
+        click('Workout')
+        click('Strength')
+        click('45 min')
+        click('Add exercise sets')
+        click('Exercise')
+        fill('Search or type your own','Dumbbell curl')
+        click('Use “Dumbbell curl”')
+        fill('Sets','3')
+        fill('Reps per set','10')
+        fill('Weight (kg)','8')
+        shot('sets')
+        click('Save 3 sets')
+        click('Save strength · 45 min')
+        see('75 min trained')
+        click('Fitness log')
+        see('73 kg')
+        see('72.5 kg · Waist 82 cm')
+        see('Dumbbell curl')
+        shot('log')
+        click('Strength')
+        click('Delete entry')
+        click('Confirm delete')
+        see('Entry deleted')
+        expect(page.get_by_text('Dumbbell curl',exact=True)).to_have_count(0)
+        click('Undo')
+        see('Dumbbell curl')
+        click('Back to Fitness')
+        click('Exercise library')
+        click('New exercise')
+        fill('Exercise name','Push-up')
+        click('Save exercise')
+        see('Push-up')
+        shot('library')
+        click('Dumbbell curl')
+        expect(page.get_by_label('Reps per set', exact=True).last).to_have_value('10')
+        click('Increase Reps per set')
+        click('Last time · 3 × 10 · 8 kg')
+        expect(page.get_by_label('Reps per set', exact=True).last).to_have_value('10')
+        click('Bodyweight')
+        click('Save 3 sets')
+        see('3 × 10 · Bodyweight')
+        click('Back to Fitness')
+        click('Supplements')
+        click('Add entry')
+        fill('Supplement name','Vitamin D')
+        fill('Unit (optional)','tablets')
+        fill('Remaining','25')
+        click('Save supplement')
+        click('Vitamin D')
+        click('Decrease Remaining')
+        shot('stock')
+        click('Save stock')
+        see('24 tablets')
+        click('Back to Fitness')
+        click('Goals')
+        click('Add entry')
+        shot('goals')
+        click('Save weekly goal')
+        see('1 / 4')
+        page.reload()
+        click('Goals')
+        see('1 / 4')
+        click('Back to Fitness')
+        click('Strength')
+        see('Dumbbell curl')
+        click('Close dialog')
+        click('Recovery')
+        click('No pain')
+        click('Save recovery')
+        see('Recovery saved')
+        click('Fitness log')
+        see('Workouts')
+        page.get_by_role('button',name='More',exact=True).filter(visible=True).first.click()
+        fill('Search records','recovery')
+        see('No pain')
+        click('Back to Fitness')
+        click('Details')
+        see('480 kcal · 18 g protein')
+        assert not errors,errors
+        print('Fitness passed',theme,width,flush=True)
+    except Exception:
+        print(errors,page.locator('body').inner_text()[-1200:],flush=True)
+        shot('error')
+        raise
+    finally:
+        page.close()
+
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=shutil.which('chromium'),args=['--no-sandbox'])
+    for theme,width in [('light',390),('dark',320)]:
+        run(browser,theme,width)
+    browser.close()

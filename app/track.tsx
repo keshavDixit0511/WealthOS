@@ -1,3 +1,4 @@
+import { Fitness } from '../src/fitness';
 import { PillarHome } from '../src/daily/pillar'
 import {Career,LearningDetail} from '../src/career'
 import { studyKinds } from '../src/catalog'
@@ -47,6 +48,7 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
   const headerActions=pillar==='finance'?<View style={styles.between}><PrivacyButton compact/>{picker}</View>:picker;
   const heading = <View style={styles.between}><Txt variant="title">{config.short}</Txt>{headerActions}</View>;
   if(pillar==='finance'&&data.prefs?.privacy)return <Screen title="Finance" action={picker}><Card><Txt>Financial amounts are hidden.</Txt><PrivacyButton/></Card></Screen>
+  if (pillar === 'fitness') return <Fitness picker={picker}/>;
   if (module) return <RecordList key={module} module={module} close={()=>setModule('')} heading={heading}/>;
   if (pillar==='finance' && section==='Activity') return <Ledger section={section} set={set} heading={heading}/>;
   return <Screen key={section} title={config.short} action={headerActions}>
@@ -55,7 +57,6 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
         <PillarHome pillar={pillar} open={setModule}/>
         {pillar==='career'&&<Button label={details?'Hide career tools':'Career goals & learning'} mode="secondary" icon="school-outline" onPress={()=>toggle(!details)}/>}
         {pillar==='career'&&details&&<Career importCourses={()=>show("Import courses",<CourseImport/>)}/>}
-        {pillar === 'fitness' && <Card><Txt variant="small" color={c.sub}>Log training, recovery and symptoms. Review any provisional lower-body exercise with a qualified professional before progressing to heavy loads.</Txt></Card>}
         {pillar === 'discipline' && <FocusCard />}
         {pillar === 'business' && <BusinessSummary />}
         <Section title="Goals" action={<Button label="New goal" mode="text" onPress={() => actions.goal()} />} />

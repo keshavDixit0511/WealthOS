@@ -242,7 +242,7 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
       if (kind === 'businessMoney' && ['Revenue','Invoice'].includes(raw.Type) && !(+raw.Amount > 0)) throw Error('Enter a positive amount.');
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
       const record = recordSchema.parse({ ...existing,id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
-        title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...(kind === 'study' ? existing?.fields : {}), ...raw, ...(kind==='dailyActivity' && existing?.fields.Action ? {Action:existing.fields.Action}:{}), ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
+        title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...(kind === 'study' || kind === 'meals' || kind === 'supplements' ? existing?.fields : {}), ...raw, ...(kind==='dailyActivity' && existing?.fields.Action ? {Action:existing.fields.Action}:{}), ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
       if (kind === 'businessMoney') record.parent = raw.Type === 'Revenue' ? invoices[choices.indexOf(values.invoice)]?.id : undefined;
       return { ...(existing ? adjustLink(state,existing,record) : state), records: replace(state.records, record) };
     })}

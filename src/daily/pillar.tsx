@@ -1,4 +1,3 @@
-import Svg, { Circle, G } from 'react-native-svg';
 import { ActionLine } from './today';
 import { done, entries } from './plans';
 import { Landscape, Panel } from './visuals';
@@ -14,18 +13,12 @@ import { useData } from '../store';
 import { Card, Progress, Section, Trend, Icon, Row, Txt, styles, useTheme, type IconName } from '../ui';
 import { useToday, dateText } from './shared';
 
-const quick: Record<Exclude<Pillar, 'finance'>, [string, ModuleKey][]> = {
+const quick: Record<Exclude<Pillar, 'finance' | 'fitness'>, [string, ModuleKey][]> = {
   career: [
     ['Study', 'study'],
     ['Coding', 'dsa'],
     ['Apply', 'applications'],
     ['Project', 'projects'],
-  ],
-  fitness: [
-    ['Workout', 'workoutSessions'],
-    ['Meal', 'meals'],
-    ['Weight', 'measurements'],
-    ['Recovery', 'recovery'],
   ],
   business: [
     ['Lead', 'leads'],
@@ -38,7 +31,13 @@ const quick: Record<Exclude<Pillar, 'finance'>, [string, ModuleKey][]> = {
     ['Journal', 'journal'],
   ],
 };
-export function PillarHome({ pillar, open }: { pillar: Exclude<Pillar, 'finance'>; open: (kind: ModuleKey) => void }) {
+export function PillarHome({
+  pillar,
+  open,
+}: {
+  pillar: Exclude<Pillar, 'finance' | 'fitness'>;
+  open: (kind: ModuleKey) => void;
+}) {
   const data = useData('active', 'records', 'prefs', 'currency', 'daily', 'goals', 'tasks', 'taskLogs');
   const { active, records, prefs, currency } = data;
   const today = useToday(),
@@ -90,53 +89,6 @@ export function PillarHome({ pillar, open }: { pillar: Exclude<Pillar, 'finance'
   const inks = [c.gold, c.amber, c.info, c.purple];
   const recent = [...rows].sort((a, b) => b.day.localeCompare(a.day));
   function overview() {
-    if (pillar === 'fitness') {
-      const workouts = rows.filter((r) => r.kind === 'workoutSessions');
-      const minutes = workouts.reduce((n, r) => n + Number(r.fields.Minutes || 0), 0);
-      const progress = [
-        new Set(workouts.map((r) => r.day)).size,
-        new Set(rows.filter((r) => r.kind === 'meals').map((r) => r.day)).size,
-        activeDays,
-      ];
-      return (
-        <Card>
-          <Txt variant="label" color={c.sub}>
-            LAST 7 DAYS
-          </Txt>
-          <View style={[styles.between, { flexWrap: 'wrap' }]}>
-            <Svg width={128} height={128}>
-              {progress.map((days, i) => {
-                const radius = 57 - i * 14,
-                  length = 2 * Math.PI * radius;
-                const ring = { cx: 64, cy: 64, r: radius, fill: 'none', stroke: inks[i], strokeWidth: 9 };
-                return (
-                  <G key={i}>
-                    <Circle {...ring} opacity={0.16} />
-                    {days > 0 && (
-                      <Circle
-                        {...ring}
-                        strokeLinecap="round"
-                        strokeDasharray={[(days / 7) * length, length]}
-                        rotation={-90}
-                        origin="64,64"
-                      />
-                    )}
-                  </G>
-                );
-              })}
-            </Svg>
-            <View style={{ gap: 6, flex: 1, minWidth: 119 }}>
-              {['Workout days', 'Meal log days', 'Active days'].map((title, i) => (
-                <Txt key={title} color={inks[i]} variant="small">
-                  {title} · {progress[i]}/7
-                </Txt>
-              ))}
-              <Txt>{minutes} min trained</Txt>
-            </View>
-          </View>
-        </Card>
-      );
-    }
     if (pillar === 'business') {
       if (privacy)
         return (
@@ -226,9 +178,7 @@ export function PillarHome({ pillar, open }: { pillar: Exclude<Pillar, 'finance'
       </>
     );
   }
-  const latest = recent
-    .filter((r) => (pillar === 'fitness' ? r.kind === 'workoutSessions' : pillar === 'career'))
-    .slice(0, 3);
+  const latest = pillar === 'career' ? recent.slice(0, 3) : [];
   return (
     <>
       {overview()}
@@ -258,17 +208,13 @@ export function PillarHome({ pillar, open }: { pillar: Exclude<Pillar, 'finance'
       </View>
       {!!latest.length && (
         <Card>
-          <Section title={pillar === 'fitness' ? 'Latest workouts' : 'Recent milestones'} />
+          <Section title="Recent milestones" />
           {latest.map((r) => (
             <Row
               key={r.id}
               title={r.title}
               icon={modules[r.kind as ModuleKey].icon as IconName}
-              body={
-                dateText(r.day) +
-                ' · ' +
-                (pillar === 'fitness' ? r.fields.Minutes + ' min' : modules[r.kind as ModuleKey].name)
-              }
+              body={dateText(r.day) + ' · ' + modules[r.kind as ModuleKey].name}
               onPress={() => open(r.kind as ModuleKey)}
             />
           ))}
