@@ -1,10 +1,10 @@
 # WealthOS for Android
 
-[Download WealthOS 2.6.0](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v2.6.0-android.apk)
+[Download WealthOS 2.7.0](https://raw.githubusercontent.com/keshavDixit0511/WealthOS/android-downloads/WealthOS-v2.7.0-android.apk)
 
 Back up your records first. Keep your current preview installed and tap **Update**.
 For future versions open **More → Check for updates**.
 
-[Source](https://github.com/keshavDixit0511/WealthOS/commit/6d5e9e376023fa275369db536033d6d28acac65a)
+[Source](https://github.com/keshavDixit0511/WealthOS/commit/c1d57ba5cf733045f13efc926cfc8b4ca40dfa09)
 
-SHA-256 `14f4beaee87e50788ab503173240a201d46e96cde59fe58d6b249b5d73812668`
+SHA-256 `0e43bd082a15c14f0347e2542c313fcd67b36dc9eed10d1e62b068d114b674f2`
