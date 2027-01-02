@@ -8,6 +8,12 @@
 - Run `python tests/browser_v22.py http://127.0.0.1:4322` against an exported build served by `python preview.py 4322`. The test covers Today, Plans and History, a 30-day programme, linked activities, persistence, quick entry, pause and resume in light and dark themes. Older browser scripts that use five tabs describe their original releases.
 - Run `python tests/browser_migration.py http://127.0.0.1:4322` to check existing data and exported records after upgrade.
 
+## v2.9 Performance
+
+Run `node --experimental-strip-types tests/benchmark-v29.mjs --timing` on the same machine for both revisions, copying the harness into the previous revision's tests directory. It uses synthetic 1,000 and 10,000 row collections, one warm-up and seven timed passes. Omit `--timing` for a deterministic Fast Anything comparison. Compare whole workloads with `fast-anything guard --base HEAD --runs 9 -- node --experimental-strip-types tests/benchmark-v29.mjs` from a benchmark checkout containing the same harness on both sides.
+
+Run the v2.9 Node tests and `python tests/browser_search.py http://127.0.0.1:4333` against a local web export. Check that searches entered immediately, after warm-up and after reopening return the same records in both themes. On an Android device use a backed-up v2.8 workspace, verify retained records, test offline launch, add and undo a Business expense, then check search after changing privacy mode.
+
 ## v2.8 Business
 
 Run `python preview.py 4332` on the web export and `python tests/browser_business.py http://127.0.0.1:4332` in another terminal. Check both themes and narrow screens. Exercise both starting options, the amount keypad, calendar and manual date, separate and combined totals, reload, Undo, history filters, monthly drill-down and edits. Pass an optional output directory for sample screenshots. Run the v2.1 and v2.6 browser checks for the older Business tools.
@@ -56,7 +62,7 @@ Run `python tests/browser_v21.py http://127.0.0.1:4321` against the web export. 
 
 Run `python tests/browser_v20.py http://127.0.0.1:4320` against the web export to exercise Home shortcuts, habit completion and undo, indexed search, deletion, reload, recovery and dashboard navigation.
 
-Use an authorized USB test phone with Android platform-tools on PATH. Back up v2.7.0 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.8.0-android.apk` to check an in-place update. For an existing v2.8.0 installation omit the upgrade flag. The script checks the version, launch, date and time entry, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
+Use an authorized USB test phone with Android platform-tools on PATH. Back up v2.8.0 first. Run `python tests/android_device.py --upgrade /path/to/WealthOS-v2.9.0-android.apk` to check an in-place update. For an existing v2.9.0 installation omit the upgrade flag. The script checks the version, launch, date and time entry, widget registration and active test alert. Verify the retained records, widget counts, privacy behavior and notification tap on the device when prompted. An absent device leaves this check pending.
 
 ## Android device matrix
 

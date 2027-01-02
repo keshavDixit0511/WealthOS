@@ -1,10 +1,10 @@
-import { lazy, useDeferredValue, useMemo, useState } from 'react';
+import { lazy, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useStore } from './store';
 import { addDays, cashFlow, formatMoney, todayKey } from './domain';
 import { useRouter } from 'expo-router';
 import { studyKinds, type ModuleKey } from './catalog';
 import { Page } from './history';
-import { search } from './search';
+import { indexSearchBatch, search } from './search';
 import { learningSummary, learningKinds, fieldDue } from './learning';
 import { useDialog } from './forms';
 import { useActions } from './actions';
@@ -21,6 +21,13 @@ export function Compass({tools={}}:{tools?:Record<string,()=>void>}) {
   const router = useRouter();
   const { show, close } = useDialog(),
     actions = useActions();
+  useEffect(() => {
+    function warm() {
+      if (!indexSearchBatch(s)) timer = setTimeout(warm, 8);
+    }
+    let timer = setTimeout(warm, 16);
+    return () => clearTimeout(timer);
+  }, [s]);
   const results = useMemo(() => search(s, text), [s, text]);
   const matches = text ? Object.entries(tools).filter(([name])=>name.toLowerCase().includes(text)) : [];
   const plans = text ? (s.daily?.plans??[]).filter(p=>[p.title,...p.actions.map(a=>a.title)].some(t=>t.toLowerCase().includes(text))) : [];

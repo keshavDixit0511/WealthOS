@@ -14,6 +14,13 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.9 Performance
+
+- Date validation remembers up to 512 valid calendar dates in memory. Invalid dates still go through validation. Workspace loading reuses the record map for uniqueness and reference checks and avoids redundant allocations. The storage format and backup validation stay the same.
+- Global search prepares 256 rows per batch while the search sheet is open. Typing early finishes the remaining work before returning results. Search stores up to 16 requested prefixes per immutable collection and replaces the index when privacy changes.
+- Incremental validation tracks added, removed and replaced records. A standalone sale or expense no longer requires rechecking the transaction ledger or planner. Invoice balances, linked bills, study dependencies and activity targets are still checked when affected. Prepending one record preserves existing row positions.
+- The layout, navigation, themes and app features remain unchanged. Physical phone timing and upgrade checks remain pending.
+
 ## v2.8 Business
 
 - A business needs only a name. Its description is optional. Choose Just starting to track costs before a first sale, or Already earning to record an initial payment now or later.

@@ -637,10 +637,15 @@ export type RecordItem = z.infer<typeof recordSchema>;
 export type Reminder = z.infer<typeof reminderSchema>;
 export type Currency = z.infer<typeof currency>;
 
+const validDates = new Set<string>();
 export function validDay(day: string) {
+  if (validDates.has(day)) return true;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
   const value = new Date(day + 'T00:00:00Z');
-  return !Number.isNaN(+value) && value.toISOString().slice(0, 10) === day;
+  if (Number.isNaN(+value) || value.toISOString().slice(0, 10) !== day) return false;
+  if (validDates.size >= 512) validDates.clear();
+  validDates.add(day);
+  return true;
 }
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
 const clocks = new Map<string, Intl.DateTimeFormat>();
@@ -1173,7 +1178,11 @@ export function validateState(input: unknown) {
 // Persisted state is immutable so a failed mutation cannot modify a cached row.
 export function immutable<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) immutable(child);
+    if (Array.isArray(value)) {
+      for (const child of value) immutable(child);
+    } else {
+      for (const child of Object.values(value)) immutable(child);
+    }
     Object.freeze(value);
   }
   return value;
@@ -1184,23 +1193,44 @@ export function immutable<T>(value: T): T {
 export function validateUpdate(before: State, input: State) {
   if (!Object.isFrozen(before)) throw new Error('Expected an immutable workspace.');
   const next = { ...before };
+  let recordDelta: RecordItem[] | undefined;
   for (const key of Object.keys(stateSchema.shape) as (keyof State)[]) {
     const incoming = input[key];
     if (before[key] === incoming) continue;
     const schema = stateSchema.shape[key];
     if (schema instanceof z.ZodArray && Array.isArray(incoming)) {
       const old = new Set<object>(before[key] as object[]);
-      const rows = incoming.map((row) => (old.has(row) ? row : schema.element.parse(row)));
+      const changed: RecordItem[] = [];
+      const rows = incoming.map((row) => {
+        if (key === 'records' ? old.delete(row) : old.has(row)) return row;
+        const parsed = schema.element.parse(row);
+        if (key === 'records') changed.push(parsed as RecordItem);
+        return parsed;
+      });
+      // Include old versions and deletions so changing a kind or removing a link also invalidates its checks.
+      if (key === 'records') recordDelta = changed.concat(Array.from(old) as RecordItem[]);
       if (key === 'scoreAudit' && before.scoreAudit.some((item, i) => rows[i] !== item)) {
         throw new Error('Existing audit revisions are immutable.');
       }
       Object.assign(next, { [key]: rows });
     } else Object.assign(next, { [key]: schema.parse(incoming) });
   }
-  return immutable(checkRelations(next, before));
+  return immutable(checkRelations(next, before, recordDelta));
 }
 
-function checkRelations(value: State, before?: State) {
+function checkRelations(value: State, before?: State, recordDelta?: RecordItem[]) {
+  const recordsChanged = value.records !== before?.records;
+  const changed = recordDelta ?? value.records;
+  // Existing references cannot point at a newly added, unique ID. Edits and removals need the graph.
+  const standaloneAdds = recordDelta && before && value.records.length === before.records.length + changed.length &&
+    changed.every(r => r.kind === 'businessMoney' && !r.parent && !r.links?.length && !r.plan);
+  const checkGraph = (recordsChanged && !standaloneAdds) || value.tasks !== before?.tasks ||
+    (value.timer?.studyId && value.timer !== before?.timer);
+  const byId = new Map<string, RecordItem>();
+  if (checkGraph) {
+    for (const row of value.records) byId.set(row.id, row);
+    if (byId.size !== value.records.length) throw new Error('Duplicate record identifier.');
+  }
   for (const key of [
     'sessions',
     'events',
@@ -1219,11 +1249,15 @@ function checkRelations(value: State, before?: State) {
     'checkIns',
   ] as const) {
     const list = value[key];
-    if (list !== before?.[key] && new Set(list.map((row) => row.id)).size !== list.length)
-      throw new Error('Duplicate record identifier.');
+    if (list === before?.[key] || (key === 'records' && checkGraph)) continue;
+    const ids = new Set<string>();
+    for (const row of list) {
+      if (ids.has(row.id)) throw new Error('Duplicate record identifier.');
+      ids.add(row.id);
+    }
   }
   const programmeIds = new Set(value.programmes.map((row) => row.id));
-  if (value.businesses !== before?.businesses || value.records !== before?.records || value.programmes !== before?.programmes) {
+  if (value.businesses !== before?.businesses || recordsChanged || value.programmes !== before?.programmes) {
     const owners = new Map<string, string>();
     const names = new Set<string>();
     for (const profile of value.businesses ?? []) {
@@ -1233,7 +1267,8 @@ function checkRelations(value: State, before?: State) {
       owners.set(profile.id, profile.programme);
       names.add(key);
     }
-    for (const r of value.records) {
+    const ownersUnchanged = before && value.businesses === before.businesses && value.programmes === before.programmes;
+    for (const r of ownersUnchanged ? changed : value.records) {
       if (r.business && (r.kind !== 'businessMoney' || owners.get(r.business) !== r.programme))
         throw Error('Choose a business in this programme.');
     }
@@ -1256,7 +1291,7 @@ function checkRelations(value: State, before?: State) {
     'checkIns',
   ] as const) {
     if (value.programmes === before?.programmes && value[key] === before[key]) continue;
-    for (const row of value[key]) {
+    for (const row of key === 'records' && value.programmes === before?.programmes ? changed : value[key]) {
       if (!programmeIds.has(row.programme)) throw new Error('A record references a missing programme.');
     }
   }
@@ -1317,9 +1352,12 @@ function checkRelations(value: State, before?: State) {
     )
       throw new Error('Check the accounts linked to schedules, cards, debts and investments.');
   }
-  if (value.records !== before?.records || value.currency !== before.currency) {
-    businessLedger(value.records, value.currency);
-    for (const r of value.records) {
+  if (recordsChanged || value.currency !== before?.currency) {
+    const moneyRows = value.currency === before?.currency ? changed : value.records;
+    // Payments and invoices share a balance. A standalone receipt or expense has no such dependency.
+    const linked = recordDelta && moneyRows.some(r => r.kind === 'businessMoney' && (r.parent || r.fields.Type === 'Invoice'));
+    businessLedger(linked ? value.records : moneyRows, value.currency);
+    for (const r of moneyRows) {
       if ((r.kind === 'bills' && r.fields['Paid (minor units)']) || r.kind === 'experiments')
         validateRecordMoney(r.kind, r.fields, value.currency);
       if (r.kind === 'dsa' && r.fields['Solved on'] && !validDay(r.fields['Solved on'])) throw Error('Invalid solve date.');
@@ -1330,8 +1368,7 @@ function checkRelations(value: State, before?: State) {
     for (const task of value.tasks)
       if (task.goalId && goals.get(task.goalId) !== task.programme) throw Error('Choose a goal in this programme.');
   }
-  if (value.records !== before?.records || value.tasks !== before?.tasks || value.timer?.studyId !== before?.timer?.studyId) {
-    const byId = new Map(value.records.map((r) => [r.id, r]));
+  if (checkGraph) {
     const timer = value.timer;
     if (timer?.studyId) {
       const node = byId.get(timer.studyId);
@@ -1407,9 +1444,10 @@ function checkRelations(value: State, before?: State) {
       if (t.sourceRecord && byId.get(t.sourceRecord)?.programme !== t.programme)
         throw new Error('Remove linked planner tasks first.');
   }
-  if (value.transactions !== before?.transactions || value.records !== before.records) {
-    const txs = new Map(value.transactions.map((t) => [t.id, t])),
-      refunded = new Map<string, number>();
+  if (value.transactions !== before?.transactions || (recordsChanged && changed.some(r => r.kind === 'bills'))) {
+    const txs = new Map<string, Tx>();
+    if (value.transactions.some(t => t.refundOf)) for (const t of value.transactions) txs.set(t.id, t);
+    const refunded = new Map<string, number>();
     const refundedParts = new Map<string, number>();
     const bills = new Map(
       value.records.filter((r) => r.kind === 'bills').map((r) => [r.id, Number(r.fields['Paid (minor units)'] || 0)]),
@@ -1461,7 +1499,7 @@ function checkRelations(value: State, before?: State) {
   }
   if (value.timer && value.timer.since > 8640000000000000) throw new Error('Invalid focus timer timestamp.');
   if (value.scores !== before?.scores || value.programmes !== before.programmes) checkScores(value);
-  if (value.tasks !== before?.tasks || value.taskLogs !== before.taskLogs || value.records !== before.records) {
+  if (value.tasks !== before?.tasks || value.taskLogs !== before.taskLogs || (recordsChanged && changed.some(r => r.plan))) {
     checkOccurrences(value, before);
   }
   if (value.habitLogs !== before?.habitLogs || value.habits !== before.habits) {

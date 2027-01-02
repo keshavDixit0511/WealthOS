@@ -3,64 +3,77 @@ import type { State } from './domain.ts';
 
 type Group = 'tasks' | 'records' | 'habits' | 'goals' | 'transactions';
 type Hit = { [K in Group]: { group: K; row: State[K][number] } }[Group] & { body: string; text: string };
-type Index = { docs: Hit[]; pairs: Map<string, number[]>; privateMode: boolean };
+type Index = { next: number; docs: Hit[]; prefixes: Map<string, Hit[]>; privateMode: boolean };
 const cache = new WeakMap<object, Index>();
 
-// Keep postings per immutable collection so a task edit never reindexes the ledger.
-function lookup(rows: State[Group], privateMode: boolean, query: string, build: (add: (hit: Hit) => void) => void) {
-  let index = cache.get(rows);
-  if (!index || index.privateMode !== privateMode) {
-    const docs: Hit[] = [], pairs = new Map<string, number[]>();
-    build(hit => {
+function lookup(index: Index, query: string) {
+  // Keep only prefixes people use. Narrowing a query can reuse the previous matches.
+  const prefix = query.length > 4 ? query.slice(0, Math.min(query.length - 1, 24)) : query;
+  const lists = index.prefixes;
+  let matches = lists.get(prefix);
+  if (!matches) {
+    const source = lists.get(prefix.slice(0, -1)) ?? index.docs;
+    matches = source.filter(hit => hit.text.includes(prefix));
+    if (lists.size >= 16) lists.clear();
+    lists.set(prefix, matches);
+  }
+  return prefix === query ? matches : matches.filter(hit => hit.text.includes(query));
+}
+
+function collect(s: State, query: string, budget: number) {
+  const hide = !!s.prefs?.privacy;
+  const sensitive = (pillar: string) => hide && ['finance', 'business'].includes(pillar);
+  let complete = true;
+  function group<T>(rows: T[], format: (row: T) => Hit | undefined) {
+    const frozen = Object.isFrozen(rows);
+    if (!query && !frozen) return [];
+    let index = cache.get(rows);
+    if (!index || index.privateMode !== hide) {
+      index = { next: 0, docs: [], prefixes: new Map(), privateMode: hide };
+      if (frozen) cache.set(rows, index);
+    }
+    while (index.next < rows.length && budget > 0) {
+      const hit = format(rows[index.next++]);
+      budget--;
+      if (!hit) continue;
       hit.text = [hit.row.title, hit.body, hit.text].join(' ').toLowerCase();
-      const id = docs.push(hit) - 1;
-      for (let i = 1; i < hit.text.length; i++) {
-        const pair = hit.text.slice(i - 1, i + 1), list = pairs.get(pair);
-        if (!list) pairs.set(pair, [id]);
-        else if (list[list.length - 1] !== id) list.push(id);
-      }
-    });
-    index = { docs, pairs, privateMode };
-    if (Object.isFrozen(rows)) cache.set(rows, index);
+      index.docs.push(hit);
+    }
+    if (index.next < rows.length) complete = false;
+    return query ? lookup(index, query) : [];
   }
-  const { docs, pairs } = index;
-  let candidates: number[] | undefined;
-  for (let i = 1; i < query.length; i++) {
-    const ids = pairs.get(query.slice(i - 1, i + 1));
-    if (!ids) return [];
-    if (!candidates || ids.length < candidates.length) candidates = ids;
-  }
-  return (candidates ? candidates.map(i => docs[i]) : docs).filter(hit => hit.text.includes(query));
+  const hits = [
+    ...group(s.tasks, row => {
+      if (!sensitive(row.pillar)) return { group: 'tasks', row, body: (row.template ? 'Template' : row.day) + ' · ' + row.pillar,
+        text: [hide ? '' : row.notes, row.goal, row.tags?.join(' '), row.priority, row.steps?.join(' ')].join(' ') };
+    }),
+    ...group(s.records, row => {
+      if (row.kind === 'studyPrefs') return;
+      const module = modules[row.kind as ModuleKey];
+      if (!module || sensitive(module.pillar) || (hide && ['role','applications'].includes(row.kind))) return;
+      return { group: 'records', row, body: module.name + ' · ' + row.day, text: hide ? '' : Object.values(row.fields).join(' ') };
+    }).filter(hit => hit.group !== 'records' || !studyKinds.includes(hit.row.kind) || hit.row.programme === s.active),
+    ...group(s.habits, row => {
+      if (!sensitive(row.pillar)) return { group: 'habits', row, body: 'Habit · ' + row.pillar, text: '' };
+    }),
+    ...group(s.goals, row => {
+      if (!sensitive(row.pillar) && !(hide && row.unit === 'money'))
+        return { group: 'goals', row, body: 'Goal · ' + row.pillar, text: hide ? '' : row.notes };
+    }),
+    ...hide ? [] : group(s.transactions, row => ({
+      group: 'transactions', row, body: row.day + ' · ' + row.type,
+      text: [row.notes, row.category, row.split?.map(x => x.category).join(' ')].join(' '),
+    })),
+  ];
+  return { hits, complete };
+}
+
+export function indexSearchBatch(s: State) {
+  return collect(s, '', 256).complete;
 }
 
 export function search(s: State, input: string) {
-  const q = input.trim().toLowerCase(), hide = !!s.prefs?.privacy;
-  if (!q) return [];
-  const sensitive = (pillar: string) => hide && ['finance', 'business'].includes(pillar);
-  return [
-    ...lookup(s.tasks, hide, q, add => {
-      for (const row of s.tasks) if (!sensitive(row.pillar))
-        add({ group: 'tasks', row, body: (row.template ? 'Template' : row.day) + ' · ' + row.pillar,
-          text: [hide ? '' : row.notes, row.goal, row.tags?.join(' '), row.priority, row.steps?.join(' ')].join(' ') });
-    }),
-    ...lookup(s.records, hide, q, add => {
-      for (const row of s.records) {
-        if (row.kind === 'studyPrefs') continue;
-        const module = modules[row.kind as ModuleKey];
-        if (!module || sensitive(module.pillar) || (hide && ['role','applications'].includes(row.kind))) continue;
-        add({ group: 'records', row, body: module.name + ' · ' + row.day, text: hide ? '' : Object.values(row.fields).join(' ') });
-      }
-    }).filter(hit => hit.group !== 'records' || !studyKinds.includes(hit.row.kind) || hit.row.programme === s.active),
-    ...lookup(s.habits, hide, q, add => {
-      for (const row of s.habits) if (!sensitive(row.pillar)) add({ group: 'habits', row, body: 'Habit · ' + row.pillar, text: '' });
-    }),
-    ...lookup(s.goals, hide, q, add => {
-      for (const row of s.goals) if (!sensitive(row.pillar) && !(hide && row.unit === 'money'))
-        add({ group: 'goals', row, body: 'Goal · ' + row.pillar, text: hide ? '' : row.notes });
-    }),
-    ...hide ? [] : lookup(s.transactions, hide, q, add => {
-      for (const row of s.transactions) add({ group: 'transactions', row, body: row.day + ' · ' + row.type,
-        text: [row.notes, row.category, row.split?.map(x => x.category).join(' ')].join(' ') });
-    }),
-  ];
+  const query = input.trim().toLowerCase();
+  // A query that arrives during warm-up must still see the entire snapshot.
+  return query ? collect(s, query, Infinity).hits : [];
 }

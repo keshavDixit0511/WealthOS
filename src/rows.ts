@@ -62,6 +62,13 @@ export function changes(before: State | null, after: State): Patch[] {
     if (before?.[key] === rows) continue;
     const prior = before?.[key] ?? [];
     const ord = positions.get(prior);
+    if (key === 'records' && prior.length && rows.length === prior.length + 1 &&
+        prior.every((row, i) => rows[i + 1] === row)) {
+      const position = (ord?.[0] ?? 0) - 1;
+      positions.set(rows, [position, ...(ord ?? prior.map((_, i) => i))]);
+      result.push({ table: lists[key], put: [{ id: rows[0].id, position, payload: JSON.stringify(rows[0]) }], remove: [] });
+      continue;
+    }
     const identity = (row: { id: string }, i: number) => (key === 'scoreAudit' ? String(i) : row.id);
     const old = new Map(prior.map((row, i) => [identity(row, i), { row, position: ord?.[i] ?? i }]));
     const ids = rows.map(identity);
@@ -93,11 +100,16 @@ export function assemble(rows: Record<Table, Row[]>) {
   const input = JSON.parse(rows.profiles[0].payload);
   input.taskLogs = Object.fromEntries(rows.task_occurrences.map((r) => [r.id, JSON.parse(r.payload)]));
   for (const key of keys) {
-    input[key] = rows[lists[key]].map((r, i) => {
+    const list = rows[lists[key]];
+    const values = new Array(list.length);
+    const audit = key === 'scoreAudit';
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
       const value = JSON.parse(r.payload);
-      if (r.id !== (key === 'scoreAudit' ? String(i) : value.id)) throw new Error('Inconsistent stored identifier.');
-      return value;
-    });
+      if (r.id !== (audit ? String(i) : value.id)) throw new Error('Inconsistent stored identifier.');
+      values[i] = value;
+    }
+    input[key] = values;
   }
   return input as State;
 }
