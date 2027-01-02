@@ -14,6 +14,14 @@
 
 See the [known limitations](docs/KNOWN_LIMITATIONS.md) for scope details and the [roadmap](docs/ROADMAP.md) for follow-on work.
 
+## v2.8 Business
+
+- A business needs only a name. Its description is optional. Choose Just starting to track costs before a first sale, or Already earning to record an initial payment now or later.
+- Each business has a stable icon and its own dashboard. My businesses shows monthly totals across the active programme. The six-month chart opens filtered transaction history. Income includes verified receipts only. Profit subtracts recorded expenses.
+- Enter a payment or cost using the keypad, with today selected and an optional note. Change the date with the calendar or keyboard. Edit or delete transactions and undo the last change. Renaming a business keeps its records.
+- Existing ledger rows stay in Earlier records until explicitly named. The grid menu opens Business tools for the original ledger, invoices, goals, leads and other tools. Linked payments and invoices must belong to the same business.
+- Profiles share the existing local settings and backup format. Money stays in the business ledger. Android device checks remain pending.
+
 ## v2.7 Fitness
 
 - Fitness keeps the seven-day rings, four shortcuts and existing themes. Details includes activity totals and recent trends. Repeat opens a copy for review. Fitness log groups entries by date and includes search, editing and Undo.

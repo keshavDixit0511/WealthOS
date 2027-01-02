@@ -302,7 +302,14 @@ export const goalSchema = z.object({
 const studyLevels = ['Subject', 'Chapter', 'Topic', 'Subtopic'] as const;
 const safeStudyLink = (url: string) => /^https?:\/\/[^/\s]+(?:[/?#]\S*)?$/i.test(url);
 
+export const businessSchema = z.object({
+  id, programme: id, title: name, about: z.string().trim().max(240), earning: z.boolean(),
+  icon: z.enum(['cake', 'camera', 'store', 'brush', 'book', 'briefcase', 'food', 'code', 'flower']),
+  tone: z.enum(['amber', 'info', 'purple', 'teal', 'gold']),
+});
+export type BusinessProfile = z.infer<typeof businessSchema>;
 export const recordSchema = z.object({
+  business: id.optional(),
   id,
   programme: id,
   kind: name,
@@ -537,6 +544,7 @@ export const fitnessGoalSchema = z.object({
 export type FitnessGoal = z.infer<typeof fitnessGoalSchema>;
 
 export const stateSchema = z.object({
+  businesses: z.array(businessSchema).optional(),
   fitnessGoals: z.array(fitnessGoalSchema).optional(),
   daily: dailySchema.optional(),
   version: z.literal(1),
@@ -1215,6 +1223,21 @@ function checkRelations(value: State, before?: State) {
       throw new Error('Duplicate record identifier.');
   }
   const programmeIds = new Set(value.programmes.map((row) => row.id));
+  if (value.businesses !== before?.businesses || value.records !== before?.records || value.programmes !== before?.programmes) {
+    const owners = new Map<string, string>();
+    const names = new Set<string>();
+    for (const profile of value.businesses ?? []) {
+      const key = JSON.stringify([profile.programme, profile.title.toLowerCase()]);
+      if (!programmeIds.has(profile.programme) || owners.has(profile.id)) throw Error('Invalid business profile.');
+      if (names.has(key)) throw Error('Choose a different business name.');
+      owners.set(profile.id, profile.programme);
+      names.add(key);
+    }
+    for (const r of value.records) {
+      if (r.business && (r.kind !== 'businessMoney' || owners.get(r.business) !== r.programme))
+        throw Error('Choose a business in this programme.');
+    }
+  }
   if (value.fitnessGoals && (value.fitnessGoals !== before?.fitnessGoals || value.programmes !== before?.programmes)) {
     if (new Set(value.fitnessGoals.map(g=>g.id)).size !== value.fitnessGoals.length ||
         value.fitnessGoals.some(g => !programmeIds.has(g.programme))) throw Error('Invalid fitness goal.');
@@ -1540,11 +1563,16 @@ export function businessLedger(records: RecordItem[], currency: Currency) {
   const due = new Map<string, number>();
   const amount = (r: RecordItem) => amountMinor(r.fields.Amount?.trim() || '0', currency);
   let revenue = 0, expenses = 0, unverified = false;
-  for (const r of rows) if (r.fields.Type === 'Invoice') due.set(r.id, amount(r));
+  const owners = new Map<string, string | undefined>();
+  for (const r of rows) if (r.fields.Type === 'Invoice') {
+    due.set(r.id, amount(r));
+    owners.set(r.id, r.business);
+  }
   for (const r of rows) {
     const n = amount(r), type = r.fields.Type;
     if (n < 0) throw Error('Business amounts cannot be negative.');
     if (r.parent && (type !== 'Revenue' || !due.has(r.parent) || !n)) throw Error('Choose an invoice and a positive payment.');
+    if (r.parent && owners.get(r.parent) !== r.business) throw Error('Choose an invoice from the same business.');
     if (type === 'Expense') expenses += n;
     if (type !== 'Revenue') continue;
     if (r.fields.Verification !== 'Verified') { unverified = true; continue; }

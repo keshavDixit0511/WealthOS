@@ -89,7 +89,7 @@ def run(browser, theme):
         button('Today', 'tab').click()
         see('3 of 6 complete')
         shot('oled')
-        for tool, title in [('Business', 'NET INCOME · LAST 7 DAYS'), ('Career', 'Career goals & learning'),
+        for tool, title in [('Business', 'Add my first business'), ('Career', 'Career goals & learning'),
                             ('Discipline', 'Build a routine'), ('Fitness', '0 min trained')]:
             button('More').click()
             button(tool).click()
@@ -98,6 +98,8 @@ def run(browser, theme):
         if theme == 'light':
             button('More').click()
             button('Business').click()
+            button('Choose pillar').click()
+            button('Business tools').click()
             button('Business ledger').click()
             button('Add record').click()
             page.get_by_label('Description', exact=True).last.fill('Design invoice')
@@ -111,6 +113,24 @@ def run(browser, theme):
             page.get_by_label('Amount', exact=True).last.fill('450')
             button('Save').click()
             see('₹750 due')
+            button('Design invoice').click()
+            see('₹450 paid of ₹1,200')
+            button('Close dialog').click()
+            button('Trackers').click()
+            button('Back to businesses').click()
+            button('Earlier records').click()
+            see('Deposit')
+            button('Edit business').click()
+            page.get_by_label('Business name', exact=True).last.fill('Design studio')
+            button('Save changes').click()
+            see('Design studio')
+            page.reload()
+            button('Design studio').click()
+            see('₹450')
+            button('All businesses').click()
+            button('Choose pillar').click()
+            button('Business tools').click()
+            button('Business ledger').click()
             button('Design invoice').click()
             see('₹450 paid of ₹1,200')
         assert not errors, errors

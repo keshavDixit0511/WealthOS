@@ -205,7 +205,9 @@ function CheckInEditor({ day, kind }: { day: string; kind: CheckInKind }) {
   </Form>;
 }
 function RecordEditor({ kind, existing, prefill, quick = false }: { kind: ModuleKey; existing?: RecordItem; prefill?: Record<string, string>; quick?: boolean }) {
-  const data = useData('profile','currency','active','records');
+  const data = useData('profile','currency','active','records','businesses');
+  const owners = kind==='businessMoney' ? data.businesses?.filter(b=>b.programme===data.active)??[] : [];
+  const ownerNames = owners.map((b,i)=>(i+1)+' · '+b.title);
   const invoices = kind === 'businessMoney' ? data.records.filter(r => r.programme === data.active && r.kind === kind && r.fields.Type === 'Invoice' && r.id !== existing?.id) : [];
   const choices = invoices.map((r,i) => (i+1)+' · '+r.title+' · '+r.day);
   const save = useStore(state => state.save);
@@ -220,9 +222,10 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
     {...moneyInput('paid','Already paid'),extra:true}, {...choose('f2',yesNo,'Essential'),extra:true}, {...choose('f3',['Provisional','Verified'],'Amount confirmed'),extra:true},{...note('f4'),extra:true}]
     :[input('title',({workoutSessions:'Workout',meals:'Food or meal',journal:'Journal title',leads:'Contact name',workouts:'Exercise',businessMoney:'Description'} as Partial<Record<ModuleKey,string>>)[kind]??'Title'),dateInput(),...fields.map((f,i)=>kind==='investments'&&f.key==='f1'?moneyInput(f.key,'Monthly contribution'):
       !quick&&!existing&&!prefill&&i>=3&&!['businessMoney','investments','sleep','recovery','workouts','screen'].includes(kind)?{...f,extra:true}:f)];
-  return <Form fields={[...inputs,...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
+  const originalOwner=existing?.business??invoices.find(r=>r.id===prefill?.invoiceId)?.business;
+  return <Form fields={[...inputs,...(owners.length ? [choose('owner',['Unassigned',...ownerNames],'Business')] : []),...(choices.length ? [choose('invoice',['None',...choices],'Invoice payment')] : [])]}
     visible={(field,v) => field.key === 'invoice' ? v.f0 === 'Revenue' : !quick || expanded || field.key === 'title' || field.label === 'Minutes'}
-    values={{ invoice: choices[invoices.findIndex(r => r.id === (existing?.parent ?? prefill?.invoiceId))], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
+    values={{ owner:ownerNames[owners.findIndex(b=>b.id===originalOwner)]??'Unassigned', invoice: choices[invoices.findIndex(r => r.id === (existing?.parent ?? prefill?.invoiceId))], title: existing?.title ?? prefill?.title ?? '', day: existing?.day ?? todayKey(data.profile.zone),
       ...Object.fromEntries(fields.map(field => [field.key, existing?.fields[field.label!] ?? prefill?.[field.label!] ?? (field.options ? 'Unspecified' : '')])),
     ...(kind==='bills' ? {paid:String(Number(existing?.fields['Paid (minor units)']||0)/unitScale(data.currency)),f0:existing?String(Number(existing.fields['Amount (minor units)'])/unitScale(data.currency)):'',f1:existing?.fields.State||'Unpaid',f2:existing?.fields.Essential||'Yes',f3:existing?.fields.Verification||'Verified'}:{}) }}
     done={values => save(state => {
@@ -243,7 +246,10 @@ function RecordEditor({ kind, existing, prefill, quick = false }: { kind: Module
       if (quick && (!Number.isInteger(Number(raw.Minutes)) || Number(raw.Minutes) < 1)) throw new Error('Enter 1 to 1,440 whole minutes.');
       const record = recordSchema.parse({ ...existing,id: existing?.id ?? uid(), programme: existing?.programme ?? state.active, kind,
         title: values.title, day: values.day, plan: state.records.find(row => row.id === existing?.id)?.plan, fields: { ...(kind === 'study' || kind === 'meals' || kind === 'supplements' ? existing?.fields : {}), ...raw, ...(kind==='dailyActivity' && existing?.fields.Action ? {Action:existing.fields.Action}:{}), ...(kind === 'measurements' ? { 'Local photo': state.records.find(row => row.id === existing?.id)?.fields['Local photo'] ?? '' } : {}) }, updated: new Date().toISOString() });
-      if (kind === 'businessMoney') record.parent = raw.Type === 'Revenue' ? invoices[choices.indexOf(values.invoice)]?.id : undefined;
+      if (kind === 'businessMoney') {
+        record.business = owners[ownerNames.indexOf(values.owner)]?.id;
+        record.parent = raw.Type === 'Revenue' ? invoices[choices.indexOf(values.invoice)]?.id : undefined;
+      }
       return { ...(existing ? adjustLink(state,existing,record) : state), records: replace(state.records, record) };
     })}
     remove={existing ? () => save(state => ({ ...adjustLink(state,existing), records: state.records.filter(row => row.id !== existing.id) })) : undefined}>

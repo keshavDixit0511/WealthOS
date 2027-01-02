@@ -1,3 +1,4 @@
+import { Business } from '../src/business';
 import { Fitness } from '../src/fitness';
 import { PillarHome } from '../src/daily/pillar'
 import {Career,LearningDetail} from '../src/career'
@@ -43,17 +44,20 @@ function TrackWorkspace({ destination }: { destination: Pillar }) {
     return index;
   },[data.records,data.active]);
   const picker = <Pressable accessibilityRole="button" accessibilityLabel="Choose pillar" hitSlop={12} onPress={()=>show('Your five transformation pillars', <>
-    {pillarIds.map(key=><Row key={key} title={pillars[key].short} icon={pillars[key].icon} onPress={()=>{router.setParams({pillar:key});setModule('');close();}}/>)}
+    {pillar==='business'&&<Row icon="briefcase-outline" title={section==='Tools'?'My businesses':'Business tools'} onPress={()=>{set(section==='Tools'?'Overview':'Tools');setModule('');close()}}/>}
+    {pillarIds.map(key=><Row key={key} title={pillars[key].short} icon={pillars[key].icon} onPress={()=>{router.setParams({pillar:key});setModule('');if(pillar==='business')set('Overview');close();}}/>)}
   </>)}><Icon name="grid-outline" size={23}/></Pressable>;
   const headerActions=pillar==='finance'?<View style={styles.between}><PrivacyButton compact/>{picker}</View>:picker;
   const heading = <View style={styles.between}><Txt variant="title">{config.short}</Txt>{headerActions}</View>;
-  if(pillar==='finance'&&data.prefs?.privacy)return <Screen title="Finance" action={picker}><Card><Txt>Financial amounts are hidden.</Txt><PrivacyButton/></Card></Screen>
+  if((pillar==='finance'||pillar==='business')&&data.prefs?.privacy)return <Screen title={config.short} action={picker}><Card><Txt>Financial amounts are hidden.</Txt><PrivacyButton/></Card></Screen>
   if (pillar === 'fitness') return <Fitness picker={picker}/>;
+  if (pillar==='business'&&section!=='Tools') return <Business key={data.active} picker={picker}/>;
   if (module) return <RecordList key={module} module={module} close={()=>setModule('')} heading={heading}/>;
   if (pillar==='finance' && section==='Activity') return <Ledger section={section} set={set} heading={heading}/>;
   return <Screen key={section} title={config.short} action={headerActions}>
     {pillar==='finance' && <Finance section={section} set={set} month={month} setMonth={setMonth}/>}
       {pillar !== 'finance' && <>
+        {pillar==='business'&&<Button label="Back to businesses" mode="secondary" icon="chevron-back" onPress={()=>set('Overview')}/>}
         <PillarHome pillar={pillar} open={setModule}/>
         {pillar==='career'&&<Button label={details?'Hide career tools':'Career goals & learning'} mode="secondary" icon="school-outline" onPress={()=>toggle(!details)}/>}
         {pillar==='career'&&details&&<Career importCourses={()=>show("Import courses",<CourseImport/>)}/>}

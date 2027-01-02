@@ -120,6 +120,8 @@ with sync_playwright() as pw:
             ("business", "Business ledger", "Invoice due"),
         ]:
             page.goto(base + "/track?pillar=" + pillar)
+            click("Choose pillar")
+            click("Business tools")
             click(tracker)
             click("Add record")
             if tracker == "Leads & CRM":
